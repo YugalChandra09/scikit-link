@@ -1,0 +1,18 @@
+# Normalize line endings: LF in the repository and in the working tree on every OS.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.parquet binary
+
+# Lock files are generated: collapse them in diffs.
+uv.lock linguist-generated=true
+docs/package-lock.json linguist-generated=true
