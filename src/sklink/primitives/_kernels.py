@@ -1,0 +1,371 @@
+"""Reference NumPy implementations of the built-in primitives.
+
+Every kernel receives the rows reached through a path, already filtered by
+visibility and by the ``where`` conditions, as ``group`` (sorted group index of
+each row) and ``values`` (``float64``; categorical codes for categorical
+columns; missing values already removed). It returns the result per group and a
+mask of missing results.
+"""
+
+from collections.abc import Mapping
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from sklink.primitives._registry import KernelContext, Primitive, register_primitive
+
+__all__: list[str] = []
+
+Result = tuple[npt.NDArray[np.float64], npt.NDArray[np.bool_]]
+_SECONDS_PER_DAY = 86_400.0
+
+
+def _counts(group: np.ndarray, n_groups: int) -> npt.NDArray[np.float64]:
+    return np.bincount(group, minlength=n_groups).astype(np.float64)
+
+
+def _segments(group: np.ndarray, n_groups: int) -> tuple[np.ndarray, np.ndarray]:
+    """Start of each non-empty segment and the groups that own them."""
+    if group.size == 0:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    change = np.flatnonzero(np.diff(group)) + 1
+    starts = np.concatenate(([0], change))
+    return starts, group[starts]
+
+
+def _count(
+    group: np.ndarray,
+    values: Any,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return _counts(group, n), np.zeros(n, dtype=bool)
+
+
+def _exists(
+    group: np.ndarray,
+    values: Any,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return (_counts(group, n) > 0).astype(np.float64), np.zeros(n, dtype=bool)
+
+
+def _proportion(
+    group: np.ndarray,
+    values: Any,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    total = _counts(ctx.all_group, n)
+    hits = _counts(group, n)
+    missing = total == 0
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.where(missing, np.nan, hits / np.where(missing, 1.0, total))
+    return out, missing
+
+
+def _sum(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return np.bincount(group, weights=values, minlength=n), np.zeros(n, dtype=bool)
+
+
+def _mean(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    count = _counts(group, n)
+    total = np.bincount(group, weights=values, minlength=n)
+    missing = count == 0
+    out = np.full(n, np.nan)
+    out[~missing] = total[~missing] / count[~missing]
+    return out, missing
+
+
+def _reduce(ufunc: np.ufunc, group: np.ndarray, values: np.ndarray, n: int) -> Result:
+    out = np.full(n, np.nan)
+    missing = np.ones(n, dtype=bool)
+    starts, owners = _segments(group, n)
+    if starts.size:
+        out[owners] = ufunc.reduceat(values, starts)
+        missing[owners] = False
+    return out, missing
+
+
+def _min(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return _reduce(np.minimum, group, values, n)
+
+
+def _max(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return _reduce(np.maximum, group, values, n)
+
+
+def _std(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    count = _counts(group, n)
+    total = np.bincount(group, weights=values, minlength=n)
+    mean = np.divide(total, count, out=np.zeros(n), where=count > 0)
+    centered = values - mean[group]
+    squares = np.bincount(group, weights=centered * centered, minlength=n)
+    missing = count < 2
+    out = np.full(n, np.nan)
+    out[~missing] = np.sqrt(squares[~missing] / (count[~missing] - 1))
+    return out, missing
+
+
+def _sorted_by_group_value(
+    group: np.ndarray, values: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    order = np.lexsort((values, group))
+    return group[order], values[order]
+
+
+def _nunique(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    if group.size == 0:
+        return np.zeros(n), np.zeros(n, dtype=bool)
+    g, v = _sorted_by_group_value(group, values)
+    new = np.ones(g.size, dtype=bool)
+    new[1:] = (g[1:] != g[:-1]) | (v[1:] != v[:-1])
+    return np.bincount(g[new], minlength=n).astype(np.float64), np.zeros(n, dtype=bool)
+
+
+def _mode(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    out = np.full(n, np.nan)
+    missing = np.ones(n, dtype=bool)
+    if group.size == 0:
+        return out, missing
+    g, v = _sorted_by_group_value(group, values)
+    new = np.ones(g.size, dtype=bool)
+    new[1:] = (g[1:] != g[:-1]) | (v[1:] != v[:-1])
+    starts = np.flatnonzero(new)
+    run_g, run_v = g[starts], v[starts]
+    run_n = np.diff(np.append(starts, g.size))
+    # Most frequent first; ties broken by the smallest value.
+    order = np.lexsort((run_v, -run_n, run_g))
+    run_g, run_v = run_g[order], run_v[order]
+    first = np.ones(run_g.size, dtype=bool)
+    first[1:] = run_g[1:] != run_g[:-1]
+    out[run_g[first]] = run_v[first]
+    missing[run_g[first]] = False
+    return out, missing
+
+
+def _quantile_at(group: np.ndarray, values: np.ndarray, n: int, q: float) -> Result:
+    out = np.full(n, np.nan)
+    missing = np.ones(n, dtype=bool)
+    if group.size == 0:
+        return out, missing
+    g, v = _sorted_by_group_value(group, values)
+    count = np.bincount(g, minlength=n)
+    offsets = np.concatenate(([0], np.cumsum(count)))
+    present = np.flatnonzero(count)
+    pos = q * (count[present] - 1)
+    lo = np.floor(pos).astype(np.int64)
+    hi = np.ceil(pos).astype(np.int64)
+    base = offsets[present]
+    lo_v, hi_v = v[base + lo], v[base + hi]
+    out[present] = lo_v + (hi_v - lo_v) * (pos - lo)
+    missing[present] = False
+    return out, missing
+
+
+def _median(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    return _quantile_at(group, values, n, 0.5)
+
+
+def _quantile(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    q = float(params["q"])
+    if not 0.0 <= q <= 1.0:
+        raise ValueError(f"quantile needs 0 <= q <= 1, got {q}.")
+    return _quantile_at(group, values, n, q)
+
+
+def _any(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    hits = np.bincount(group, weights=(values > 0).astype(np.float64), minlength=n)
+    return (hits > 0).astype(np.float64), np.zeros(n, dtype=bool)
+
+
+def _all(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    count = _counts(group, n)
+    hits = np.bincount(group, weights=(values > 0).astype(np.float64), minlength=n)
+    missing = count == 0
+    out = np.where(missing, np.nan, (hits == count).astype(np.float64))
+    return out, missing
+
+
+def _entropy(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    out = np.full(n, np.nan)
+    missing = np.ones(n, dtype=bool)
+    if group.size == 0:
+        return out, missing
+    g, v = _sorted_by_group_value(group, values)
+    new = np.ones(g.size, dtype=bool)
+    new[1:] = (g[1:] != g[:-1]) | (v[1:] != v[:-1])
+    starts = np.flatnonzero(new)
+    run_g = g[starts]
+    run_n = np.diff(np.append(starts, g.size)).astype(np.float64)
+    total = np.bincount(run_g, weights=run_n, minlength=n)
+    p = run_n / total[run_g]
+    ent = np.bincount(run_g, weights=-p * np.log(p), minlength=n)
+    present = total > 0
+    out[present] = ent[present]
+    missing[present] = False
+    return out, missing
+
+
+def _time_since(last: bool):  # type: ignore[no-untyped-def]
+    def kernel(
+        group: np.ndarray,
+        values: np.ndarray,
+        n: int,
+        params: Mapping[str, Any],
+        ctx: KernelContext,
+    ) -> Result:
+        if ctx.cutoff_seconds is None:
+            raise ValueError("time_since primitives need temporal mode (time=...).")
+        extreme, missing = _reduce(np.maximum if last else np.minimum, group, values, n)
+        out = (ctx.cutoff_seconds - extreme) / _SECONDS_PER_DAY
+        out[missing] = np.nan
+        return out, missing
+
+    return kernel
+
+
+_NUM = frozenset({"numeric"})
+_ROWS = frozenset({"rows"})
+_BUILTINS: list[tuple[Primitive, Any]] = [
+    (Primitive("count", _ROWS, "numeric", "zero", True), _count),
+    (Primitive("exists", _ROWS, "boolean", "false", True), _exists),
+    (
+        Primitive("proportion", _ROWS, "numeric", "missing", True, needs_where=True),
+        _proportion,
+    ),
+    (Primitive("sum", _NUM, "numeric", "zero", True), _sum),
+    (
+        Primitive(
+            "mean", frozenset({"numeric", "boolean"}), "numeric", "missing", True
+        ),
+        _mean,
+    ),
+    (Primitive("min", _NUM, "numeric", "missing", False), _min),
+    (Primitive("max", _NUM, "numeric", "missing", False), _max),
+    (Primitive("std", _NUM, "numeric", "missing", False), _std),
+    (Primitive("median", _NUM, "numeric", "missing", False), _median),
+    (
+        Primitive("quantile", _NUM, "numeric", "missing", False, params=("q",)),
+        _quantile,
+    ),
+    (
+        Primitive(
+            "nunique",
+            frozenset({"categorical", "id", "numeric"}),
+            "numeric",
+            "zero",
+            False,
+        ),
+        _nunique,
+    ),
+    (Primitive("mode", frozenset({"categorical"}), "same", "missing", False), _mode),
+    (
+        Primitive("entropy", frozenset({"categorical"}), "numeric", "missing", False),
+        _entropy,
+    ),
+    (Primitive("any", frozenset({"boolean"}), "boolean", "false", False), _any),
+    (Primitive("all", frozenset({"boolean"}), "boolean", "missing", False), _all),
+    (
+        Primitive(
+            "time_since_last",
+            frozenset({"datetime"}),
+            "numeric",
+            "missing",
+            False,
+            requires_time=True,
+        ),
+        _time_since(True),
+    ),
+    (
+        Primitive(
+            "time_since_first",
+            frozenset({"datetime"}),
+            "numeric",
+            "missing",
+            False,
+            requires_time=True,
+        ),
+        _time_since(False),
+    ),
+]
+
+for _primitive, _kernel in _BUILTINS:
+    register_primitive(_primitive, backends={"numpy": _kernel}, overwrite=True)

@@ -1,0 +1,1 @@
+Added `RelationalRandomForestClassifier` and `RelationalRandomForestRegressor`. Candidate expressions are evaluated once and shared by all trees, trees are grown in worker processes with `n_jobs`, and results do not depend on `n_jobs`.
