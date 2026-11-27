@@ -1,0 +1,24 @@
+{
+  "name": "scikit-link-docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Website and documentation of scikit-link, built with VitePress.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "docs:dev": "node scripts/site.mjs dev",
+    "docs:build": "node scripts/site.mjs build",
+    "docs:build:all": "node scripts/site.mjs build root dev --assemble",
+    "docs:preview": "node scripts/site.mjs preview"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-llms": "^1.15.0"
+  },
+  "overrides": {
+    "vite": "^6.4.6",
+    "esbuild": "^0.25.0"
+  }
+}

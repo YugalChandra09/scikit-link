@@ -1,0 +1,62 @@
+/* Design tokens. Components read these variables; change the look here. */
+:root {
+  --sl-indigo: #3b5bdb;
+  --sl-indigo-soft: #5c7cfa;
+  --sl-teal: #0ca678;
+  --sl-amber: #f08c00;
+
+  --vp-c-brand-1: var(--sl-indigo);
+  --vp-c-brand-2: var(--sl-indigo-soft);
+  --vp-c-brand-3: var(--sl-indigo);
+  --vp-c-brand-soft: rgba(59, 91, 219, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, var(--sl-indigo) 20%, var(--sl-teal));
+
+  --sl-diagram-surface: #ffffff;
+  --sl-diagram-border: #d0d7e2;
+  --sl-diagram-text: #1f2a44;
+  --sl-diagram-muted: #6b7a99;
+}
+
+.dark {
+  --vp-c-brand-1: #91a7ff;
+  --vp-c-brand-2: #748ffc;
+  --vp-c-brand-3: #4c6ef5;
+  --vp-c-brand-soft: rgba(116, 143, 252, 0.16);
+
+  --sl-diagram-surface: #1b2030;
+  --sl-diagram-border: #36405a;
+  --sl-diagram-text: #e6eaf5;
+  --sl-diagram-muted: #9aa7c7;
+}
+
+/* Version banner: fixed above the navigation bar. VitePress shifts its layout
+   down by --vp-layout-top-height. */
+html.has-version-banner {
+  --vp-layout-top-height: 36px;
+}
+
+.version-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--vp-z-index-layout-top);
+  height: var(--vp-layout-top-height);
+  padding: 0 16px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: var(--vp-layout-top-height);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-warning-soft);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.version-banner a {
+  font-weight: 600;
+  text-decoration: underline;
+}

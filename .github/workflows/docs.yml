@@ -1,0 +1,129 @@
+name: Docs
+
+# Pull request: build only.
+# Push to main: publish the landing site at / and the development docs at /dev/.
+# Final release tag (vX.Y.Z): publish the docs at /X.Y/ and /stable/, and refresh /.
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+    paths:
+      - "docs/**"
+      - "src/**"
+      - "CONTRIBUTING.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.meta.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags define the released versions; history gives "last updated"
+          persist-credentials: false
+
+      - name: Decide which versions to build
+        id: meta
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            release="${GITHUB_REF_NAME#v}"
+            release="${release%.*}"
+            echo "release=$release" >> "$GITHUB_OUTPUT"
+            echo "versions=root $release stable" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=" >> "$GITHUB_OUTPUT"
+            echo "versions=root dev" >> "$GITHUB_OUTPUT"
+          fi
+
+      # No dependency caches: this workflow publishes what it builds.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Generate the API reference
+        run: uv run --no-default-groups --group docs python docs/scripts/build_api.py
+
+      - name: Install site dependencies
+        working-directory: docs
+        run: npm ci
+
+      - name: Build
+        working-directory: docs
+        shell: bash
+        env:
+          VERSIONS: ${{ steps.meta.outputs.versions }}
+          GOOGLE_ANALYTICS_TAG: ${{ vars.GOOGLE_ANALYTICS_TAG }}
+        run: node scripts/site.mjs build $VERSIONS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: docs/.vitepress/dist
+          include-hidden-files: true
+          retention-days: 7
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # peaceiris/actions-gh-pages pushes to the gh-pages branch
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+
+      - name: Publish development docs
+        if: needs.build.outputs.release == ''
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist/dev
+          destination_dir: dev
+
+      - name: Publish release docs
+        if: needs.build.outputs.release != ''
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist/${{ needs.build.outputs.release }}
+          destination_dir: ${{ needs.build.outputs.release }}
+
+      - name: Publish stable docs
+        if: needs.build.outputs.release != ''
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist/stable
+          destination_dir: stable
+
+      # Last, so the landing site never links to a version that is not online yet.
+      - name: Publish landing site and blog
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist/root
+          keep_files: true
+          cname: scikit-link.rodrigo-arenas.com

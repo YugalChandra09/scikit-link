@@ -7,9 +7,10 @@ within their directories.
 
 `scikit-link` (import name `sklink`) is a scikit-learn compatible library for
 machine learning on relational, multi-table data. The repository is in its
-foundation phase: several files this guide refers to (`pyproject.toml`,
-`noxfile.py`, `docs/`) may not exist yet. Check what exists before running a
-command, and do not invent a substitute workflow when a file is missing; say so.
+foundation phase: packaging, tooling, CI and the documentation site exist, and the
+estimators are still to be built. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the
+development setup. Check what exists before relying on a module this guide
+mentions, and do not invent a substitute when something is missing; say so.
 
 ## Before editing
 
@@ -137,7 +138,7 @@ Run commands from the repository root. The project is managed with `uv`; `nox`
 defines the sessions CI runs. Example setup:
 
 ```powershell
-uv sync --group dev --all-extras
+uv sync --all-extras
 ```
 
 - Every behavior change needs a test of its observable result, at the highest
@@ -146,8 +147,8 @@ uv sync --group dev --all-extras
 - Run the affected tests and adjacent flows, not the whole suite, while iterating:
 
 ```powershell
-uv run pytest tests/integration/test_engine_oracle.py -k static
-uv run pytest tests/contract -k RelationalFeaturizer
+uv run pytest tests/e2e/test_package.py -k version
+uv run pytest tests/integration -k guard
 ```
 
 - Use small databases and few estimators. Seed every stochastic component and use
@@ -166,9 +167,9 @@ uv run nox -s lint types
 uv run nox -s tests
 ```
 
-- Full matrix, minimum-dependency, nightly and benchmark sessions (`tests_min`,
-  `tests_nightly`, `bench`) belong before merge or release or on explicit request,
-  not after every edit. Run heavy sessions sequentially.
+- The full Python matrix and the `tests_min`, `tests_no_extras`, `build` and `docs`
+  sessions belong before merge or release or on explicit request, not after every
+  edit. Run heavy sessions sequentially.
 - For Markdown-only edits, check formatting, referenced paths and links; do not
   run the Python suite.
 - For performance changes, measure before and after with the same seed, data and
@@ -177,21 +178,22 @@ uv run nox -s tests
 ## Documentation changes
 
 - The site is built with VitePress from `docs/`. `docs/site/` holds the landing
-  page, blog and comparison pages; `docs/content/` holds the versioned documentation.
-- API reference pages are generated from docstrings and example pages from
-  `docs/examples-src/`. Edit the docstring or the generator and regenerate. Do not
-  hand-edit generated pages or invent output.
+  page and the blog; `docs/content/` holds the versioned documentation.
+- API reference pages under `docs/content/api/` are generated from docstrings by
+  `docs/scripts/build_api.py` and are not committed. Edit the docstring or the
+  generator and regenerate. Do not hand-edit generated pages or invent output.
 - Versions are produced by building with `DOCS_VERSION` and deploying to a folder.
   Do not copy release folders by hand or hard-code a stable version or version list.
 - Examples default to static databases without dates and must run as written.
 - Give pages `title` and `description` front matter and one H1. Use relative
   internal links. Public documentation is written in clear, active English.
-- For site changes, build and check links:
+- For site changes, regenerate the API pages and build the site. The build fails
+  on dead internal links:
 
 ```powershell
+uv run python docs/scripts/build_api.py
 npm --prefix docs install
-npm --prefix docs run docs:build
-uv run python docs/scripts/check_links.py
+npm --prefix docs run docs:build:all
 ```
 
 ## Delivery and release boundaries

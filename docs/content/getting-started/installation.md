@@ -1,0 +1,39 @@
+---
+title: Installation
+description: How to install scikit-link and check that your environment is ready.
+---
+
+# Installation
+
+scikit-link requires Python 3.12 or later. It installs NumPy, SciPy,
+scikit-learn, narwhals and DuckDB as dependencies.
+
+## Development version
+
+There is no release on PyPI yet. Install the development version from the
+repository:
+
+```bash
+pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
+```
+
+## Optional dependencies
+
+pandas, Polars and PyArrow are optional. Install the one that holds your tables:
+
+```bash
+pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+```
+
+The available extras are `pandas`, `polars` and `pyarrow`.
+
+## Check the installation
+
+```python
+import sklink
+
+sklink.show_versions()
+```
+
+The report lists the versions of Python, scikit-link and its dependencies.
+Include it when you open a bug report.

@@ -35,11 +35,12 @@ def sync(session: nox.Session, *groups: str, extras: bool = False) -> None:
 
 @nox.session(python=MIN_PYTHON)
 def lint(session: nox.Session) -> None:
-    """Ruff, spelling and the unit-test justification guard."""
+    """Ruff, spelling, workflow audit and the unit-test justification guard."""
     sync(session, "lint")
     session.run("ruff", "check", ".")
     session.run("ruff", "format", "--check", ".")
     session.run("codespell")
+    session.run("zizmor", "--offline", ".github")
     session.run("python", "tools/check_unit_test_justification.py")
 
 
@@ -84,10 +85,10 @@ def tests_min(session: nox.Session) -> None:
 def docs(session: nox.Session) -> None:
     """Generate the API reference and build the site (needs Node.js)."""
     sync(session, "docs")
-    session.run("python", "docs/scripts/build_api.py", "--check")
+    session.run("python", "docs/scripts/build_api.py")
     with session.chdir(DOCS):
         session.run("npm", "ci", external=True)
-        session.run("npm", "run", "docs:build", external=True)
+        session.run("npm", "run", "docs:build:all", external=True)
 
 
 @nox.session(python=MIN_PYTHON)
