@@ -160,8 +160,7 @@ def _read_frame(table: Any, name: str) -> dict[str, RawColumn]:
             "or the path of a Parquet file."
         ) from None
     columns: dict[str, RawColumn] = {}
-    for column in frame.columns:
-        series = frame[column]
+    for column, series in zip(frame.columns, frame.iter_columns(), strict=True):
         dtype = series.dtype
         missing = np.asarray(series.is_null().to_numpy(), dtype=bool)
         values = series.to_numpy()

@@ -1,0 +1,1 @@
+Added `RelationalDecisionTreeClassifier` and `RelationalDecisionTreeRegressor`, decision trees whose nodes can ask about aggregates of related tables with up to two conditions learned during fit, such as `exists(orders[amount > 99.98 & type == 'express'])`. With `database=None` they are standard CART trees.
