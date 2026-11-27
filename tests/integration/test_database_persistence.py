@@ -83,7 +83,10 @@ def test_rebind_a_pipeline_and_extra_columns_are_allowed(shop_db):
 
 def test_rebind_to_a_database_missing_used_columns_lists_them(shop_db):
     """A-DB-3, DB-19: ``SchemaError`` names every missing table and column."""
-    featurizer = RelationalFeaturizer(shop_db, entity="customers", key=0).fit(X)
+    # Three hops reach the products table through the order items.
+    featurizer = RelationalFeaturizer(
+        shop_db, entity="customers", key=0, max_relationship_depth=3
+    ).fit(X)
     tables = make_shop_tables()
     del tables["orders"]["amount"]
     del tables["products"]
@@ -139,6 +142,31 @@ def test_large_in_memory_database_warns_once_when_pickled(shop_db):
     """DB-17: pickling an in-memory database above the threshold warns once."""
     database = fresh_copy(shop_db)
     with sklink.config_context(warn_pickle_bytes=10):
-        with pytest.warns(PerformanceWarning, match="detach"):
+        with pytest.warns(PerformanceWarning, match="detach") as record:
             pickle.dumps(database)
+        assert [w.filename for w in record] == [__file__]
         pickle.dumps(database)  # no second warning: filterwarnings=error
+
+
+def test_parquet_backed_database_pickles_as_a_reference(tmp_path, shop_db):
+    """DB-17: a database read from files pickles as references to them, without
+    data and without the size warning, and loads with the same fingerprint."""
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    for name, columns in make_shop_tables().items():
+        arrow = {
+            c: pa.array(v.tolist() if v.dtype.kind == "O" else v)
+            for c, v in columns.items()
+        }
+        pq.write_table(pa.table(arrow), tmp_path / f"{name}.parquet")
+    database = Database.from_parquet_dir(tmp_path, schema=shop_db.schema)
+    with sklink.config_context(warn_pickle_bytes=10):
+        blob = pickle.dumps(database)  # no warning: filterwarnings=error
+    assert len(blob) < len(pickle.dumps(fresh_copy(shop_db)))
+    loaded = pickle.loads(blob)
+    assert loaded.fingerprint == database.fingerprint
+    assert loaded.schema == database.schema
+    featurizer = RelationalFeaturizer(database, entity="customers", key=0).fit(X)
+    assert_features_equal(
+        sklink.rebind(featurizer, loaded).transform(X), featurizer.transform(X)
+    )

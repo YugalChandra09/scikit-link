@@ -1,11 +1,53 @@
 """Validation of expressions against a schema."""
 
-from sklink.database import Schema
+import datetime as dt
+
+from sklink.database import ColumnSchema, Schema
 from sklink.exceptions import SchemaError
-from sklink.expressions._ast import Aggregate, Attribute, Expression, SampleFeature
+from sklink.expressions._ast import (
+    Aggregate,
+    Attribute,
+    Condition,
+    Expression,
+    SampleFeature,
+)
 from sklink.primitives import get_primitive
 
-__all__ = ["output_type", "validate_expression"]
+__all__ = ["check_condition", "output_type", "validate_expression"]
+
+_UNORDERED = frozenset({"categorical", "id", "text"})
+
+
+def check_condition(condition: Condition, column: ColumnSchema, table: str) -> None:
+    """Check that a condition's operator and constants suit the column's type.
+
+    Raises
+    ------
+    SchemaError
+        If an order comparison is applied to an unordered column, or a constant
+        cannot be compared with the column's values. The message names the
+        column and the operator, never the constant.
+    """
+    if condition.op in {"is_null", "not_null"}:
+        return
+    where = f"{table}.{column.name} ({column.semantic_type})"
+    if column.semantic_type in _UNORDERED:
+        if condition.op not in {"==", "!=", "in"}:
+            raise SchemaError(
+                f"Operator {condition.op!r} needs an ordered column; {where} is not."
+            )
+        return
+    value = condition.value
+    values = value if isinstance(value, tuple) else (value,)
+    if column.semantic_type == "datetime":
+        ok = all(isinstance(v, dt.datetime) for v in values)
+    else:
+        ok = all(isinstance(v, bool | int | float) for v in values)
+    if not ok:
+        raise SchemaError(
+            f"Condition {condition.op!r} on {where} compares it with a constant of "
+            "another type."
+        )
 
 
 def validate_expression(
@@ -44,7 +86,7 @@ def validate_expression(
     if primitive.needs_where and not expression.where:
         raise SchemaError(f"Primitive {primitive.name!r} needs at least one condition.")
     for condition in expression.where:
-        table.column(condition.column)
+        check_condition(condition, table.column(condition.column), table.name)
     missing_params = set(primitive.params) - {k for k, _ in expression.params}
     if missing_params:
         raise SchemaError(

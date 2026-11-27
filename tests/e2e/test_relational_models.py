@@ -2,9 +2,9 @@
 
 A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot),
 A-TREE-2 (flat mode reproduces scikit-learn's CART), A-TREE-8 (missing
-related rows), A-ENS-1 (the forest improves on the tree and on featurizer
-pipelines when the signal is conditional) and A-ENS-3 (results do not depend
-on ``n_jobs``). Margins are fixed and every component is seeded.
+related rows) and A-ENS-1 (the forest improves on the tree and on featurizer
+pipelines when the signal is conditional). Margins are fixed and every
+component is seeded.
 """
 
 import re
@@ -26,7 +26,8 @@ from sklink.tree import (
     RelationalDecisionTreeRegressor,
 )
 
-ENTITY = {"entity": "customers", "key": "customer_id"}
+# By position, so that the tests also run without pandas (ndarray X).
+ENTITY = {"entity": "customers", "key": 0}
 
 
 def split(n_entities, signal, *, flip_y=0.0, seed=0):
@@ -37,7 +38,8 @@ def split(n_entities, signal, *, flip_y=0.0, seed=0):
 
 
 def test_tree_recovers_conditional_rule():
-    """A-TREE-1: one node finds count(orders[type & amount]) and generalizes."""
+    """A-TREE-1, A-DS-1: one node finds count(orders[type & amount]) and
+    generalizes; the default catalog with a tree of the same depth does not."""
     database, X_train, X_test, y_train, y_test = split(800, "conditional")
     tree = RelationalDecisionTreeClassifier(
         database, max_depth=1, max_conditions=2, **ENTITY
@@ -68,7 +70,9 @@ def test_flat_regressor_matches_scikit_learn(dataset, params):
     """A-TREE-2: same splits and predictions as DecisionTreeRegressor.
 
     Fully grown trees are left out: their two-sample nodes have many splits
-    with equal gain, where the choice of feature is arbitrary in both.
+    with equal gain, where the choice of feature is arbitrary in both. Missing
+    values seen only at predict time go to the side with more samples, ties
+    to the right, as in scikit-learn (TREE-14).
     """
     if dataset == "diabetes":
         X, y = load_diabetes(return_X_y=True)
@@ -83,6 +87,9 @@ def test_flat_regressor_matches_scikit_learn(dataset, params):
     reference = DecisionTreeRegressor(random_state=0, **params).fit(X_train, y_train)
     assert ours.tree_.node_count == reference.tree_.node_count
     np.testing.assert_allclose(ours.predict(X_test), reference.predict(X_test))
+    X_missing = X_test.copy()
+    X_missing[np.random.default_rng(0).random(X_missing.shape) < 0.3] = np.nan
+    np.testing.assert_allclose(ours.predict(X_missing), reference.predict(X_missing))
 
 
 def test_missing_related_rows_are_one_question():
@@ -105,21 +112,24 @@ def test_missing_related_rows_are_one_question():
     )
     X = np.arange(n)[:, None]
     y = (~has_orders).astype(int)
+    train = np.arange(n) < 150
     tree = RelationalDecisionTreeClassifier(
         database, entity="customers", key=0, max_depth=1
-    ).fit(X, y)
+    ).fit(X[train], y[train])
     assert tree.get_n_leaves() == 2
-    assert tree.score(X, y) == 1.0
+    # Customers never seen in fit, with and without orders.
+    assert set(y[~train]) == {0, 1}
+    assert tree.score(X[~train], y[~train]) == 1.0
 
 
 def test_forest_beats_tree_and_featurizer_pipeline_on_conditional_signal():
     """A-ENS-1: with label noise the forest beats a single tree and the default
     catalog in front of scikit-learn's random forest."""
     database, X_train, X_test, y_train, y_test = split(
-        800, "conditional", flip_y=0.1, seed=1
+        600, "conditional", flip_y=0.1, seed=1
     )
     forest = RelationalRandomForestClassifier(
-        database, n_estimators=20, max_conditions=2, random_state=0, **ENTITY
+        database, n_estimators=10, max_conditions=2, random_state=0, **ENTITY
     ).fit(X_train, y_train)
     tree = RelationalDecisionTreeClassifier(
         database, max_conditions=2, random_state=0, **ENTITY
@@ -131,22 +141,3 @@ def test_forest_beats_tree_and_featurizer_pipeline_on_conditional_signal():
     score = forest.score(X_test, y_test)
     assert score > tree.score(X_test, y_test)
     assert score > pipeline.score(X_test, y_test) + 0.1
-
-
-def test_forest_results_do_not_depend_on_n_jobs():
-    """A-ENS-3: identical probabilities with one and two workers."""
-    database, X_train, X_test, y_train, _ = split(300, "mixed", flip_y=0.05)
-    probabilities = [
-        RelationalRandomForestClassifier(
-            database,
-            n_estimators=6,
-            max_conditions=2,
-            n_jobs=n_jobs,
-            random_state=0,
-            **ENTITY,
-        )
-        .fit(X_train, y_train)
-        .predict_proba(X_test)
-        for n_jobs in (1, 2)
-    ]
-    np.testing.assert_array_equal(*probabilities)

@@ -6,6 +6,9 @@ standard type keeps working. Messages name tables, columns, relationships or
 expressions and never contain row values.
 """
 
+import os
+import warnings
+
 __all__ = [
     "BackendError",
     "DetachedDatabaseError",
@@ -58,3 +61,15 @@ class LeakageWarning(SklinkWarning):
 
 class PerformanceWarning(SklinkWarning):
     """An operation is likely to be slow or memory hungry."""
+
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+
+
+def _warn(message: str, category: type[Warning]) -> None:
+    """Emit a warning attributed to the first caller outside scikit-link.
+
+    A fixed ``stacklevel`` points at the right frame only from one call depth;
+    skipping the frames of the package works from any public entry point.
+    """
+    warnings.warn(message, category, skip_file_prefixes=(_PACKAGE_DIR,))

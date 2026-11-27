@@ -73,6 +73,19 @@ def explain(
         If ``estimator`` is not a relational tree or forest.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
+
+    Examples
+    --------
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> from sklink.inspection import explain
+    >>> [step] = explain(tree, shop.X, max_samples=1)[0]["path"]
+    >>> step["expression"], step["value"], step["operator"], step["threshold"]
+    ('count(orders)', 5.0, '>', 2.5)
     """
     model, before = resolve(estimator, MODELS, "explain")
     if isinstance(model.database, DetachedDatabase):

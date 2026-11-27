@@ -7,22 +7,22 @@ never over rows of related tables: a tree sees every visible related row of
 the samples it draws.
 """
 
-import warnings
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, Self
 
 import numpy as np
 import numpy.typing as npt
-from joblib import Parallel, delayed
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.metrics import accuracy_score, r2_score
 from sklearn.utils import check_random_state
 from sklearn.utils.class_weight import compute_sample_weight
 from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.parallel import Parallel, delayed
 from sklearn.utils.validation import check_is_fitted
 
 from sklink._base import RelationalMixin
 from sklink.database import Database
+from sklink.exceptions import _warn
 from sklink.expressions import Expression
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
@@ -142,8 +142,14 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         return tags
 
     # ------------------------------------------------------------ params
-    def _check_forest_params(self, n_samples: int) -> int:
-        """Validate forest parameters; return the bootstrap sample size."""
+    def _check_forest_params(
+        self, n_samples: int, draw_weight: np.ndarray | None
+    ) -> int:
+        """Validate forest parameters; return the bootstrap sample size.
+
+        As in scikit-learn 1.9, a float ``max_samples`` is a fraction of the
+        number of rows, or of the total weight when rows are weighted.
+        """
         if not _is_int(self.n_estimators) or self.n_estimators < 1:
             raise ValueError(
                 f"n_estimators must be an integer >= 1, got {self.n_estimators!r}."
@@ -161,13 +167,22 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         if _is_int(max_samples):
             if not int(max_samples) >= 1:
                 raise ValueError(f"max_samples must be >= 1, got {max_samples!r}.")
-            return min(int(max_samples), n_samples)
-        if _is_real(max_samples) and 0.0 < float(max_samples) <= 1.0:
-            return max(round(n_samples * float(max_samples)), 1)
-        raise ValueError(
-            "max_samples must be None, an int >= 1 or a float in (0, 1], got "
-            f"{max_samples!r}."
-        )
+            # Drawn with replacement, so it may exceed n_samples (as scikit-learn).
+            return int(max_samples)
+        if not (_is_real(max_samples) and float(max_samples) > 0.0):
+            raise ValueError(
+                "max_samples must be None, an int >= 1 or a float > 0, got "
+                f"{max_samples!r}."
+            )
+        total = n_samples if draw_weight is None else float(draw_weight.sum())
+        n_bootstrap = max(int(float(max_samples) * total), 1)
+        if n_bootstrap < max(10, n_samples ** (1 / 3)):
+            _warn(
+                f"max_samples={max_samples!r} gives only {n_bootstrap} bootstrap "
+                "samples. Pass max_samples as an integer instead.",
+                UserWarning,
+            )
+        return n_bootstrap
 
     def _template(self, random_state: Any = None) -> BaseRelationalTree:
         params = {name: getattr(self, name) for name in _TREE_PARAMS}
@@ -183,66 +198,92 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         class_weight: Any = None,
     ) -> Self:
         template = self._template()
-        validated, database, data = template._prepare(X)
+        validated, database = template._validate_fit_X(X)
         n = validated.n_samples
-        n_bootstrap = self._check_forest_params(n)
-        self._copy_validation_state(template)
         weight = template._check_sample_weight(sample_weight, n)
         y_checked = self._check_y(y, n)
+        # As scikit-learn 1.9: the sample and class weights decide how often a
+        # row is drawn, and each tree weighs its rows by their draw counts only.
+        # Unweighted rows are drawn uniformly. Without bootstrap, every tree
+        # gets the weights themselves.
+        draw_weight = None if sample_weight is None else weight
+        bootstrap_subsample = class_weight == "balanced_subsample" and self.bootstrap
+        if class_weight is not None and not bootstrap_subsample:
+            preset = (
+                "balanced" if class_weight == "balanced_subsample" else class_weight
+            )
+            expanded = compute_sample_weight(preset, y_checked)
+            draw_weight = expanded if draw_weight is None else draw_weight * expanded
+        n_bootstrap = self._check_forest_params(n, draw_weight)
+        # Rows that can never weigh anything are left out of what is learned.
+        # Bins are learned once, from the fit-level sample weights (not from
+        # any bootstrap sample), and shared by every tree.
+        rows = np.arange(n) if draw_weight is None else np.flatnonzero(draw_weight > 0)
+        data = template._training_data(validated, database, rows, weight[rows])
+        self._copy_validation_state(template)
         # Criterion channels of every sample at unit weight, shared by all trees.
-        unit_stats, labels, offset = make_stats(y_checked)
-        template._n_candidate_groups = len(data.base) + sum(
-            1 + len(f.aggs) for f in data.families
-        )
+        unit_stats, labels, offset = make_stats(y_checked[rows])
         rng = check_random_state(self.random_state)
         seeds = rng.randint(_MAX_INT, size=self.n_estimators)
         jobs = []
+        drawn_per_tree = []
         samples_per_tree = []
         for seed in seeds:
-            counts = self._bootstrap_counts(int(seed), n, n_bootstrap)
+            indices = self._bootstrap_indices(int(seed), n, n_bootstrap, draw_weight)
+            counts = np.bincount(indices, minlength=n).astype(np.float64)
+            drawn_per_tree.append(indices)
             samples_per_tree.append(np.flatnonzero(counts > 0))
-            tree_weight = weight * counts
-            if class_weight == "balanced_subsample":
-                indices = np.repeat(np.arange(n), counts.astype(np.int64))
-                tree_weight = tree_weight * compute_sample_weight(
+            if not self.bootstrap:
+                tree_weight = np.ones(n) if draw_weight is None else draw_weight
+                sizes = weight
+            elif bootstrap_subsample:
+                tree_weight = counts * compute_sample_weight(
                     "balanced", y_checked, indices=indices
                 )
-            elif class_weight is not None:
-                tree_weight = tree_weight * compute_sample_weight(
-                    class_weight, y_checked
-                )
-            params = template._grow_params(n, tree_weight, unit_stats.shape[1])
-            jobs.append((int(seed), tree_weight, params))
+                sizes = counts
+            else:
+                tree_weight = sizes = counts
+            tree_weight, sizes = tree_weight[rows], sizes[rows]
+            params = template._grow_params(
+                n, tree_weight, unit_stats.shape[1], data.n_groups
+            )
+            jobs.append((int(seed), tree_weight, sizes, params))
         # Trees are grown in worker processes by default: the growth loop runs
         # many small NumPy operations that hold the GIL, so threads do not
         # scale. Workers receive only the training data (large arrays are
-        # memory-mapped by joblib), never the database.
+        # memory-mapped by joblib), never the database, so sklink's resource
+        # configuration (engine, cache, chunks) has nothing to act on there.
         grown = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
-            delayed(_grow_raw)(data, unit_stats, labels, w, params, seed)
-            for seed, w, params in jobs
+            delayed(_grow_raw)(data, unit_stats, labels, w, sizes, params, seed)
+            for seed, w, sizes, params in jobs
         )
         trees = []
-        for (seed, _, _), (structure, expressions) in zip(jobs, grown, strict=True):
+        for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
             tree = self._template(seed)
-            _copy_state(template, tree)
+            _copy_state(self, tree)
             structure.value += offset
             tree.tree_ = structure
             tree.expressions_ = tuple(expressions)
             tree._set_fitted_state(validated, database, data)
             trees.append(tree)
         self.estimators_ = trees
-        self.estimators_samples_ = samples_per_tree
+        self.estimators_samples_ = drawn_per_tree
         self._finish_fit(validated, database, data)
         if self.oob_score:
             self._compute_oob(validated, database, y_checked, samples_per_tree)
         return self
 
-    def _bootstrap_counts(self, seed: int, n: int, n_bootstrap: int) -> np.ndarray:
+    def _bootstrap_indices(
+        self, seed: int, n: int, n_bootstrap: int, draw_weight: np.ndarray | None
+    ) -> np.ndarray:
+        """Rows of ``X`` drawn for one tree, with repetitions, in draw order."""
         if not self.bootstrap:
-            return np.ones(n)
+            return np.arange(n, dtype=np.int64)
         state = np.random.RandomState(seed)
-        indices = state.randint(0, n, n_bootstrap)
-        return np.bincount(indices, minlength=n).astype(np.float64)
+        if draw_weight is None:
+            return state.randint(0, n, n_bootstrap).astype(np.int64)
+        p = draw_weight / draw_weight.sum()
+        return state.choice(n, n_bootstrap, replace=True, p=p).astype(np.int64)
 
     def _copy_validation_state(self, template: BaseRelationalTree) -> None:
         self.n_features_in_ = template.n_features_in_
@@ -370,11 +411,10 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
             total[oob] += out
             n_pred[oob] += 1
         if total is None or np.any(n_pred == 0):
-            warnings.warn(
+            _warn(
                 "Some inputs do not have OOB scores. This probably means too few "
                 "trees were used to compute any reliable OOB estimates.",
                 UserWarning,
-                stacklevel=3,
             )
         if total is None:
             total = np.zeros((n, self._n_values()))
@@ -396,24 +436,27 @@ def _grow_raw(
     unit_stats: np.ndarray,
     labels: np.ndarray | None,
     weight: np.ndarray,
+    sizes: np.ndarray,
     params: GrowParams,
     seed: int,
 ) -> tuple[RelationalTree, list[Expression]]:
     """Grow one tree structure of a forest (runs in a worker)."""
     stats = unit_stats * weight[:, None]
-    return grow_tree(data, stats, labels, params, np.random.RandomState(seed))
+    return grow_tree(
+        data, stats, labels, params, np.random.RandomState(seed), sizes=sizes
+    )
 
 
-def _copy_state(template: BaseRelationalTree, tree: BaseRelationalTree) -> None:
-    """Give a forest tree the validation state of the template tree."""
-    tree.n_features_in_ = template.n_features_in_
-    if hasattr(template, "feature_names_in_"):
-        tree.feature_names_in_ = template.feature_names_in_
-    tree._sample_kinds = template._sample_kinds
-    tree._sample_categories = template._sample_categories
+def _copy_state(forest: BaseRelationalForest, tree: BaseRelationalTree) -> None:
+    """Give a forest tree the validation state and the classes of the forest."""
+    tree.n_features_in_ = forest.n_features_in_
+    if hasattr(forest, "feature_names_in_"):
+        tree.feature_names_in_ = forest.feature_names_in_
+    tree._sample_kinds = forest._sample_kinds
+    tree._sample_categories = forest._sample_categories
     for attribute in ("classes_", "n_classes_"):
-        if hasattr(template, attribute):
-            setattr(tree, attribute, getattr(template, attribute))
+        if hasattr(forest, attribute):
+            setattr(tree, attribute, getattr(forest, attribute))
 
 
 class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  # type: ignore[misc]
@@ -454,9 +497,16 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     min_impurity_decrease : float, default=0.0
         A node is split only if the weighted impurity decrease reaches this.
     bootstrap : bool, default=True
-        Draw a bootstrap sample of the rows of ``X`` for each tree.
+        Draw a bootstrap sample of the rows of ``X`` for each tree. Rows are
+        drawn with probability proportional to ``sample_weight`` (times the
+        class weights), and each tree weighs its rows by how often they were
+        drawn, as in scikit-learn 1.9 whatever version is installed. With
+        ``False`` every tree sees every row with its weight.
     max_samples : int or float, default=None
-        Size of each bootstrap sample (all rows when ``None``).
+        Size of each bootstrap sample: all rows when ``None``, that many draws
+        for an int (it may exceed the number of rows), and that fraction of the
+        number of rows, or of the total ``sample_weight`` when it is given,
+        for a float.
     oob_score : bool or callable, default=False
         Score the forest on the rows each tree did not draw. A callable is
         called as ``score(y_true, y_pred)``.
@@ -480,7 +530,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     n_jobs : int, default=None
-        Trees grown in parallel threads. Results do not depend on it.
+        Number of trees grown in parallel, in worker processes unless another
+        joblib backend is configured. Results do not depend on it.
     random_state : int, RandomState or None, default=None
         Controls bootstrapping and the sampling of ``max_features``.
     verbose : int, default=0
@@ -491,7 +542,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     estimators_ : list of RelationalDecisionTreeClassifier
         Fitted trees.
     estimators_samples_ : list of ndarray
-        Rows of ``X`` drawn by each tree.
+        Indices of the rows of ``X`` drawn for each tree, with repetitions and
+        in draw order, as in scikit-learn.
     classes_ : ndarray of shape (n_classes,)
         Class labels.
     n_classes_ : int
@@ -501,7 +553,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     feature_importances_ : ndarray of shape (n_features_in_,)
         Mean impurity-based importance per column of ``X``.
     expression_importances_ : dict
-        Importance per canonical expression name, summed over trees.
+        Importance per canonical expression name, averaged over the trees and
+        normalized to sum to one, in decreasing order.
     oob_score_ : float
         Out-of-bag accuracy (or the given score); only with ``oob_score``.
     oob_decision_function_ : ndarray of shape (n_samples, n_classes)
@@ -520,10 +573,10 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     >>> from sklink.datasets import make_relational_classification
     >>> from sklink.ensemble import RelationalRandomForestClassifier
     >>> db, X, y = make_relational_classification(
-    ...     300, signal="conditional", random_state=0
+    ...     300, signal="conditional", output="numpy", random_state=0
     ... )
     >>> forest = RelationalRandomForestClassifier(
-    ...     db, entity="customers", key="customer_id", n_estimators=10,
+    ...     db, entity="customers", key=0, n_estimators=10,
     ...     max_conditions=2, random_state=0,
     ... ).fit(X, y)
     >>> forest.predict_proba(X).shape
@@ -606,9 +659,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     def _check_y(self, y: Any, n: int) -> np.ndarray:
         out = _check_target(y, n)
         check_classification_targets(out)
-        self.classes_, codes = np.unique(out, return_inverse=True)
+        self.classes_ = np.unique(out)
         self.n_classes_ = len(self.classes_)
-        self._codes = codes.astype(np.int64)
         return out
 
     def fit(self, X: Any, y: Any, sample_weight: Any = None) -> Self:
@@ -621,7 +673,12 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         y : array-like of shape (n_samples,)
             Class labels.
         sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
+            Sample weights. With ``bootstrap=True`` they set how often each
+            row is drawn; integer weights then match repeating rows in
+            distribution, not tree by tree. The bins and condition cuts shared
+            by all trees are learned once from these weights, not from any
+            bootstrap sample, and a row of weight zero is ignored as if it were
+            not in ``X``.
 
         Returns
         -------
@@ -640,9 +697,11 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
             y_checked: np.ndarray,
         ) -> tuple[np.ndarray, np.ndarray | None, float]:
             n = len(y_checked)
+            # Class codes are not kept: a fitted forest holds no training labels.
+            codes = np.searchsorted(self.classes_, y_checked).astype(np.int64)
             stats = np.zeros((n, self.n_classes_))
-            stats[np.arange(n), self._codes] = 1.0
-            return stats, self._codes, 0.0
+            stats[np.arange(n), codes] = 1.0
+            return stats, codes, 0.0
 
         return self._fit_forest(X, y, sample_weight, make_stats, self.class_weight)
 
@@ -739,9 +798,16 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     min_impurity_decrease : float, default=0.0
         A node is split only if the weighted impurity decrease reaches this.
     bootstrap : bool, default=True
-        Draw a bootstrap sample of the rows of ``X`` for each tree.
+        Draw a bootstrap sample of the rows of ``X`` for each tree. Rows are
+        drawn with probability proportional to ``sample_weight`` (times the
+        class weights), and each tree weighs its rows by how often they were
+        drawn, as in scikit-learn 1.9 whatever version is installed. With
+        ``False`` every tree sees every row with its weight.
     max_samples : int or float, default=None
-        Size of each bootstrap sample.
+        Size of each bootstrap sample: all rows when ``None``, that many draws
+        for an int (it may exceed the number of rows), and that fraction of the
+        number of rows, or of the total ``sample_weight`` when it is given,
+        for a float.
     oob_score : bool or callable, default=False
         Score the forest (R², or the given score) on the rows each tree did
         not draw.
@@ -762,7 +828,8 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     n_jobs : int, default=None
-        Trees grown in parallel threads. Results do not depend on it.
+        Number of trees grown in parallel, in worker processes unless another
+        joblib backend is configured. Results do not depend on it.
     random_state : int, RandomState or None, default=None
         Controls bootstrapping and the sampling of ``max_features``.
     verbose : int, default=0
@@ -773,13 +840,15 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     estimators_ : list of RelationalDecisionTreeRegressor
         Fitted trees.
     estimators_samples_ : list of ndarray
-        Rows of ``X`` drawn by each tree.
+        Indices of the rows of ``X`` drawn for each tree, with repetitions and
+        in draw order, as in scikit-learn.
     expressions_ : tuple of Expression
         Distinct questions used by all trees.
     feature_importances_ : ndarray of shape (n_features_in_,)
         Mean impurity-based importance per column of ``X``.
     expression_importances_ : dict
-        Importance per canonical expression name, summed over trees.
+        Importance per canonical expression name, averaged over the trees and
+        normalized to sum to one, in decreasing order.
     oob_score_ : float
         Out-of-bag R² (or the given score); only with ``oob_score``.
     oob_prediction_ : ndarray of shape (n_samples,)
@@ -868,7 +937,12 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         y : array-like of shape (n_samples,)
             Target values.
         sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
+            Sample weights. With ``bootstrap=True`` they set how often each
+            row is drawn; integer weights then match repeating rows in
+            distribution, not tree by tree. The bins and condition cuts shared
+            by all trees are learned once from these weights, not from any
+            bootstrap sample, and a row of weight zero is ignored as if it were
+            not in ``X``.
 
         Returns
         -------

@@ -11,6 +11,13 @@ import os
 # support is on, and SciPy reads this variable once, when it is imported. It must
 # be set before anything imports SciPy (the noxfile may set it as well).
 os.environ.setdefault("SCIPY_ARRAY_API", "1")
+# Each pytest-xdist worker would otherwise start one OpenMP thread per core for
+# scikit-learn's histogram gradient boosting, and the workers would fight over
+# the cores (a 0.2 s test took 20 s with four workers). The OpenMP runtime reads
+# the variable when it is loaded, so it is set before anything imports
+# scikit-learn. Tests about parallelism use worker processes, not OpenMP.
+if "PYTEST_XDIST_WORKER" in os.environ:
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 import datetime as dt
 import math

@@ -5,26 +5,43 @@ when ``code <= k``, so a split found on codes is the same split on values.
 Present values get codes ``0..len(edges)`` and missing values ``len(edges) + 1``.
 """
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["bin_values", "make_edges", "short_threshold"]
+__all__ = ["bin_values", "code_dtype", "make_edges", "short_threshold"]
 
 
-def make_edges(values: np.ndarray, max_bins: int) -> npt.NDArray[np.float64]:
+def code_dtype(n_codes: int) -> type[np.unsignedinteger[Any]]:
+    """Smallest unsigned integer type that holds codes ``0..n_codes - 1``."""
+    return np.uint16 if n_codes <= np.iinfo(np.uint16).max + 1 else np.uint32
+
+
+def make_edges(
+    values: np.ndarray, max_bins: int, weights: np.ndarray | None = None
+) -> npt.NDArray[np.float64]:
     """Split points between the distinct values, at most ``max_bins - 1`` of them.
 
     With at most ``max_bins`` distinct values the split points are the midpoints
     between consecutive distinct values, which reproduces exact CART thresholds.
-    Otherwise they are midpoints between distinct values chosen at quantiles.
+    Otherwise they are midpoints between distinct values chosen at quantiles,
+    weighted by ``weights`` when given, so that integer weights give the same
+    edges as repeating values.
     """
-    present = values[~np.isnan(values)]
+    keep = ~np.isnan(values)
+    present = values[keep]
     distinct = np.unique(present)
     if distinct.size <= 1:
         return np.empty(0)
     if distinct.size > max_bins:
         probabilities = np.linspace(0, 1, max_bins + 1)[1:-1]
-        quantiles = np.quantile(present, probabilities, method="inverted_cdf")
+        quantiles = np.quantile(
+            present,
+            probabilities,
+            method="inverted_cdf",
+            weights=None if weights is None else weights[keep],
+        )
         index = np.unique(np.searchsorted(distinct, quantiles))
         index = index[(index > 0) & (index < distinct.size)]
         lower, upper = distinct[index - 1], distinct[index]
@@ -36,9 +53,12 @@ def make_edges(values: np.ndarray, max_bins: int) -> npt.NDArray[np.float64]:
     return np.unique(edges)
 
 
-def bin_values(values: np.ndarray, edges: np.ndarray) -> npt.NDArray[np.uint16]:
+def bin_values(
+    values: np.ndarray, edges: np.ndarray
+) -> npt.NDArray[np.unsignedinteger[Any]]:
     """Codes ``0..len(edges)`` for present values and ``len(edges) + 1`` for NaN."""
-    codes = np.searchsorted(edges, values, side="left").astype(np.uint16)
+    dtype = code_dtype(len(edges) + 2)
+    codes = np.searchsorted(edges, values, side="left").astype(dtype)
     codes[np.isnan(values)] = len(edges) + 1
     return codes
 

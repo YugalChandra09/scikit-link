@@ -4,59 +4,23 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
-import re
 import warnings
 from collections.abc import Iterator
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from sklearn.model_selection import BaseCrossValidator
 from sklearn.utils import check_consistent_length
 
+from sklink.utils._dates import objects_to_datetime
+from sklink.utils._dates import parse_duration as _parse_duration
+
 __all__ = ["TemporalCutoffSplit"]
 
 Duration = str | dt.timedelta | np.timedelta64
 
 _PARAMS = ("time", "n_splits", "gap", "label_horizon", "test_size", "max_train_size")
-
-_Unit = Literal["W", "D", "h", "m", "s", "ms", "us", "ns"]
-# Fixed-length units only: months and years have no fixed length.
-_UNITS: dict[str, _Unit] = {
-    "w": "W",
-    "d": "D",
-    "h": "h",
-    "min": "m",
-    "s": "s",
-    "ms": "ms",
-    "us": "us",
-    "ns": "ns",
-}
-_DURATION_SYNTAX = re.compile(r"(?:\d+\s*[A-Za-z]+\s*)+")
-_DURATION_PART = re.compile(r"(\d+)\s*([A-Za-z]+)")
-
-
-def _parse_duration(name: str, text: str) -> np.timedelta64:
-    """Parse ``"30D"``, ``"12h"`` or ``"1D12h"`` into a ``numpy.timedelta64``."""
-    body = text.strip()
-    negative = body.startswith("-")
-    if negative:
-        body = body[1:].lstrip()
-    if not _DURATION_SYNTAX.fullmatch(body):
-        raise ValueError(
-            f"{name}={text!r} is not a duration. Use an integer and a unit, such "
-            "as '30D' or '12h', with units W, D, h, min, s, ms, us or ns."
-        )
-    total = np.timedelta64(0, "ns")
-    for count, unit in _DURATION_PART.findall(body):
-        key = unit if unit in ("ms", "us", "ns", "min") else unit.lower()
-        if key not in _UNITS:
-            raise ValueError(
-                f"{name}={text!r} uses the unknown unit {unit!r}. Use W, D, h, min, "
-                "s, ms, us or ns; months and years have no fixed length."
-            )
-        total = total + np.timedelta64(int(count), _UNITS[key])
-    return -total if negative else total
 
 
 def _check_duration(name: str, value: Any) -> np.timedelta64:
@@ -87,34 +51,11 @@ def _check_duration(name: str, value: Any) -> np.timedelta64:
     return duration
 
 
-def _objects_to_datetime(values: NDArray[Any], column: str) -> NDArray[np.datetime64]:
-    """Convert an object array of dates or datetimes without parsing strings."""
-    types = {type(v) for v in values}
-    if not all(issubclass(t, dt.date | np.datetime64) for t in types):
-        if type(None) in types or any(t.__name__ == "NaTType" for t in types):
-            raise ValueError(f"The time column {column} of X has missing values.")
-        raise ValueError(
-            f"The time column {column} of X must hold dates or datetimes; "
-            f"it holds {sorted(t.__name__ for t in types)}."
-        )
-    aware = [isinstance(v, dt.datetime) and v.tzinfo is not None for v in values]
-    if any(aware):
-        if not all(aware):
-            raise ValueError(
-                f"The time column {column} of X mixes timezone-aware and naive "
-                "datetimes."
-            )
-        values = np.array(
-            [v.astimezone(dt.UTC).replace(tzinfo=None) for v in values], dtype=object
-        )
-    return np.array(values.tolist(), dtype="datetime64")
-
-
 def _as_datetime(values: NDArray[Any], column: str) -> NDArray[np.datetime64]:
     if values.dtype.kind == "M":
         result: NDArray[np.datetime64] = values
     elif values.dtype == object:
-        result = _objects_to_datetime(values, column)
+        result = objects_to_datetime(values, column)
     else:
         raise ValueError(
             f"The time column {column} of X must hold dates or datetimes; "

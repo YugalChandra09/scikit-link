@@ -136,8 +136,11 @@ def test_reverse_paths_through_a_shared_table_are_blocked_by_default():
     X = np.array([[1], [2]])
     before, after = _reviews_db(), _reviews_db(extra_review=True)
 
+    # Three hops, so that the reverse path purchases.products.reviews fits.
     def default(database):
-        return RelationalFeaturizer(database, entity="customers", key=0).fit(X)
+        return RelationalFeaturizer(
+            database, entity="customers", key=0, max_relationship_depth=3
+        ).fit(X)
 
     names = default(before).get_feature_names_out().tolist()
     assert "count(reviews)" in names
@@ -146,7 +149,11 @@ def test_reverse_paths_through_a_shared_table_are_blocked_by_default():
 
     def reverse(database):
         featurizer = RelationalFeaturizer(
-            database, entity="customers", key=0, allow_reverse_paths=True
+            database,
+            entity="customers",
+            key=0,
+            max_relationship_depth=3,
+            allow_reverse_paths=True,
         )
         with pytest.warns(LeakageWarning, match="allow_reverse_paths"):
             return featurizer.fit(X)
@@ -232,3 +239,50 @@ def test_column_stats_only_read_rows_reachable_from_the_population(shop_db):
             paths["orders1"], "channel", resolved, visibility, kind="top_k", k=10
         )
     assert "fax" in labels.tolist()
+
+
+def test_cached_rows_of_one_entity_never_serve_another_entity():
+    """LEAK-05, VIS-06: two entities whose samples land on the same row
+    positions do not share cached rows; each is filtered by its own time column."""
+    day = np.array(["2020-01-01", "2021-01-01"], dtype="datetime64[ns]")
+    db = Database(
+        {
+            "a": {"aid": np.array([1, 2]), "t": day[[0, 0]], "x": np.array([1.0, 2])},
+            "b": {"bid": np.array([1, 2]), "t": day[[1, 1]], "y": np.array([5.0, 6])},
+        },
+        primary_keys={"a": "aid", "b": "bid"},
+        time_columns={"a": "t", "b": "t"},
+    )
+    X = temporal_X(keys=[1, 2], cutoffs=np.array(["2020-06-01"] * 2, "datetime64[ns]"))
+    seen = RelationalFeaturizer(db, entity="a", key=0, time=1).fit_transform(X)
+    assert not np.isnan(seen).any()
+    future = RelationalFeaturizer(db, entity="b", key=0, time=1).fit_transform(X)
+    assert np.isnan(future).all()
+
+
+def test_window_start_is_exact_to_the_nanosecond():
+    """VIS-07: ``cutoff - duration <= time`` holds at the exact boundary for
+    durations whose nanoseconds a float cannot hold (999 days and 1 us)."""
+    cutoff = np.datetime64("2020-07-01T00:00:00", "ns")
+    window = np.timedelta64(999, "D") + np.timedelta64(1, "us")
+    at_start = cutoff - window
+    db = Database(
+        {
+            "c": {"cid": np.array([1])},
+            "o": {
+                "oid": np.array([1, 2]),
+                "cid": np.array([1, 1]),
+                "at": np.array([at_start, at_start - np.timedelta64(1, "ns")]),
+            },
+        },
+        primary_keys={"c": "cid", "o": "oid"},
+        relationships=[("o.cid", "c.cid")],
+        time_columns={"o": "at"},
+    )
+    featurizer = RelationalFeaturizer(
+        db, entity="c", key=0, time=1, windows=[window.astype(object)]
+    )
+    out = featurizer.fit_transform(temporal_X(keys=[1], cutoffs=[cutoff]))
+    names = list(featurizer.get_feature_names_out())
+    assert out[0, names.index("count(o)")] == 2
+    assert out[0, names.index("count(o|86313600.000001s)")] == 1

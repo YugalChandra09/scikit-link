@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import Any, Literal, Self
 
 import numpy as np
+import sklearn
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
@@ -12,22 +13,31 @@ from sklink._base import RelationalMixin, encode_labels
 from sklink._config import get_config
 from sklink.database import Database
 from sklink.engine import Visibility
-from sklink.expressions import Expression, SampleFeature
+from sklink.expressions import Expression, SampleFeature, output_type
+from sklink.utils._dates import parse_duration
 from sklink.utils.validation import ValidatedX
 
 __all__ = ["RelationalFeaturizer"]
 
 
-def _parse_window(value: str | dt.timedelta) -> dt.timedelta:
+def _parse_window(value: str | dt.timedelta | np.timedelta64) -> dt.timedelta:
+    """Return a window as a timedelta; strings follow :func:`parse_duration`."""
     if isinstance(value, dt.timedelta):
         return value
-    if isinstance(value, str) and value[:-1].replace(".", "", 1).isdigit():
-        size = {"d": 86_400, "D": 86_400, "h": 3_600, "m": 60, "s": 1}.get(value[-1])
-        if size is not None:
-            return dt.timedelta(seconds=float(value[:-1]) * size)
-    raise ValueError(
-        f"Windows are timedeltas or strings like '30d' or '12h', got {value!r}."
-    )
+    if isinstance(value, str):
+        value = parse_duration("windows", value)
+    if not isinstance(value, np.timedelta64) or np.isnat(value):
+        raise ValueError(
+            "windows are strings such as '30D', '12h' or '1D12h', "
+            f"datetime.timedelta or numpy.timedelta64 values; got {value!r}."
+        )
+    nanoseconds = int(value.astype("timedelta64[ns]").astype(np.int64))
+    if nanoseconds % 1000:
+        raise ValueError(
+            f"windows={value!r} is not a whole number of microseconds, the "
+            "resolution of windows."
+        )
+    return dt.timedelta(microseconds=nanoseconds // 1000)
 
 
 class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  # type: ignore[misc]
@@ -57,7 +67,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         uses the columns named like the entity's primary key.
     time : str or int, default=None
         Column of ``X`` with the cutoff of each sample. ``None`` is static mode.
-    max_relationship_depth : int, default=3
+    max_relationship_depth : int, default=2
         Maximum number of relationships followed from the entity table.
     primitives : "default" or list of str, default="default"
         Aggregations to apply. ``"default"`` picks them from each column's type.
@@ -69,8 +79,12 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         own ``count`` and ``proportion`` features.
     max_features : int, default=None
         Raise an error if the catalog has more expressions than this.
-    windows : list of str or timedelta, default=None
+    windows : list of str, timedelta or timedelta64, default=None
         Temporal mode only: also aggregate over these windows before the cutoff.
+        Strings use the duration grammar of
+        :class:`~sklink.model_selection.TemporalCutoffSplit`: an integer and a
+        unit (``W``, ``D``, ``h``, ``min``, ``s``, ``ms``, ``us``, ``ns``),
+        possibly combined, such as ``"30D"`` or ``"1D12h"``.
     include, exclude : list of str, default=None
         Glob patterns over canonical names, table names or relationship names.
     allow_reverse_paths : bool, default=False
@@ -137,12 +151,12 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         entity: str | None = None,
         key: str | int | Sequence[str | int] | None = None,
         time: str | int | None = None,
-        max_relationship_depth: int = 3,
+        max_relationship_depth: int = 2,
         primitives: Literal["default"] | Sequence[str] = "default",
         conditional: bool = False,
         max_categories: int = 10,
         max_features: int | None = None,
-        windows: Sequence[str | dt.timedelta] | None = None,
+        windows: Sequence[str | dt.timedelta | np.timedelta64] | None = None,
         include: Sequence[str] | None = None,
         exclude: Sequence[str] | None = None,
         allow_reverse_paths: bool = False,
@@ -285,10 +299,14 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
                     "max_relationship_depth or max_categories, or narrow it with "
                     "include/exclude."
                 )
+            types = self._output_types(database, catalog)
+            # Only categorical outputs learn something from values (their
+            # vocabulary); evaluating the rest here would double fit_transform.
             values, masks, cats = session.evaluate_groups(
-                catalog, resolved, self._visibility()
+                [e for e, t in zip(catalog, types, strict=True) if t == "categorical"],
+                resolved,
+                self._visibility(),
             )
-        types = self._output_types(database, catalog)
         categories = dict(self._sample_categories)
         for expression, kind in zip(catalog, types, strict=True):
             if kind == "categorical":
@@ -311,7 +329,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         return self
 
     # ------------------------------------------------------------ transform
-    def transform(self, X: Any) -> np.ndarray:
+    def transform(self, X: Any) -> Any:
         """Evaluate the learned expressions for every row of ``X``.
 
         Parameters
@@ -321,13 +339,118 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
 
         Returns
         -------
-        X_out : ndarray of shape (n_samples, n_features_out_)
-            Features as ``float64``; ``NaN`` for missing values. Categorical
-            columns hold codes into ``categories_``.
+        X_out : ndarray or DataFrame of shape (n_samples, n_features_out_)
+            By default, features as ``float64`` with ``NaN`` for missing
+            values; categorical columns hold codes into ``categories_``. With
+            ``set_output(transform="pandas")`` or ``"polars"``, a DataFrame
+            whose categorical columns have a native categorical dtype with the
+            labels of ``categories_`` and whose boolean columns are nullable
+            booleans. Polars categoricals hold strings, so non-string labels
+            are written with :class:`str` there.
         """
         check_is_fitted(self, "expressions_")
         validated, database = self._validate_X(X, reset=False)
-        return self._transform_validated(validated, database)
+        out = self._transform_validated(validated, database)
+        library = self._output_library()
+        if library in {"pandas", "polars"}:
+            return self._to_frame(out, X, library)
+        return out
+
+    def set_output(self, *, transform: str | None = None) -> Self:
+        """Set the output container of ``transform`` and ``fit_transform``.
+
+        Parameters
+        ----------
+        transform : {"default", "pandas", "polars"}, default=None
+            ``"pandas"`` and ``"polars"`` give a DataFrame with native
+            categorical and nullable boolean columns; ``"default"`` gives the
+            ``float64`` array; ``None`` leaves the configuration unchanged.
+
+        Returns
+        -------
+        self : RelationalFeaturizer
+            The transformer.
+        """
+        super().set_output(transform=transform)
+        if transform is not None:
+            self._output_transform = transform
+        return self
+
+    def __sklearn_clone__(self) -> Self:
+        clone = super().__sklearn_clone__()
+        if hasattr(self, "_output_transform"):
+            clone._output_transform = self._output_transform
+        return clone  # type: ignore[no-any-return]
+
+    def _output_library(self) -> str:
+        """Container configured with set_output, or the global sklearn one."""
+        configured = getattr(self, "_output_transform", None)
+        if configured is not None:
+            return str(configured)
+        return str(sklearn.get_config()["transform_output"])
+
+    def _output_kinds(self) -> list[str]:
+        """Semantic type of every output column: numeric, categorical, boolean."""
+        kinds = []
+        sample_kinds = iter(self._sample_kinds)
+        for expression in self.expressions_:
+            if isinstance(expression, SampleFeature):
+                kinds.append(next(sample_kinds))
+            else:
+                kinds.append(output_type(expression, self.schema_, self.entity))
+        return kinds
+
+    def _to_frame(self, out: np.ndarray, X: Any, library: str) -> Any:
+        """``out`` as a pandas or Polars frame with native categorical dtypes."""
+        names = [str(n) for n in self.get_feature_names_out()]
+        # categories_ is keyed by canonical name, also with feature_names="safe".
+        empty = np.empty(0, dtype=object)
+        vocabularies = [self.categories_.get(e.name, empty) for e in self.expressions_]
+        kinds = self._output_kinds()
+        if library == "pandas":
+            import pandas as pd
+
+            columns: dict[str, Any] = {}
+            for j, (name, kind) in enumerate(zip(names, kinds, strict=True)):
+                values = out[:, j]
+                missing = np.isnan(values)
+                if kind == "categorical":
+                    codes = np.where(missing, -1, values).astype(np.int64)
+                    columns[name] = pd.Categorical.from_codes(
+                        codes, categories=pd.Index(vocabularies[j])
+                    )
+                elif kind == "boolean":
+                    flags = [
+                        None if m else bool(v > 0.5)
+                        for v, m in zip(values, missing, strict=True)
+                    ]
+                    columns[name] = pd.array(flags, dtype="boolean")
+                else:
+                    columns[name] = values
+            index = X.index if isinstance(X, pd.DataFrame) else None
+            return pd.DataFrame(columns, index=index)
+        import polars as pl
+
+        series = []
+        for j, (name, kind) in enumerate(zip(names, kinds, strict=True)):
+            values = out[:, j]
+            missing = np.isnan(values)
+            if kind == "categorical":
+                labels_text = [str(v) for v in vocabularies[j]]
+                text = [
+                    None if m else labels_text[int(c)]
+                    for c, m in zip(values, missing, strict=True)
+                ]
+                series.append(pl.Series(name, text, dtype=pl.Enum(labels_text)))
+            elif kind == "boolean":
+                flags = [
+                    None if m else bool(v > 0.5)
+                    for v, m in zip(values, missing, strict=True)
+                ]
+                series.append(pl.Series(name, flags, dtype=pl.Boolean))
+            else:
+                series.append(pl.Series(name, values, dtype=pl.Float64))
+        return pl.DataFrame(series)
 
     def _transform_validated(
         self, validated: ValidatedX, database: Database | None
@@ -364,22 +487,54 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         Parameters
         ----------
         input_features : array-like of str, default=None
-            Ignored; names come from the learned expressions.
+            Names of the columns of ``X``. If ``X`` had column names in ``fit``,
+            they must be equal to ``feature_names_in_``. Otherwise they name the
+            passed-through columns instead of ``x0``, ``x1``, ... (safe aliases
+            always derive from the canonical names).
 
         Returns
         -------
         names : ndarray of str
             Canonical expression names, or ``f{n}_{hash}`` aliases with
             ``feature_names="safe"``.
+
+        Raises
+        ------
+        ValueError
+            If ``input_features`` does not have one name per column of ``X``,
+            or differs from ``feature_names_in_``.
         """
         check_is_fitted(self, "expressions_")
         names = [e.name for e in self.expressions_]
+        if input_features is not None:
+            input_features = np.asarray(input_features, dtype=object)
+            if len(input_features) != self.n_features_in_:
+                raise ValueError(
+                    "input_features should have length equal to number of "
+                    f"features ({self.n_features_in_}), got {len(input_features)}."
+                )
+            fitted = getattr(self, "feature_names_in_", None)
+            if fitted is not None:
+                if not np.array_equal(input_features, fitted):
+                    raise ValueError(
+                        "input_features is not equal to feature_names_in_."
+                    )
+            else:
+                # Without column names in fit, column j of X was called f"x{j}".
+                names = [
+                    str(input_features[int(e.column[1:])])
+                    if isinstance(e, SampleFeature)
+                    else e.name
+                    for e in self.expressions_
+                ]
         if self.feature_names == "safe":
             import hashlib
 
+            # Aliases hash the canonical names, whatever input_features says,
+            # so that they stay the same for a given fitted model.
             names = [
-                f"f{i}_{hashlib.blake2b(n.encode(), digest_size=4).hexdigest()}"
-                for i, n in enumerate(names)
+                f"f{i}_{hashlib.blake2b(e.name.encode(), digest_size=4).hexdigest()}"
+                for i, e in enumerate(self.expressions_)
             ]
         return np.asarray(names, dtype=object)
 

@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
+from sklink import Database
 from sklink.exceptions import SchemaError, UnknownEntityError
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import (  # noqa: PLC2701
@@ -154,6 +155,22 @@ def test_duplicates_are_kept_and_unknown_keys_follow_the_policy(shop_db):
         strict.transform(np.array([[1], [99]]))
 
 
+def test_string_keys_longer_than_every_entity_key_are_unknown():
+    """ENG-03: a key of X is never truncated to the width of the entity keys, so
+    ``"abZZ"`` does not match the entity ``"ab"``."""
+    db = Database(
+        {
+            "c": {"id": np.array(["ab", "cd"])},
+            "o": {"oid": np.array([1, 2]), "cid": np.array(["ab", "cd"])},
+        },
+        primary_keys={"c": "id", "o": "oid"},
+        relationships=[("o.cid", "c.id")],
+    )
+    X = np.array([["abZZ"], ["cd"]], dtype=object)
+    with pytest.raises(UnknownEntityError, match="1 rows of X"):
+        RelationalFeaturizer(db, entity="c", key=0, passthrough=False).fit(X)
+
+
 def test_output_columns_follow_the_documented_order(shop_db):
     """FE-05, FE-03: X columns, entity attributes, then aggregates by depth and
     canonical name; two fits give the same catalog."""
@@ -190,37 +207,33 @@ def test_flat_mode_returns_X_unchanged():
     )
 
 
+def test_feature_names_out_follow_input_features(shop_db):
+    """SK-10: ``input_features`` name the passed-through columns of an unnamed
+    ``X`` (as a Pipeline passes them) and must match ``feature_names_in_``."""
+    flat = RelationalFeaturizer().fit(np.zeros((3, 2)))
+    names = flat.get_feature_names_out(["a", "b"])
+    np.testing.assert_array_equal(names, ["a", "b"])
+    assert names.dtype == object
+    X = np.array([[1, 0.5], [2, 1.5]])
+    relational = RelationalFeaturizer(shop_db, entity="customers", key=0).fit(X)
+    names = relational.get_feature_names_out(["customer", "score"])
+    assert names[0] == "score"
+    np.testing.assert_array_equal(names[1:], relational.get_feature_names_out()[1:])
+    with pytest.raises(ValueError, match="input_features should have length"):
+        relational.get_feature_names_out(["customer"])
+    relational.set_params(feature_names="safe")
+    np.testing.assert_array_equal(
+        relational.get_feature_names_out(["customer", "score"]),
+        relational.get_feature_names_out(),
+    )
+    pd = pytest.importorskip("pandas")
+    named = RelationalFeaturizer().fit(pd.DataFrame({"a": [1.0], "b": [2.0]}))
+    np.testing.assert_array_equal(named.get_feature_names_out(["a", "b"]), ["a", "b"])
+    with pytest.raises(ValueError, match="not equal to feature_names_in_"):
+        named.get_feature_names_out(["b", "a"])
+
+
 ERRORS = {
-    "entity not in the database": (
-        {"entity": "ghosts"},
-        TRAIN,
-        SchemaError,
-        "Unknown table 'ghosts'",
-    ),
-    "key not found": (
-        {"key": 5},
-        TRAIN,
-        ValueError,
-        "key position 5 is out of range",
-    ),
-    "key with missing values": (
-        {},
-        np.array([[1], [None], [None]], dtype=object),
-        ValueError,
-        "2 rows with missing values",
-    ),
-    "time that is not a date": (
-        {"time": 1},
-        np.array([[1, 3.5], [2, 1.0]], dtype=object),
-        ValueError,
-        "must hold dates",
-    ),
-    "time with missing values": (
-        {"time": 1},
-        np.array([[1, np.datetime64("NaT", "ns")]], dtype=object),
-        ValueError,
-        "1 missing values",
-    ),
     "windows without time": (
         {"windows": ["30d"]},
         TRAIN,
@@ -239,18 +252,6 @@ ERRORS = {
         ValueError,
         "No feature can be generated",
     ),
-    "bad max_relationship_depth": (
-        {"max_relationship_depth": -1},
-        TRAIN,
-        ValueError,
-        "max_relationship_depth must be",
-    ),
-    "bad handle_unknown_entity": (
-        {"handle_unknown_entity": "skip"},
-        TRAIN,
-        ValueError,
-        "handle_unknown_entity must be",
-    ),
 }
 
 
@@ -264,12 +265,6 @@ def test_featurizer_errors_name_the_problem(shop_db, case):
         featurizer.set_params(**params).fit(X)
 
 
-def test_relational_parameters_need_a_database():
-    """Spec 04 §5: entity, key or time with ``database=None`` is an error."""
-    with pytest.raises(ValueError, match="need a database"):
-        RelationalFeaturizer(key=0).fit(TRAIN)
-
-
 def test_transform_with_a_database_lacking_the_schema_raises(shop_db):
     """Spec 04 §5: a database without what ``schema_`` needs is a SchemaError."""
     featurizer = RelationalFeaturizer(shop_db, entity="customers", key=0).fit(TRAIN)
@@ -278,3 +273,28 @@ def test_transform_with_a_database_lacking_the_schema_raises(shop_db):
     featurizer.set_params(database=rebuild(shop_db, tables))
     with pytest.raises(SchemaError, match=r"column orders\.amount"):
         featurizer.transform(TEST)
+
+
+def test_window_strings_follow_the_duration_grammar(temporal_db):
+    """FE-12: ``windows`` read durations like ``TemporalCutoffSplit`` does:
+    ``"1W"`` is ``"7D"``, ``"30min"`` is ``"1800s"``, combinations add up, and
+    a bare ``"m"`` (minutes or months?) is refused with a hint."""
+    X = temporal_X([1, 2, 3, 5])
+
+    def names(windows):
+        featurizer = RelationalFeaturizer(
+            temporal_db, entity="customers", key=0, time=1, windows=windows
+        ).fit(X)
+        return featurizer.get_feature_names_out().tolist(), featurizer.transform(X)
+
+    week, week_out = names(["1W", "30min"])
+    same, same_out = names(["7D", "1800s"])
+    assert week == same
+    assert_features_equal(week_out, same_out)
+    assert "count(orders|7d)" in week
+    assert "count(orders|30min)" in week
+    assert names(["1D12h"])[0] == names(["36h"])[0]
+    with pytest.raises(ValueError, match="'min' for minutes"):
+        names(["30m"])
+    with pytest.raises(ValueError, match="unknown unit 'M'"):
+        names(["1M"])

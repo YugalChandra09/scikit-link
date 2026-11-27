@@ -116,7 +116,6 @@ def _read_parquet(path: str | os.PathLike[str]) -> dict[str, RawColumn]:
 def _raw_from_array(name: str, array: Any) -> RawColumn:
     if isinstance(array, np.ma.MaskedArray):
         missing = np.ma.getmaskarray(array).copy()
-        values = array.filled(array.fill_value if array.dtype.kind != "O" else None)
         values = np.asarray(array.data)
     else:
         values = np.asarray(array)
@@ -205,7 +204,10 @@ def read_table(table: Any, name: str) -> dict[str, RawColumn]:
     if isinstance(table, str | os.PathLike):
         return _read_parquet(table)
     if isinstance(table, Mapping):
-        columns = {str(k): _raw_from_array(str(k), v) for k, v in table.items()}
+        columns = {
+            str(k): v if isinstance(v, RawColumn) else _raw_from_array(str(k), v)
+            for k, v in table.items()
+        }
     else:
         columns = _read_frame(table, name)
     lengths = {len(c.values) for c in columns.values()}

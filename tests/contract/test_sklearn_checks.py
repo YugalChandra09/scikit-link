@@ -1,15 +1,18 @@
 """scikit-learn's estimator checks on every public estimator in flat mode.
 
-A-FE-2 (first half) and SK-13: with ``database=None`` an estimator is a plain
-tabular estimator and passes the whole ``check_estimator`` suite, with metadata
-routing enabled and disabled (SK-09). A new estimator is added to
-``FLAT_ESTIMATORS``; ``test_every_public_estimator_is_registered`` fails until
-it is.
+A-FE-2, A-TREE-3, A-ENS-2 (first half) and SK-13: with ``database=None`` an
+estimator is a plain tabular estimator and passes the whole ``check_estimator``
+suite, with metadata routing enabled and disabled (SK-09). A new estimator is
+added to ``FLAT_ESTIMATORS``; ``test_every_public_estimator_is_registered``
+fails until it is.
 """
 
 import pytest
 import sklearn
-from sklearn.utils.estimator_checks import parametrize_with_checks
+from sklearn.utils.estimator_checks import (
+    check_sample_weight_equivalence_on_dense_data,
+    parametrize_with_checks,
+)
 
 from sklink.ensemble import (
     RelationalRandomForestClassifier,
@@ -34,8 +37,10 @@ FLAT_ESTIMATORS = [
 # apply (for example sample-weight equivalence under bootstrap, as scikit-learn
 # itself declares for its forests); never to make a failing check pass.
 _BOOTSTRAP = (
-    "Bootstrap draws rows with replacement, so integer weights are not "
-    "equivalent to repeated rows; scikit-learn declares the same for its forests."
+    "Weights set how often a row is drawn, so they are equivalent to repeated "
+    "rows in distribution, but the same seed draws different rows from the "
+    "weighted and the repeated data; scikit-learn 1.9 declares the same for "
+    "its forests. Without bootstrap the check passes (see below)."
 )
 EXPECTED_FAILED_CHECKS: dict[type, dict[str, str]] = {
     RelationalRandomForestClassifier: {
@@ -63,3 +68,13 @@ def test_every_public_estimator_is_registered():
     registered = {type(e) for e in FLAT_ESTIMATORS}
     missing = sorted(c.__name__ for c in set(public_estimators()) - registered)
     assert not missing, f"Add to FLAT_ESTIMATORS: {missing}"
+
+
+@pytest.mark.parametrize(
+    "forest", [RelationalRandomForestClassifier, RelationalRandomForestRegressor]
+)
+def test_forest_without_bootstrap_treats_weights_as_repeated_rows(forest):
+    """SK-08, ENS-03: the expected failure above is due to the bootstrap draws
+    alone; without them, integer weights are repeated rows."""
+    estimator = forest(n_estimators=5, bootstrap=False, random_state=0)
+    check_sample_weight_equivalence_on_dense_data(forest.__name__, estimator)

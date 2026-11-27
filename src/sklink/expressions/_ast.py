@@ -150,7 +150,10 @@ class Condition:
 
     column: str
     op: Operator
-    value: Scalar | tuple[Scalar, ...] | None = None
+    value: Scalar | tuple[Scalar, ...] | None = field(default=None, compare=False)
+    # Equality and hash follow the canonical spelling of the value, so that
+    # 1, 1.0 and True are three conditions with three names, never one.
+    _identity: tuple[Any, ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.op not in OPERATORS:
@@ -166,12 +169,14 @@ class Condition:
                 or not self.value
             ):
                 raise SchemaError("Operator 'in' needs a non-empty tuple of values.")
-            values = sorted({normalize_scalar(v) for v in self.value}, key=_sort_key)
+            unique = {_identity(v): v for v in map(normalize_scalar, self.value)}
+            values = sorted(unique.values(), key=_typed_sort_key)
             object.__setattr__(self, "value", tuple(values))
         else:
             if self.value is None:
                 raise SchemaError(f"Operator {self.op!r} needs a value.")
             object.__setattr__(self, "value", normalize_scalar(self.value))
+        object.__setattr__(self, "_identity", _identity(self.value))
 
     def sort_key(self) -> tuple[Any, ...]:
         """Canonical ordering: column, operator, then value."""
@@ -179,7 +184,7 @@ class Condition:
         return (
             self.column,
             OPERATORS.index(self.op),
-            tuple(_sort_key(v) for v in value),
+            tuple(_typed_sort_key(v) for v in value),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -206,6 +211,28 @@ def _sort_key(value: Any) -> tuple[int, Any]:
     if isinstance(value, dt.datetime):
         return (3, value.isoformat())
     return (4, str(value))
+
+
+def _identity(value: Any) -> tuple[Any, ...]:
+    """Type-aware key of a constant: equal keys mean equal canonical spelling."""
+    if isinstance(value, tuple):
+        return ("tuple", tuple(_identity(v) for v in value))
+    if value is None:
+        return ("none", "")
+    if isinstance(value, bool):
+        return ("bool", str(value))
+    if isinstance(value, int):
+        return ("int", str(value))
+    if isinstance(value, float):
+        return ("float", repr(value))
+    if isinstance(value, dt.datetime):
+        return ("datetime", value.isoformat())
+    return ("str", str(value))
+
+
+def _typed_sort_key(value: Any) -> tuple[Any, ...]:
+    """Order by value, then by type, so ties such as 1 and 1.0 sort the same."""
+    return (_sort_key(value), _identity(value))
 
 
 def _value_to_json(value: Any) -> Any:
@@ -341,7 +368,9 @@ class Aggregate(Expression):
     column: str | None = None
     where: tuple[Condition, ...] = ()
     window: Window | None = None
-    params: tuple[tuple[str, Scalar], ...] = ()
+    params: tuple[tuple[str, Scalar], ...] = field(default=(), compare=False)
+    # Parameters compare by canonical spelling, as condition values do.
+    _params_identity: tuple[Any, ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.path.is_to_one:
@@ -350,8 +379,15 @@ class Aggregate(Expression):
             )
         where = tuple(sorted(set(self.where), key=Condition.sort_key))
         object.__setattr__(self, "where", where)
-        params = tuple(sorted((str(k), normalize_scalar(v)) for k, v in self.params))
+        params = tuple(
+            sorted(
+                ((str(k), normalize_scalar(v)) for k, v in self.params),
+                key=lambda item: (item[0], _typed_sort_key(item[1])),
+            )
+        )
         object.__setattr__(self, "params", params)
+        identity = tuple((k, _identity(v)) for k, v in params)
+        object.__setattr__(self, "_params_identity", identity)
 
     def columns(self, entity: str) -> frozenset[tuple[str, str]]:
         """Return the aggregated and condition columns of the last table."""

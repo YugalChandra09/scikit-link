@@ -2,22 +2,34 @@
 
 A-UT-1: every public estimator passes them, configured on the shop databases of
 ``sklink.utils._testing`` (static and temporal, by position and by name).
-A-FE-2 (second half): the featurizer in relational mode.
+A-FE-2, A-TREE-3 and A-ENS-2 (second half): the featurizer, the trees and the
+forests in relational mode. For the trees and forests the checks are also
+A-TREE-6 (``check_unreachable_rows_ignored``, ``check_future_rows_ignored``),
+A-TREE-7 (``check_row_order_invariance``, ``check_pickle_detach_rebind``) and
+A-TREE-9 / A-ENS-9 (``check_pickle_detach_rebind``).
 A-UT-2: deliberately broken estimators fail exactly the check written for
 their defect, so the checks cannot pass vacuously.
+A-UT-3: an estimator written with public API only, as a third party would,
+passes them.
 
 A new estimator is added to ``RELATIONAL_ESTIMATORS``.
 """
 
+import importlib.util
+
 import numpy as np
 import pytest
+from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_is_fitted
 
 from sklink import Database
-from sklink.engine import Population, Visibility
+from sklink.engine import Population, Visibility, get_backend
 from sklink.ensemble import (
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
+from sklink.exceptions import UnknownEntityError
+from sklink.expressions import Aggregate, enumerate_paths
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
@@ -34,13 +46,15 @@ from sklink.utils.estimator_checks import (
     parametrize_with_relational_checks,
     relational_checks,
 )
+from sklink.utils.validation import check_database, check_relational_X
 
 SHOP = make_shop_db()
 TEMPORAL = make_temporal_db()
 
+# Key and time columns by position: X is a NumPy array, so these run without
+# pandas or Polars too.
 RELATIONAL_ESTIMATORS = [
     RelationalFeaturizer(SHOP, entity="customers", key=0),
-    RelationalFeaturizer(SHOP, entity="customers", conditional=True),
     RelationalFeaturizer(TEMPORAL, entity="customers", key=1, time=0, windows=["30d"]),
     RelationalDecisionTreeClassifier(
         SHOP, entity="customers", key=0, max_depth=3, random_state=0
@@ -57,6 +71,33 @@ RELATIONAL_ESTIMATORS = [
     RelationalRandomForestRegressor(
         SHOP, entity="customers", key=0, n_estimators=3, max_depth=3, random_state=0
     ),
+    RelationalRandomForestRegressor(
+        TEMPORAL,
+        entity="customers",
+        key=1,
+        time=0,
+        n_estimators=3,
+        max_depth=3,
+        random_state=0,
+    ),
+]
+# Key and time columns by name: the checks build X as a DataFrame, which needs
+# pandas or Polars.
+FRAMES = any(importlib.util.find_spec(m) for m in ("pandas", "polars"))
+NEEDS_FRAMES = pytest.mark.skipif(
+    not FRAMES, reason="Named key columns need X as a pandas or Polars DataFrame."
+)
+NAMED_ESTIMATORS = [
+    RelationalFeaturizer(SHOP, entity="customers", conditional=True),
+    RelationalRandomForestRegressor(
+        TEMPORAL,
+        entity="customers",
+        key="customer_id",
+        time="signup_at",
+        n_estimators=3,
+        max_depth=3,
+        random_state=0,
+    ),
 ]
 
 
@@ -66,8 +107,17 @@ def test_relational_estimator(estimator, check):
     check(estimator)
 
 
+@NEEDS_FRAMES
+@parametrize_with_relational_checks(NAMED_ESTIMATORS)
+def test_relational_estimator_with_named_columns(estimator, check):
+    """A-UT-1 with ``key`` and ``time`` given by name, so ``X`` is a DataFrame."""
+    check(estimator)
+
+
 def test_every_public_estimator_is_registered():
     """TEST-01: the relational suite covers every public estimator."""
+    # The positional list alone covers every class, so a session without pandas
+    # still runs every estimator through the checks.
     registered = {type(e) for e in RELATIONAL_ESTIMATORS}
     missing = sorted(c.__name__ for c in set(public_estimators()) - registered)
     assert not missing, f"Add to RELATIONAL_ESTIMATORS: {missing}"
@@ -174,5 +224,101 @@ def test_static_estimators_skip_the_future_rows_check():
     assert len(names) == len(set(names)) == 14
     static = [c.__name__ for c in relational_checks(RELATIONAL_ESTIMATORS[0])]
     assert "check_future_rows_ignored" not in static
-    temporal = [c.__name__ for c in relational_checks(RELATIONAL_ESTIMATORS[2])]
+    temporal = [c.__name__ for c in relational_checks(RELATIONAL_ESTIMATORS[1])]
     assert temporal == names
+
+
+# ------------------------------------------------------ third-party estimator
+class RowCounter(TransformerMixin, BaseEstimator):
+    """Number of rows reached through each one-to-many relationship of the
+    entity, and the columns of ``X`` as they are in flat mode.
+
+    Written as a third party would: only ``sklink.utils.validation``,
+    ``sklink.engine`` and ``sklink.expressions``, no private module.
+    """
+
+    def __init__(
+        self,
+        database=None,
+        *,
+        entity=None,
+        key=None,
+        time=None,
+        handle_unknown_entity="error",
+    ):
+        self.database = database
+        self.entity = entity
+        self.key = key
+        self.time = time
+        self.handle_unknown_entity = handle_unknown_entity
+
+    def _validate(self, X, *, reset):
+        database = None
+        if self.database is not None:
+            database = check_database(self.database, entity=self.entity)
+        validated = check_relational_X(
+            self,
+            X,
+            reset=reset,
+            database=database,
+            entity=self.entity,
+            key=self.key,
+            time=self.time,
+        )
+        return validated, database
+
+    def fit(self, X, y=None):
+        validated, database = self._validate(X, reset=True)
+        if database is None:
+            self.expressions_ = ()
+            self.schema_ = None
+        else:
+            paths = enumerate_paths(
+                database.schema, entity=self.entity, max_relationship_depth=1
+            )
+            self.expressions_ = tuple(
+                Aggregate("count", p) for p in paths if not p.is_to_one
+            )
+            self.schema_ = database.schema
+        self._evaluate(validated, database)
+        return self
+
+    def transform(self, X):
+        check_is_fitted(self)
+        return self._evaluate(*self._validate(X, reset=False))
+
+    def _evaluate(self, validated, database):
+        if database is None:
+            return np.column_stack(
+                [np.asarray(c.values, dtype=float) for c in validated.features]
+            )
+        population = Population(validated.keys, validated.key_missing, validated.cutoff)
+        visibility = Visibility(time=self.time is not None)
+        with get_backend().open(database) as session:
+            resolved = session.resolve_population(self.entity, population, visibility)
+            unknown = int(resolved.unknown[resolved.sample_to_group].sum())
+            if unknown and self.handle_unknown_entity == "error":
+                raise UnknownEntityError(
+                    f"{unknown} rows of X have keys missing from {self.entity!r}."
+                )
+            block = session.evaluate(self.expressions_, resolved, visibility)
+        return np.column_stack([block.values[e.name] for e in self.expressions_])
+
+
+@pytest.mark.parametrize(
+    "estimator",
+    [
+        RowCounter(SHOP, entity="customers", key=0),
+        RowCounter(TEMPORAL, entity="customers", key=1, time=0),
+        pytest.param(
+            RowCounter(
+                TEMPORAL, entity="customers", key="customer_id", time="signup_at"
+            ),
+            marks=NEEDS_FRAMES,
+        ),
+    ],
+    ids=["static", "temporal", "named"],
+)
+def test_third_party_estimator_passes_the_checks(estimator):
+    """A-UT-3, UT-04: public API is enough to write a compatible estimator."""
+    check_relational_estimator(estimator)

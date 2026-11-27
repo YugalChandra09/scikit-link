@@ -13,14 +13,6 @@ def key_kind(values: np.ndarray) -> str:
     return "string" if values.dtype.kind in "UO" else "number"
 
 
-def _as_comparable(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    if values.dtype == reference.dtype:
-        return values
-    if key_kind(values) == key_kind(reference) == "number":
-        return values.astype(np.float64)
-    return values.astype(reference.dtype)
-
-
 def _search(vocabulary: np.ndarray, values: np.ndarray) -> npt.NDArray[np.int64]:
     """Position of each value in a sorted vocabulary, ``-1`` when absent."""
     if vocabulary.size == 0:
@@ -29,8 +21,10 @@ def _search(vocabulary: np.ndarray, values: np.ndarray) -> npt.NDArray[np.int64]
     if vocab.dtype != values.dtype and key_kind(vocab) == key_kind(values) == "number":
         vocab = vocab.astype(np.float64)
         values = values.astype(np.float64)
-    else:
-        values = _as_comparable(values, vocab)
+    elif key_kind(values) == "string" and values.dtype.kind == "O":
+        values = values.astype(str)
+    # Strings of different widths compare as they are: casting the values to
+    # the vocabulary's width would truncate them and match the wrong key.
     pos = np.searchsorted(vocab, values)
     pos = np.minimum(pos, vocab.size - 1)
     found = vocab[pos] == values
@@ -50,20 +44,38 @@ class KeyIndex:
         self.n_components = len(columns)
         self.vocabularies = [np.unique(c) for c in columns]
         self.kinds = [key_kind(c) for c in columns]
+        # Codes of the leading components after each step of a composite key.
+        self._steps: list[npt.NDArray[np.int64]] = []
         codes = self._combine(
-            [_search(v, c) for v, c in zip(self.vocabularies, columns, strict=True)]
+            [_search(v, c) for v, c in zip(self.vocabularies, columns, strict=True)],
+            build=True,
         )
         self._order = np.argsort(codes, kind="stable")
         self._sorted = codes[self._order]
 
-    def _combine(self, parts: list[npt.NDArray[np.int64]]) -> npt.NDArray[np.int64]:
+    def _combine(
+        self, parts: list[npt.NDArray[np.int64]], *, build: bool = False
+    ) -> npt.NDArray[np.int64]:
+        """One code per row for the whole key, ``-1`` if any component is unknown.
+
+        Components are folded in one at a time and the running code is
+        re-encoded against the pairs present in the table, so it stays below the
+        number of rows and never overflows, whatever the vocabulary sizes.
+        """
+        combined = parts[0]
         if len(parts) == 1:
-            return parts[0]
-        combined = np.zeros(len(parts[0]), dtype=np.int64)
-        invalid = np.zeros(len(parts[0]), dtype=bool)
-        for vocab, part in zip(self.vocabularies, parts, strict=True):
+            return combined
+        invalid = combined < 0
+        for step, (vocab, part) in enumerate(
+            zip(self.vocabularies[1:], parts[1:], strict=True)
+        ):
             invalid |= part < 0
-            combined = combined * max(len(vocab), 1) + np.maximum(part, 0)
+            pair = np.maximum(combined, 0) * max(len(vocab), 1) + np.maximum(part, 0)
+            if build:
+                self._steps.append(np.unique(pair))
+            combined = _search(self._steps[step], pair)
+            invalid |= combined < 0
+        combined = combined.copy()
         combined[invalid] = -1
         return combined
 

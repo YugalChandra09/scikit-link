@@ -1,0 +1,1 @@
+Added `sklink.expressions`, `sklink.primitives` and `sklink.engine`: canonical, parseable names for relational features, a registry of aggregation primitives and a pluggable evaluation engine with an in-memory NumPy backend.

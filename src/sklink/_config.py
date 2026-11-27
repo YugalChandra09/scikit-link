@@ -43,10 +43,19 @@ def _validate(name: str, value: Any) -> Any:
 def _from_environment() -> dict[str, Any]:
     config = dict(_DEFAULTS)
     for name, default in _DEFAULTS.items():
-        raw = os.environ.get(_ENV_PREFIX + name.upper())
+        variable = _ENV_PREFIX + name.upper()
+        raw = os.environ.get(variable)
         if raw is None:
             continue
-        value: Any = raw if isinstance(default, str) else int(raw)
+        if isinstance(default, str):
+            value: Any = raw
+        else:
+            try:
+                value = int(raw)
+            except ValueError:
+                raise ValueError(
+                    f"The environment variable {variable} must be an integer."
+                ) from None
         config[name] = _validate(name, value)
     return config
 
@@ -116,6 +125,16 @@ def set_config(
         "warn_pickle_bytes": warn_pickle_bytes,
     }
     validated = {k: _validate(k, v) for k, v in new.items() if v is not None}
+    if "backend" in validated:
+        # Imported here: the engine reads this module's configuration.
+        from sklink.engine import list_backends
+
+        available = list_backends()
+        if validated["backend"] not in available:
+            raise ValueError(
+                f"Unknown backend {validated['backend']!r}. Available backends: "
+                f"{available}."
+            )
     config.update(validated)
 
 

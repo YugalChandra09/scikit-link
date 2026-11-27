@@ -7,7 +7,6 @@ requires; this module only holds behavior.
 """
 
 import fnmatch
-import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -26,9 +25,11 @@ from sklink.engine import (
 )
 from sklink.exceptions import (
     LeakageWarning,
+    SchemaError,
     SklinkWarning,
     UnknownEntityError,
     VisibilityError,
+    _warn,
 )
 from sklink.expressions import (
     Aggregate,
@@ -125,8 +126,6 @@ class RelationalMixin:
         if not reset and database is not None and self.schema_ is not None:
             missing = self.schema_.missing_from(database.schema)
             if missing:
-                from sklink.exceptions import SchemaError
-
                 raise SchemaError(
                     "The database lacks what the model uses: "
                     + "; ".join(missing)
@@ -142,37 +141,42 @@ class RelationalMixin:
 
     def _warn_visibility(self, database: Database) -> None:
         if self.allow_reverse_paths and self.time is None:
-            warnings.warn(
+            _warn(
                 "allow_reverse_paths=True lets a sample read rows of other entities "
                 "through shared tables; without a cutoff (time=...) this can leak "
                 "labels between training and test samples.",
                 LeakageWarning,
-                stacklevel=3,
             )
         if self.time is not None:
             assert self.entity is not None
-            untimed = sorted(
-                {
-                    hop.target
-                    for path in enumerate_paths(
-                        database.schema,
-                        entity=self.entity,
-                        max_relationship_depth=getattr(
-                            self, "max_relationship_depth", 1
-                        ),
-                        allow_reverse_paths=bool(self.allow_reverse_paths),
-                    )
-                    for hop in path.hops
-                    if hop.direction == "to_many"
-                    and database.schema.table(hop.target).time_column is None
-                }
-            )
+            schema = database.schema
+            untimed: set[str] = set()
+            for path in enumerate_paths(
+                schema,
+                entity=self.entity,
+                max_relationship_depth=getattr(self, "max_relationship_depth", 1),
+                allow_reverse_paths=bool(self.allow_reverse_paths),
+            ):
+                # Rows reached down a one-to-many hop are filtered by the cutoff
+                # when their table has a time column or when the rows they hang
+                # from were filtered (the items of an order not yet placed are
+                # invisible). Rows reached up a many-to-one hop are filtered
+                # only by their own time column.
+                filtered = False
+                for hop in path.hops:
+                    timed = schema.table(hop.target).time_column is not None
+                    if hop.direction == "to_many":
+                        filtered = filtered or timed
+                        if not filtered:
+                            untimed.add(hop.target)
+                    else:
+                        filtered = timed
             if untimed:
-                warnings.warn(
-                    f"Temporal mode: tables {untimed} have no time column, so all "
-                    "their rows are visible at every cutoff.",
+                _warn(
+                    f"Temporal mode: tables {sorted(untimed)} have no time column and "
+                    "are not reached through one, so all their rows are visible at "
+                    "every cutoff.",
                     SklinkWarning,
-                    stacklevel=3,
                 )
 
     # ------------------------------------------------------------ population

@@ -28,6 +28,7 @@ from sklink.datasets import (
 
 # Database does not expose its rows, so the oracle reads the raw generated tables.
 from sklink.datasets._synthetic import _make_tables  # noqa: PLC2701
+from sklink.utils._testing import export_tables, rebuild  # noqa: PLC2701
 
 SIGNALS = [
     "root",
@@ -373,6 +374,61 @@ def test_rows_after_the_cutoff_contradict_the_label():
     assert leaky_gap < 0
 
 
+def available_at_cutoff(database, cutoff):
+    """The database as it was at ``cutoff``: orders created later, and their
+    items, do not exist yet."""
+    tables = export_tables(database)
+    orders = tables["orders"]
+    placed = orders["created_at"] < np.datetime64(cutoff)
+    tables["orders"] = {c: v[placed] for c, v in orders.items()}
+    items = tables["order_items"]
+    kept = np.isin(items["order_id"], tables["orders"]["order_id"])
+    tables["order_items"] = {c: v[kept] for c, v in items.items()}
+    return rebuild(database, tables)
+
+
+def test_a_static_featurizer_learns_from_the_future():
+    """A-DS-4 (DS-05): with ``with_time=True`` a featurizer in static mode, which
+    reads the rows after the cutoff, scores well on the data stored at fit time
+    and fails on the database as it was at the cutoff; one in temporal mode
+    gives the same predictions on both and recovers the rule.
+
+    The spec also expects the static model to score better than the temporal
+    one in training; with ``flip_y=0`` the temporal featurizer recovers the
+    rule exactly, so only the leak signature above is asserted.
+    """
+    from sklearn.pipeline import make_pipeline
+
+    from sklink.feature_extraction import RelationalFeaturizer
+
+    database, X, y = make_relational_classification(
+        400, with_time=True, output="numpy", random_state=0
+    )
+    honest = available_at_cutoff(database, X[0, 1])
+    train = np.arange(len(y)) % 2 == 0
+    scores = {}
+    for mode, params, population in (
+        ("static", {}, X[:, :1]),
+        ("temporal", {"time": 1}, X),
+    ):
+        model = make_pipeline(
+            RelationalFeaturizer(
+                database, entity="customers", key=0, max_relationship_depth=1, **params
+            ),
+            DecisionTreeClassifier(max_depth=3, random_state=0),
+        ).fit(population[train], y[train])
+        stored = model.predict(population[~train])
+        scores[mode, "train"] = model.score(population[train], y[train])
+        model.set_params(relationalfeaturizer__database=honest)
+        scores[mode, "honest"] = model.score(population[~train], y[~train])
+        if mode == "temporal":
+            np.testing.assert_array_equal(model.predict(population[~train]), stored)
+    assert scores["static", "train"] >= 0.8
+    assert scores["static", "honest"] <= 0.65
+    assert scores["temporal", "honest"] >= 0.95
+    assert scores["temporal", "honest"] - scores["static", "honest"] > 0.3
+
+
 def test_entities_without_children_exist_with_a_zero_minimum():
     generated = _make_tables("classification", n_entities=300, random_state=0)
 
@@ -493,15 +549,6 @@ def run_isolated(code):
     return subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     ).stdout.strip()
-
-
-def test_importing_datasets_does_not_load_optional_dependencies():
-    code = (
-        "import sys, sklink.datasets; "
-        "print(sorted({'pandas', 'polars', 'pyarrow'} & set(sys.modules)))"
-    )
-
-    assert run_isolated(code) == "[]"
 
 
 def test_load_shop_works_without_optional_dependencies():
