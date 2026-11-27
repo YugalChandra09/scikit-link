@@ -20,13 +20,7 @@ scikit-link has no release yet. Its column describes the design for version
 
 ## Summary
 
-| | scikit-link (planned) | Featuretools | getML community | skrub | Relational deep learning |
-|---|---|---|---|---|---|
-| scikit-learn estimator API | Yes | Partial | No | Yes | No |
-| Learns conditions inside aggregations | Yes | No, conditions are listed by hand | In paid editions | No | Implicitly |
-| Readable features and rules | Yes | Yes | Yes | Yes | No |
-| Runs on CPU without PyTorch | Yes | Yes | Yes | Yes | No |
-| Windows and macOS without Docker | Yes | Yes | No | Yes | Yes |
+<CompareMatrix />
 
 ## Featuretools
 

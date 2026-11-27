@@ -1,0 +1,47 @@
+// Benchmark results produced by `benchmarks/` at the root of the repository,
+// one JSON file per dataset and task (format_version 1). The page shows an
+// empty state until results exist; numbers are never written by hand.
+import { readFileSync } from 'node:fs'
+
+export interface BenchmarkResult {
+  method: string
+  label?: string
+  family: string
+  source: 'run' | 'reported'
+  reference?: string
+  score_mean: number
+  score_std?: number | null
+  fit_seconds?: number | null
+  peak_memory_mb?: number | null
+  n_features?: number | null
+}
+
+export interface Benchmark {
+  format_version: number
+  dataset: {
+    name: string
+    display_name?: string
+    task: string
+    source?: string
+    url?: string
+    n_entities?: number
+    tables: { name: string; rows: number; columns: number }[]
+  }
+  metric: { name: string; higher_is_better: boolean }
+  protocol: { split: string; n_splits?: number; seeds?: number[] | number; notes?: string }
+  environment: { sklink_version?: string; cpu?: string; date?: string }
+  results: BenchmarkResult[]
+}
+
+declare const data: Benchmark[]
+export { data }
+
+export default {
+  watch: ['../../../benchmarks/results/*.json'],
+  load(files: string[]): Benchmark[] {
+    return files
+      .map((file) => JSON.parse(readFileSync(file, 'utf8')) as Benchmark)
+      .filter((b) => b.format_version === 1)
+      .sort((a, b) => (a.dataset.display_name ?? a.dataset.name).localeCompare(b.dataset.display_name ?? b.dataset.name))
+  },
+}

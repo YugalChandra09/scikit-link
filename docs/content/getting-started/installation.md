@@ -1,6 +1,7 @@
 ---
 title: Installation
 description: How to install scikit-link and check that your environment is ready.
+pageClass: steps-page
 ---
 
 # Installation

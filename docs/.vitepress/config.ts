@@ -53,7 +53,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
   },
   {
     text: 'API reference',
-    items: [{ text: 'Overview', link: '/api/' }, ...apiSidebarItems()],
+    items: [{ text: 'Reference overview', link: '/api/' }, ...apiSidebarItems()],
   },
   {
     text: 'Development',
@@ -154,6 +154,7 @@ export default defineConfig({
           crossLink('Documentation', DOCS_HOME),
           { text: 'Relational ML', link: '/relational-machine-learning' },
           { text: 'Compare', link: '/compare/', activeMatch: '/compare/' },
+          { text: 'Benchmarks', link: '/benchmarks' },
           { text: 'Roadmap', link: '/roadmap' },
           { text: 'Blog', link: '/blog/' },
         ]
@@ -162,6 +163,7 @@ export default defineConfig({
           { text: 'API', link: '/api/', activeMatch: '/api/' },
           { text: 'Release notes', link: '/release-notes' },
           crossLink('Compare', `${SITE}/compare/`),
+          crossLink('Benchmarks', `${SITE}/benchmarks`),
           crossLink('Roadmap', `${SITE}/roadmap`),
           crossLink('Blog', `${SITE}/blog/`),
         ],

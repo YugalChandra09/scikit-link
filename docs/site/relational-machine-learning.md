@@ -14,6 +14,8 @@ model can use, without hand-writing every join and aggregation.
 
 ## Why one table is not enough
 
+<RelationalExample />
+
 scikit-learn and most tabular models expect one row per sample. Real data rarely
 looks like that:
 
@@ -34,6 +36,8 @@ table 3, 2026).
 
 ## The three main approaches
 
+<ApproachDiagram />
+
 1. **Propositionalization (flattening).** Compute aggregations along each
    relationship, such as `count`, `mean`, `mode` or `nunique`, and join them
    into one row per sample. Then train any tabular model. Deep Feature
@@ -53,6 +57,8 @@ table 3, 2026).
 ## The main pitfall: leakage
 
 With several tables, it is easy to leak information from the test set:
+
+<LeakageDiagram />
 
 - **Between folds.** If vocabularies, thresholds or aggregations are computed on
   all customers before cross-validation, the score is optimistic.
@@ -80,20 +86,8 @@ scikit-link is in early development. See the [roadmap](./roadmap) and the
 
 ## Glossary
 
-Entity table
-: The table with one row per sample, such as `customers`.
-
-Population table (`X`)
-: The rows you want predictions for: the key of each sample and, optionally, a
-  cutoff time.
-
-Relationship
-: A foreign key from a child table to a parent table, such as
-  `orders.customer_id → customers.id`.
-
-Aggregation
-: A function that summarizes the child rows of a sample, such as
-  `count(orders)` or `mean(orders.amount)`.
-
-Cutoff time
-: The moment a prediction is made. Rows after it must not be used.
+- **Entity table**: The table with one row per sample, such as `customers`.
+- **Population table (`X`)**: The rows you want predictions for: the key of each sample and, optionally, a cutoff time.
+- **Relationship**: A foreign key from a child table to a parent table, such as `orders.customer_id → customers.id`.
+- **Aggregation**: A function that summarizes the child rows of a sample, such as `count(orders)` or `mean(orders.amount)`.
+- **Cutoff time**: The moment a prediction is made. Rows after it must not be used.

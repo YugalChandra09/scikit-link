@@ -24,17 +24,17 @@ describe the development version and grow with the code.
 
 ## Where to start
 
-- [Installation](./getting-started/installation): install the development version
-  and check your environment.
-- [API reference](./api/): generated from the docstrings of the package.
-- [Contributing](./development/contributing): set up a development environment
-  and run the checks.
-- [Release notes](./release-notes): what changed in each version.
+<LinkGrid :links="[
+  { tag: 'Start', title: 'Installation', text: 'Install the development version and check your environment.', href: '/getting-started/installation' },
+  { tag: 'Reference', title: 'API reference', text: 'Generated from the docstrings of the package.', href: '/api/' },
+  { tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
+  { tag: 'Changes', title: 'Release notes', text: 'What changed in each version.', href: '/release-notes' },
+]" />
 
 ## Background
 
-- [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning):
-  the problem scikit-link solves and the main approaches.
-- [Comparison with other tools](https://scikit-link.rodrigo-arenas.com/compare/):
-  Featuretools, getML, skrub and relational deep learning.
-- [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap): what version 0.1 will include.
+<LinkGrid :links="[
+  { tag: 'Concepts', title: 'What is relational machine learning?', text: 'The problem scikit-link solves and the main approaches.', href: 'https://scikit-link.rodrigo-arenas.com/relational-machine-learning' },
+  { tag: 'Comparison', title: 'Compared with other tools', text: 'Featuretools, getML, skrub and relational deep learning.', href: 'https://scikit-link.rodrigo-arenas.com/compare/' },
+  { tag: 'Roadmap', title: 'What comes next', text: 'What version 0.1 will include.', href: 'https://scikit-link.rodrigo-arenas.com/roadmap' },
+]" />
