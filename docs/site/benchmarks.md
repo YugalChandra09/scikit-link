@@ -16,6 +16,19 @@ as scikit-link. Results where scikit-link loses are published too.
 
 <BenchmarkBoard />
 
+## Current published results on RelBench
+
+The strongest published numbers on the RelBench tasks scikit-link will be run
+on. LightGBM sees only the entity table, so the gap to the graph neural
+networks shows how much the related tables are worth. scikit-link has to close
+that gap on CPU, with readable features.
+
+<ReferenceResults />
+
+Home Credit and Elo are scored by Kaggle on hidden labels, so leaderboard
+scores can't be compared with cross-validation. For those two datasets the
+baselines are the public top solutions, rerun under the protocol below.
+
 ## What scikit-link is compared with
 
 | Family | What it is |

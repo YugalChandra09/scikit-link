@@ -21,7 +21,7 @@ cross-validation free of leakage between folds.
 
 > [!NOTE]
 > scikit-link is in early development and has no release yet. The examples
-> below show the planned API for version 0.1. To follow progress, watch the
+> below show the planned API for the first release. To follow progress, watch the
 > repository for releases.
 
 ## The problem
@@ -37,7 +37,7 @@ scikit-link does that step for you, inside a normal scikit-learn workflow.
 ## Planned API
 
 > [!IMPORTANT]
-> Not implemented yet. This is the design for version 0.1 and it can still
+> Not implemented yet. This is the design for the first release and it can still
 > change.
 
 ```python
@@ -111,10 +111,10 @@ to use each one.
 
 ## Roadmap
 
-- **0.1**: `Database`, `RelationalFeaturizer`, relational decision tree and
+- **First release**: `Database`, `RelationalFeaturizer`, relational decision tree and
   random forest (classification and regression), leakage-safe cross-validation,
   readable export of features and rules, synthetic datasets.
-- **0.2**: relational gradient boosting, loaders for RelBench tasks, public
+- **Next**: relational gradient boosting, loaders for RelBench tasks, public
   benchmarks.
 
 Details: [roadmap](https://scikit-link.rodrigo-arenas.com/roadmap).
@@ -141,7 +141,7 @@ sklink.show_versions()
 - Do you work with multi-table data, or did you use Featuretools? Tell us about
   your use case in
   [Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
-  It shapes what 0.1 covers.
+  It shapes what the first release covers.
 - Bugs and ideas go to
   [Issues](https://github.com/rodrigo-arenas/scikit-link/issues).
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, the checks

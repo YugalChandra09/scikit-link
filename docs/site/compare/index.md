@@ -14,8 +14,8 @@ evaluation, on a CPU.** Other tools are a better fit in some cases; this page
 says which.
 
 ::: info Status
-scikit-link has no release yet. Its column describes the design for version
-0.1.
+scikit-link has no release yet. Its column describes the design for the first
+release.
 :::
 
 ## Summary

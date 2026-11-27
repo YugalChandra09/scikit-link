@@ -108,30 +108,19 @@
   height: .5rem;
   border-radius: 50%;
   background: var(--sl-sample);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--sl-sample) 55%, transparent);
-  animation: atlas-pulse 2.4s ease-out infinite;
 }
 
-@keyframes atlas-pulse {
-  70% { box-shadow: 0 0 0 .45rem transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .atlas-dot { animation: none; }
-}
 
 .atlas-primary {
   background: var(--sl-ink);
   border-color: var(--sl-ink);
   color: var(--sl-paper);
-  transition: transform .15s ease, box-shadow .15s ease;
+  transition: transform .15s ease;
 }
 
 .atlas-primary:hover {
   background: var(--sl-ink);
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px -8px var(--sl-ink);
 }
 
 .atlas-install { margin-top: 1.6rem; max-width: 34rem; }
@@ -198,7 +187,6 @@
 .atlas-split-code .vp-code-group .tabs { border-radius: 12px 12px 0 0; }
 .atlas-split-code .vp-code-group div[class*='language-'] { border-radius: 0 0 12px 12px; }
 .atlas-split-code, .atlas-split > figure {
-  box-shadow: 0 24px 48px -32px rgb(54 32 61 / 45%);
   border-radius: 14px;
 }
 
@@ -274,9 +262,7 @@
   margin-top: clamp(3rem, 6vw, 5rem);
   padding: clamp(2.2rem, 5vw, 3.8rem);
   border-radius: 20px;
-  background:
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--sl-paper) 18%, transparent) 1px, transparent 0) 0 0 / 20px 20px,
-    var(--sl-ink);
+  background: var(--sl-ink);
   color: var(--sl-paper);
 }
 .atlas-closing h2 { font-family: var(--sl-display); font-weight: 400; line-height: 1; }

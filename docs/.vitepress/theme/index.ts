@@ -3,6 +3,7 @@ import DefaultTheme from 'vitepress/theme'
 import type { Theme } from 'vitepress'
 import ApproachDiagram from './components/ApproachDiagram.vue'
 import BenchmarkBoard from './components/BenchmarkBoard.vue'
+import ReferenceResults from './components/ReferenceResults.vue'
 import BlogIndex from './components/BlogIndex.vue'
 import CompareMatrix from './components/CompareMatrix.vue'
 import DocHeader from './components/DocHeader.vue'
@@ -30,6 +31,7 @@ export default {
     for (const [name, component] of Object.entries({
       ApproachDiagram,
       BenchmarkBoard,
+      ReferenceResults,
       BlogIndex,
       CompareMatrix,
       LeakageDiagram,

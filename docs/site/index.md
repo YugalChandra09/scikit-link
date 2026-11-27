@@ -51,7 +51,7 @@ pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
     <li><b>Relational features.</b> <code>RelationalFeaturizer</code> turns the database into readable columns for any scikit-learn estimator, inside a <code>Pipeline</code>.</li>
     <li><b>Relational trees and forests.</b> Splits are conditions on related rows, learned during <code>fit</code> instead of listed by hand.</li>
   </ol>
-  <p class="atlas-note">Planned API for version 0.1. Not implemented yet.</p>
+  <p class="atlas-note">Planned API for the first release. Not implemented yet.</p>
 </div>
 <div class="atlas-split-code vp-doc">
 
@@ -157,14 +157,14 @@ print(export_text(tree))
     <li><a :href="withBase('/relational-machine-learning')"><span>What is relational machine learning?</span><small>Why one flat table is not enough, the three main approaches, and the leakage pitfalls of multi-table data.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/compare/')"><span>Compared with other tools</span><small>Featuretools, getML, skrub and relational deep learning, and when to use each one.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/benchmarks')"><span>Benchmarks</span><small>Against the best known flattened pipelines on Home Credit, Elo and RelBench, with the same tuning budget.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
-    <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>Version 0.1: a relational featurizer, and relational decision trees and random forests.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
+    <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>First release: a relational featurizer, and relational decision trees and random forests.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/blog/introducing-scikit-link')"><span>Introducing scikit-link</span><small>Why the project exists and what comes first.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
   </ul>
 </section>
 
 <section class="atlas-closing" aria-labelledby="closing-title">
   <h2 id="closing-title">Working with <em>multi-table data?</em></h2>
-  <p>Tell us about your tables and what you want to predict. Early use cases decide what version 0.1 covers.</p>
+  <p>Tell us about your tables and what you want to predict. Early use cases decide what the first release covers.</p>
   <div class="atlas-actions">
     <a class="atlas-primary" href="https://github.com/rodrigo-arenas/scikit-link/discussions">Share your use case <span aria-hidden="true">→</span></a>
     <a class="atlas-secondary" href="https://github.com/rodrigo-arenas/scikit-link">Watch the repository</a>

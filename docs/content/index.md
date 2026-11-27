@@ -25,16 +25,16 @@ describe the development version and grow with the code.
 ## Where to start
 
 <LinkGrid :links="[
-  { tag: 'Start', title: 'Installation', text: 'Install the development version and check your environment.', href: '/getting-started/installation' },
-  { tag: 'Reference', title: 'API reference', text: 'Generated from the docstrings of the package.', href: '/api/' },
-  { tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
-  { tag: 'Changes', title: 'Release notes', text: 'What changed in each version.', href: '/release-notes' },
+  { icon: 'install', tag: 'Start', title: 'Installation', text: 'Install the development version and check your environment.', href: '/getting-started/installation' },
+  { icon: 'api', tag: 'Reference', title: 'API reference', text: 'Generated from the docstrings of the package.', href: '/api/' },
+  { icon: 'contribute', tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
+  { icon: 'changes', tag: 'Changes', title: 'Release notes', text: 'What changed in each version.', href: '/release-notes' },
 ]" />
 
 ## Background
 
 <LinkGrid :links="[
-  { tag: 'Concepts', title: 'What is relational machine learning?', text: 'The problem scikit-link solves and the main approaches.', href: 'https://scikit-link.rodrigo-arenas.com/relational-machine-learning' },
-  { tag: 'Comparison', title: 'Compared with other tools', text: 'Featuretools, getML, skrub and relational deep learning.', href: 'https://scikit-link.rodrigo-arenas.com/compare/' },
-  { tag: 'Roadmap', title: 'What comes next', text: 'What version 0.1 will include.', href: 'https://scikit-link.rodrigo-arenas.com/roadmap' },
+  { icon: 'concepts', tag: 'Concepts', title: 'What is relational machine learning?', text: 'The problem scikit-link solves and the main approaches.', href: 'https://scikit-link.rodrigo-arenas.com/relational-machine-learning' },
+  { icon: 'compare', tag: 'Comparison', title: 'Compared with other tools', text: 'Featuretools, getML, skrub and relational deep learning.', href: 'https://scikit-link.rodrigo-arenas.com/compare/' },
+  { icon: 'roadmap', tag: 'Roadmap', title: 'What comes next', text: 'What the first release will include.', href: 'https://scikit-link.rodrigo-arenas.com/roadmap' },
 ]" />

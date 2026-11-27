@@ -9,6 +9,8 @@
   --sl-paper: #ffffff;
   --sl-pattern: #35877b;
   --sl-sample: #e8704f;
+  /* Lighter eucalyptus for bars, highlighted cells and marks. */
+  --sl-pattern-soft: color-mix(in srgb, var(--sl-pattern) 50%, var(--sl-paper));
 
   --vp-c-bg: var(--sl-paper);
   --vp-c-bg-alt: #f6f7f8;
@@ -174,35 +176,6 @@ html.has-version-banner {
 .VPFooter { border-top: 1px solid var(--vp-c-divider); background: var(--vp-c-bg-alt); }
 
 /* ---- Richer documentation pages ---------------------------------------- */
-
-/* A faint dot grid behind the top of every page, fading into the paper. */
-.VPDoc {
-  background:
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--sl-ink) 14%, transparent) 1px, transparent 0) 0 0 / 22px 22px;
-  background-repeat: repeat-x;
-  background-size: 22px 22px;
-  -webkit-mask-image: none;
-}
-.VPDoc::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 320px;
-  background: linear-gradient(to bottom, transparent, var(--vp-c-bg) 300px);
-  pointer-events: none;
-}
-.VPDoc { position: relative; background-size: 22px 22px; background-position: 0 0; background-repeat: repeat; }
-.VPDoc > .container { position: relative; }
-.VPDoc::after {
-  content: '';
-  position: absolute;
-  inset: 320px 0 0 0;
-  background: var(--vp-c-bg);
-  pointer-events: none;
-}
-.VPDoc > * { position: relative; z-index: 1; }
-
-.vp-doc h1 { margin-top: 0; }
 
 /* Lists: small eucalyptus squares instead of bullets. */
 .vp-doc ul:not(.blog-index):not([class]) { list-style: none; padding-left: 1.2rem; }

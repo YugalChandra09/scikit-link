@@ -21,7 +21,7 @@ const text: Record<string, string> = { yes: 'Yes', no: 'No', partial: 'Partial' 
         <tr>
           <th scope="col"><span class="visually-hidden">Capability</span></th>
           <th v-for="(tool, i) in tools" :key="tool" scope="col" :class="{ ours: i === 0 }">
-            {{ tool }}<small v-if="i === 0">planned 0.1</small>
+            {{ tool }}<small v-if="i === 0">planned</small>
           </th>
         </tr>
       </thead>
@@ -53,7 +53,7 @@ tbody th { text-align: left; font-weight: 500; color: var(--vp-c-text-1); min-wi
 .ours { background: var(--vp-c-brand-soft) !important; }
 thead .ours { color: var(--vp-c-brand-1); box-shadow: inset 0 3px var(--sl-pattern); }
 .mark { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; font-weight: 700; font-size: .85rem; }
-.mark.yes { background: color-mix(in srgb, var(--sl-pattern) 18%, transparent); color: var(--vp-c-brand-1); }
+.mark.yes { background: color-mix(in srgb, var(--sl-pattern) 12%, transparent); color: var(--vp-c-brand-1); }
 .mark.no { color: var(--vp-c-text-3); }
 .mark.partial { background: color-mix(in srgb, var(--sl-sample) 16%, transparent); color: var(--sl-sample); }
 .note { display: inline-block; padding: .2rem .55rem; border-radius: 999px; background: var(--vp-c-bg-soft); color: var(--vp-c-text-2); font-size: .74rem; white-space: nowrap; }

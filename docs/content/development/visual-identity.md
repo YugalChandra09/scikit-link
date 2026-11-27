@@ -34,7 +34,10 @@ lowercase alongside the mark when a text label is needed.
 | Selected sample | Coral `#E8704F` | Light coral `#FF9979` | The observation being followed and its path through a figure |
 
 Web diagrams inherit `--sl-ink`, `--sl-paper`, `--sl-pattern` and
-`--sl-sample` from the VitePress theme. Body copy uses the theme text color.
+`--sl-sample` from the VitePress theme. `--sl-pattern-soft` mixes eucalyptus
+half and half with paper; use it for large filled areas such as bars, and a
+10 to 15% tint of eucalyptus for highlighted table cells, so green never
+dominates a table. Body copy uses the theme text color.
 For links and buttons, use VitePress's brand tokens, which provide stronger
 contrast than eucalyptus on white. Keep warnings and errors in their semantic
 theme colors.
@@ -53,7 +56,9 @@ emphasis. Reserve eucalyptus and coral for the visual relationships they
 describe. Introduce a feature with a worked example, and include a caption
 only when it helps readers interpret the data. A gradient on a headline,
 a decorative badge or a row of identical benefit cards adds little to a
-reader following a sample across tables.
+reader following a sample across tables. Backgrounds stay flat: no glow, no
+halos, no gradient or dot-grid backdrops and no drop shadows. Hover states move
+a card by a couple of pixels and darken its border, nothing more.
 
 These choices draw on [Anthropic’s observations about repeated patterns in generated interfaces](https://claude.com/resources/articles/improving-frontend-design-through-skills)
 and [Nielsen Norman Group’s visual hierarchy principles](https://media.nngroup.com/media/articles/attachments/Principles_Visual_Design-A4.pdf).
@@ -93,12 +98,13 @@ VitePress highlights it and adds the copy button. Keep those lines unindented.
 | Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
 | `BlogIndex` | Blog | One row per post between hairlines: the date in coral monospace capitals on the left, the title in Instrument Serif and the summary in the secondary text color |
 | `DocHeader` | Above the H1 of every documentation page | Coral kicker with a short rule (the sidebar group, or `kicker` in the front matter) and, on the right, reading time and last update in monospace |
-| `ApproachDiagram` | Concepts | Three numbered columns, one per approach, each a small pipeline of monospace steps ending in a tinted result, with strength and cost below. Top rule: eucalyptus, coral, ink |
+| `ApproachDiagram` | Concepts | Three plates, one per approach. Each has a small inline SVG in the Atlas latente language (skewed ink sheets, coral thread, eucalyptus for what is learned) over a flat panel, then a number, a serif name, examples, one sentence, and strength and cost chips |
 | `LeakageDiagram` | Concepts | Two panels that contrast a leaking and a safe way to compute features. Test rows are coral and dashed; the safe panel has a eucalyptus tint |
 | `CompareMatrix` | Comparison | Capability matrix with round marks: eucalyptus ✓, coral ◐ for partial, gray – for no, and pills for notes. The scikit-link column is tinted |
-| `RoadmapTimeline` | Roadmap | Vertical dashed line with one card per version. The version in progress has a coral dot with a halo |
+| `RoadmapTimeline` | Roadmap | Vertical dashed line with one card per phase (First release, Next). Phases, not version numbers. The phase in progress has a solid coral dot, without a halo |
 | `BenchmarkBoard` | Benchmarks | One card per dataset and task, built from `benchmarks/results/*.json`. Horizontal bars sorted by score: scikit-link in coral, the best other method in eucalyptus, the rest in gray. Reported results carry a `reported` tag. Without results it shows an empty state, never placeholder numbers |
-| `LinkGrid` | Documentation home | Tiles with a coral tag, a serif title, one line of text and an arrow. Use for navigation, not for lists of benefits |
+| `ReferenceResults` | Benchmarks | Published RelBench scores, copied from the cited papers, with the best score per row in a light eucalyptus tint and an empty coral `pending` scikit-link column until the runner fills it. Never type a scikit-link number by hand |
+| `LinkGrid` | Documentation home | Navigation cards. Each has a framed pictogram drawn for its destination (`icon`: install, api, contribute, changes, concepts, compare, roadmap, benchmarks), a coral tag, a serif title, one line of text and a dashed footer with the path and an arrow. Use for navigation, not for lists of benefits |
 | `VersionSwitcher` | Navigation bar and mobile menu of every documentation build | A pill-shaped select in monospace listing `X.Y (stable)`, older versions and `dev (unreleased)` |
 | `VersionBanner` | Every documentation build | Says when the reader is not on the stable version |
 

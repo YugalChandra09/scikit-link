@@ -105,7 +105,7 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
 .name small { margin-left: .3rem; padding: .05rem .35rem; border: 1px solid var(--vp-c-divider); border-radius: 4px; color: var(--vp-c-text-3); font: 500 .62rem/1.4 var(--vp-font-family-mono); text-transform: uppercase; }
 .track { height: .8rem; border-radius: 999px; background: var(--vp-c-bg-soft); overflow: hidden; }
 .fill { display: block; height: 100%; border-radius: 999px; background: color-mix(in srgb, var(--sl-ink) 30%, transparent); transition: width .6s ease; }
-.best .fill { background: var(--sl-pattern); }
+.best .fill { background: var(--sl-pattern-soft); }
 .ours .fill { background: var(--sl-sample); }
 .ours .name { font-weight: 700; color: var(--sl-ink); }
 .score { text-align: right; font: 600 .82rem/1 var(--vp-font-family-mono); font-variant-numeric: tabular-nums; color: var(--sl-ink); }
@@ -114,13 +114,11 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
 footer { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--vp-c-divider); color: var(--vp-c-text-3); font-size: .75rem; }
 .sw { display: inline-block; width: .7rem; height: .7rem; margin-right: .35rem; border-radius: 3px; vertical-align: -1px; }
 .sw.ours { background: var(--sl-sample); }
-.sw.best { background: var(--sl-pattern); }
+.sw.best { background: var(--sl-pattern-soft); }
 .empty { display: flex; gap: 1rem; align-items: flex-start; margin: 2rem 0; padding: 1.3rem; border: 1px dashed var(--sl-sample); border-radius: 14px; background: color-mix(in srgb, var(--sl-sample) 5%, var(--vp-c-bg)); }
 .empty strong { color: var(--sl-ink); }
 .empty p { margin: .3rem 0 0; color: var(--vp-c-text-2); font-size: .9rem; }
-.pulse { flex: none; width: .7rem; height: .7rem; margin-top: .4rem; border-radius: 50%; background: var(--sl-sample); animation: pulse 2.4s ease-out infinite; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sl-sample) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 .55rem transparent; } }
-@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.pulse { flex: none; width: .7rem; height: .7rem; margin-top: .4rem; border-radius: 50%; background: var(--sl-sample); }
 @media (max-width: 640px) {
   .bars li { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .8rem; }
   .name { grid-column: 1 / -1; }

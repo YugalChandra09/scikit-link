@@ -47,9 +47,7 @@
   padding: clamp(1.25rem, 3vw, 2rem);
   border: 1px solid var(--vp-c-divider);
   border-radius: 14px;
-  background:
-    radial-gradient(circle at 1px 1px, var(--vp-c-divider) 1px, transparent 0) 0 0 / 18px 18px,
-    var(--vp-c-bg);
+  background: var(--vp-c-bg-alt);
 }
 .node, .leaf {
   position: relative;
