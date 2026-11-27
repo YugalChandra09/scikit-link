@@ -1,0 +1,181 @@
+"""Registry of aggregation primitives and their implementations."""
+
+import difflib
+import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from importlib.metadata import entry_points
+from typing import Any, Literal
+
+import numpy as np
+
+__all__ = [
+    "KernelContext",
+    "Primitive",
+    "default_primitives",
+    "get_kernel",
+    "get_primitive",
+    "list_primitives",
+    "register_primitive",
+]
+
+InputType = Literal[
+    "numeric", "categorical", "boolean", "datetime", "id", "rows", "any"
+]
+
+
+@dataclass(frozen=True)
+class KernelContext:
+    """Extra information a kernel may need besides the rows it aggregates."""
+
+    all_group: np.ndarray
+    """Group of every reached row before the ``where`` conditions."""
+    cutoff_seconds: np.ndarray | None = None
+    """Cutoff of every group in seconds since the epoch, in temporal mode."""
+
+
+Kernel = Callable[
+    [np.ndarray, np.ndarray | None, int, Mapping[str, Any], KernelContext],
+    tuple[np.ndarray, np.ndarray],
+]
+
+
+@dataclass(frozen=True)
+class Primitive:
+    """Description of an aggregation primitive.
+
+    Parameters
+    ----------
+    name : str
+        Lowercase identifier used in canonical names.
+    input_types : frozenset of str
+        Semantic types of the aggregated column it accepts, or ``{"rows"}`` for
+        primitives that work on rows without a column (``count``).
+    output_type : str
+        Semantic type of the result, or ``"same"`` for the input type.
+    empty_value : {"zero", "false", "missing"}
+        Result when no row is reached.
+    decomposable : bool
+        Whether it can be computed from cumulative sums; only those are combined
+        with learned conditions by relational trees.
+    requires_time : bool
+        Whether it needs temporal mode.
+    params : tuple of str
+        Names of the parameters it takes, such as ``("q",)``.
+    needs_where : bool
+        Whether it is meaningless without conditions (``proportion``).
+    """
+
+    name: str
+    input_types: frozenset[str]
+    output_type: str
+    empty_value: Literal["zero", "false", "missing"]
+    decomposable: bool
+    requires_time: bool = False
+    params: tuple[str, ...] = ()
+    needs_where: bool = False
+    defaults: tuple[tuple[str, Any], ...] = field(default=())
+
+    @property
+    def takes_column(self) -> bool:
+        """Whether the primitive aggregates a column rather than counting rows."""
+        return "rows" not in self.input_types
+
+    def result_type(self, input_type: str | None) -> str:
+        """Semantic type of the output for a given input type."""
+        if self.output_type == "same":
+            return input_type or "numeric"
+        return self.output_type
+
+
+_LOCK = threading.Lock()
+_PRIMITIVES: dict[str, Primitive] = {}
+_KERNELS: dict[str, dict[str, Kernel]] = {}
+_ENTRY_POINTS_LOADED = False
+
+
+def register_primitive(
+    primitive: Primitive,
+    *,
+    backends: Mapping[str, Kernel],
+    overwrite: bool = False,
+) -> None:
+    """Register a primitive and its implementation per backend.
+
+    Parameters
+    ----------
+    primitive : Primitive
+        The description.
+    backends : mapping of str to callable
+        Implementation for each backend. A ``"numpy"`` implementation is
+        required: it is the reference every backend can fall back on.
+    overwrite : bool, default=False
+        Replace an existing primitive with the same name.
+    """
+    name = primitive.name
+    if not name or not name.replace("_", "a").isalnum() or name.lower() != name:
+        raise ValueError(
+            f"Primitive names are lowercase with underscores, got {name!r}."
+        )
+    if "numpy" not in backends:
+        raise ValueError(f"Primitive {name!r} needs a 'numpy' implementation.")
+    with _LOCK:
+        if name in _PRIMITIVES and not overwrite:
+            raise ValueError(
+                f"Primitive {name!r} is already registered; pass overwrite=True."
+            )
+        _PRIMITIVES[name] = primitive
+        _KERNELS[name] = dict(backends)
+
+
+def _load_entry_points() -> None:
+    global _ENTRY_POINTS_LOADED
+    if _ENTRY_POINTS_LOADED:
+        return
+    _ENTRY_POINTS_LOADED = True
+    for entry in entry_points(group="sklink.primitives"):
+        hook = entry.load()
+        hook()
+
+
+def get_primitive(name: str) -> Primitive:
+    """Return a registered primitive by name."""
+    _load_entry_points()
+    try:
+        return _PRIMITIVES[name]
+    except KeyError:
+        close = difflib.get_close_matches(name, list(_PRIMITIVES), n=3)
+        hint = f" Did you mean {close}?" if close else ""
+        raise ValueError(f"Unknown primitive {name!r}.{hint}") from None
+
+
+def get_kernel(name: str, backend: str = "numpy") -> Kernel:
+    """Return the implementation of a primitive for a backend (NumPy fallback)."""
+    get_primitive(name)
+    kernels = _KERNELS[name]
+    return kernels.get(backend, kernels["numpy"])
+
+
+def list_primitives() -> list[str]:
+    """Names of the registered primitives, sorted."""
+    _load_entry_points()
+    return sorted(_PRIMITIVES)
+
+
+_DEFAULTS: dict[str, tuple[str, ...]] = {
+    "rows": ("count", "exists"),
+    "numeric": ("sum", "mean", "min", "max", "std"),
+    "categorical": ("nunique", "mode"),
+    "boolean": ("any", "all", "mean"),
+    "id": ("nunique",),
+    "datetime": ("time_since_last", "time_since_first"),
+}
+
+
+def default_primitives(input_type: str) -> tuple[str, ...]:
+    """Primitives generated by default for a column of the given semantic type.
+
+    ``"rows"`` gives the row primitives. Datetime primitives require temporal
+    mode; the caller drops them otherwise.
+    """
+    return _DEFAULTS.get(input_type, ())
