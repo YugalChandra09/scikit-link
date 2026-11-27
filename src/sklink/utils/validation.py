@@ -115,8 +115,8 @@ def _read_columns(X: Any) -> tuple[list[str] | None, list[RawColumn], int]:
     array = np.asarray(X)
     if array.ndim == 0:
         raise ValueError(
-            f"Expected 2D array, got scalar array instead:\narray={X!r}.\n"
-            "Reshape your data."
+            "Expected 2D array, got scalar array instead. Reshape your data, or "
+            "pass a DataFrame or a 2D array."
         )
     if array.ndim == 1:
         raise ValueError(

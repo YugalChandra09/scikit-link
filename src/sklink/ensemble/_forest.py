@@ -318,9 +318,7 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
             leaves = tree.tree_.apply(values[:, columns])
             return tree.tree_.value[leaves, 0, :]
 
-        return [
-            one(t, c) for t, c in zip(self.estimators_, self._columns, strict=True)
-        ]
+        return [one(t, c) for t, c in zip(self.estimators_, self._columns, strict=True)]
 
     def apply(self, X: Any) -> npt.NDArray[np.int64]:
         """Leaf index of every sample in every tree.
