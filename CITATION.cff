@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use scikit-link in your work, please cite it using this metadata.
+title: "scikit-link: relational machine learning compatible with scikit-learn"
+type: software
+authors:
+  - given-names: Rodrigo
+    family-names: Arenas
+repository-code: https://github.com/rodrigo-arenas/scikit-link
+url: https://scikit-link.rodrigo-arenas.com/
+license: MIT
+keywords:
+  - machine learning
+  - relational learning
+  - multi-table data
+  - scikit-learn
