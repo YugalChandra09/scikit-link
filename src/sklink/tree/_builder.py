@@ -25,7 +25,7 @@ import numpy as np
 import numpy.typing as npt
 
 from sklink.expressions import Aggregate, Condition, Expression, SampleFeature
-from sklink.tree._binning import make_edges
+from sklink.tree._binning import make_edges, short_threshold
 from sklink.tree._criteria import Criterion
 from sklink.tree._data import CondColumn, Family, TrainingData
 from sklink.tree._splitter import (
@@ -889,7 +889,7 @@ class _Builder:
             fine_gain = scores[key][0]
             j = int(np.argmax(fine_gain))
             if np.isfinite(fine_gain[j]):
-                conds[i] = (c, op, float(fine[j]))
+                conds[i] = (c, op, short_threshold(float(fine[j]), column.values))
         exact_conds = tuple(sorted((c, op, k) for c, op, k in conds))
         refined = self.family_candidate(
             f,
@@ -926,9 +926,10 @@ class _Builder:
                 binned=False,
             )
             values = refined.compute()
-            threshold = 0.5
+        else:
+            threshold = short_threshold(threshold, values)
         refined.gain = gain
-        refined.threshold = threshold
+        refined.threshold = 0.5 if refined.prim == "exists" else threshold
         refined.missing_left = missing_left
         refined.compute = _constant(values)
         return refined

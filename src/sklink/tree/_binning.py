@@ -8,7 +8,7 @@ Present values get codes ``0..len(edges)`` and missing values ``len(edges) + 1``
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["bin_values", "make_edges"]
+__all__ = ["bin_values", "make_edges", "short_threshold"]
 
 
 def make_edges(values: np.ndarray, max_bins: int) -> npt.NDArray[np.float64]:
@@ -41,3 +41,26 @@ def bin_values(values: np.ndarray, edges: np.ndarray) -> npt.NDArray[np.uint16]:
     codes = np.searchsorted(edges, values, side="left").astype(np.uint16)
     codes[np.isnan(values)] = len(edges) + 1
     return codes
+
+
+def short_threshold(threshold: float, values: np.ndarray) -> float:
+    """Shortest decimal that splits ``values`` exactly like ``threshold``.
+
+    Returns the number with the fewest decimals ``t`` such that
+    ``x <= t`` iff ``x <= threshold`` for every ``x`` in ``values``, so learned
+    rules read ``amount > 100.0`` rather than ``amount > 100.00999999999999``.
+    """
+    if not np.isfinite(threshold):
+        return threshold
+    present = values[~np.isnan(values)]
+    below = present[present <= threshold]
+    above = present[present > threshold]
+    if below.size == 0 or above.size == 0:
+        return threshold
+    lo, hi = float(below.max()), float(above.min())
+    middle = lo + (hi - lo) / 2.0
+    for digits in range(-12, 18):
+        candidate = float(np.round(middle, digits))
+        if lo <= candidate < hi:
+            return candidate
+    return threshold
