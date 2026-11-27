@@ -33,19 +33,6 @@ const CANONICAL_BASE = /^\d+\.\d+$/.test(VERSION) ? '/stable/' : BASE
 // only knows the pages of its own build.
 const crossLink = (text: string, link: string) => ({ text, link, target: '_self', rel: '', noIcon: true })
 
-const versionMenu: DefaultTheme.NavItemWithChildren = {
-  text: VERSION === 'stable' && released.length ? `${released[0]} (stable)` : VERSION,
-  items: [
-    ...released.map((version, index) =>
-      crossLink(
-        index === 0 ? `${version} (stable)` : version,
-        `${SITE}/${index === 0 ? 'stable' : version}/`,
-      ),
-    ),
-    crossLink('dev', `${SITE}/dev/`),
-  ],
-}
-
 function apiSidebarItems(): DefaultTheme.SidebarItem[] {
   const directory = join(DOCS_ROOT, 'content', 'api')
   if (!existsSync(directory)) return []
@@ -177,7 +164,6 @@ export default defineConfig({
           crossLink('Compare', `${SITE}/compare/`),
           crossLink('Roadmap', `${SITE}/roadmap`),
           crossLink('Blog', `${SITE}/blog/`),
-          versionMenu,
         ],
     sidebar: IS_ROOT ? undefined : docsSidebar,
     socialLinks: [{ icon: 'github', link: REPOSITORY }],
@@ -197,6 +183,7 @@ export default defineConfig({
     define: {
       __DOCS_VERSION__: JSON.stringify(VERSION),
       __SITE_URL__: JSON.stringify(SITE),
+      __RELEASED__: JSON.stringify(released),
     },
     // llms.txt and llms-full.txt of the stable docs, for assistants that read the site.
     plugins: VERSION === 'stable' ? [llmstxt()] : [],
