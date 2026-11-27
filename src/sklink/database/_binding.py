@@ -38,7 +38,9 @@ class DetachedDatabase:
         return self
 
     def __getattr__(self, name: str) -> Any:
-        if name.startswith("__"):
+        # Only what a Database offers is "detached"; anything else (including
+        # the get_params probe of scikit-learn) is a plain missing attribute.
+        if name.startswith("_") or not hasattr(Database, name):
             raise AttributeError(name)
         raise DetachedDatabaseError(
             "This model was detached from its database. Call "
