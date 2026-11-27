@@ -15,7 +15,7 @@ says which.
 
 ::: info Status
 scikit-link has no release yet. Its column describes the design for version
-0.1. Release dates of other projects were checked on PyPI on 2026-11-27.
+0.1.
 :::
 
 ## Summary
@@ -27,7 +27,6 @@ scikit-link has no release yet. Its column describes the design for version
 | Readable features and rules | Yes | Yes | Yes | Yes | No |
 | Runs on CPU without PyTorch | Yes | Yes | Yes | Yes | No |
 | Windows and macOS without Docker | Yes | Yes | No | Yes | Yes |
-| Latest release | Not released | 1.31.0, May 2024 | 1.5.1, May 2025 | 0.12.0, November 2026 | Varies |
 
 ## Featuretools
 
@@ -36,8 +35,7 @@ transformations stacked along relationships. It is the reference for automated
 relational features in Python, and its ideas are part of scikit-link's
 `RelationalFeaturizer`.
 
-Choose Featuretools if you need its large catalog of primitives today. Its last
-release on PyPI is from May 2024.
+Choose Featuretools if you need its large catalog of primitives today.
 
 scikit-link differs in three ways: the featurizer is a scikit-learn transformer
 that is fitted inside each cross-validation fold, conditions inside

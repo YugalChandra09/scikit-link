@@ -103,7 +103,6 @@ A fitted relational tree reads like this:
 | Learns conditions inside aggregations | Yes | No | Paid editions | No |
 | Native decision tree and forest on related tables | Yes | No | Paid editions | No |
 | Install on Windows and macOS without Docker | Yes | Yes | No | Yes |
-| Latest release (checked 2026-11-27) | Not released | 1.31.0, May 2024 | 1.5.1, May 2025 | 0.12.0, Nov 2026 |
 
 skrub and scikit-link are meant to work together. The
 [comparison page](https://scikit-link.rodrigo-arenas.com/compare/) explains when
