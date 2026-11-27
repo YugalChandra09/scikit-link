@@ -239,5 +239,6 @@ docs/.vitepress/cache/
 
 # Generated before each documentation build
 docs/content/api/sklink*.md
+docs/site/public/brand/
 docs/site/public/versions.json
 docs/site/public/robots.txt

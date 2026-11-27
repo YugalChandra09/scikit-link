@@ -1,0 +1,26 @@
+// Run against the assembled site so a broken /dev/ asset cannot resolve at /.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+const site = new URL('../.vitepress/dist/_site/', import.meta.url)
+for (const page of ['index.html', 'dev/getting-started/installation.html']) {
+  test(`the navigation and favicon share the compact mark on ${page}`, () => {
+    const html = readFileSync(new URL(page, site), 'utf8')
+    const icon = html.match(/<link\b[^>]*rel="icon"[^>]*>/)?.[0].match(/href="([^"]+)"/)?.[1]
+    const logo = html.match(/<img\b[^>]*class="[^"]*\blogo\b[^"]*"[^>]*>/)?.[0]
+    assert.ok(icon, 'missing favicon')
+    assert.equal(logo?.match(/src="([^"]+)"/)?.[1], icon)
+    assert.equal(icon, (page.startsWith('dev/') ? '/dev/' : '/') + 'brand/atlas-mark.svg')
+    assert.match(readFileSync(new URL(icon.slice(1), site), 'utf8'), /<svg\b/)
+  })
+}
+
+for (const [page, base] of [['index.html', '/'], ['dev/development/visual-identity.html', '/dev/']]) {
+  test(`the full illustration is displayed on ${page}`, () => {
+    const html = readFileSync(new URL(page, site), 'utf8')
+    const art = base + 'brand/atlas-latente.svg'
+    assert.ok([...html.matchAll(/<img\b[^>]*>/g)].some(([img]) => img.includes(`src="${art}"`)))
+    assert.match(readFileSync(new URL(art.slice(1), site), 'utf8'), /<svg\b/)
+  })
+}

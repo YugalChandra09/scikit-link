@@ -10,10 +10,11 @@
   "scripts": {
     "docs:dev": "node scripts/site.mjs dev",
     "docs:build": "node scripts/site.mjs build",
-    "docs:build:all": "node scripts/site.mjs build root dev --assemble",
+    "docs:build:all": "node scripts/site.mjs build root dev --assemble && node --test scripts/brand.test.mjs",
     "docs:preview": "node scripts/site.mjs preview"
   },
   "devDependencies": {
+    "@fontsource/instrument-serif": "^5.3.0",
     "vitepress": "^1.6.4",
     "vitepress-plugin-llms": "^1.15.0"
   },

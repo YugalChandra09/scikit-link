@@ -1,5 +1,10 @@
 # scikit-link
 
+<picture>
+  <source srcset="docs/content/public/brand/atlas-latente.svg">
+  <img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/atlas-latente.svg" width="400" alt="Atlas latente: a sample traced through related tables into a learned neighborhood.">
+</picture>
+
 Relational machine learning in Python. A scikit-learn-compatible library for
 machine learning on multi-table relational data.
 

@@ -34,6 +34,9 @@ function writeRootPublicFiles() {
   const publicDir = join(DOCS, 'site', 'public')
   mkdirSync(publicDir, { recursive: true })
 
+  // Root and versioned builds each have their own public directory.
+  cpSync(join(DOCS, 'content', 'public', 'brand'), join(publicDir, 'brand'), { recursive: true })
+
   const payload = { stable: versions[0] ?? null, versions }
   writeFileSync(join(publicDir, 'versions.json'), `${JSON.stringify(payload, null, 2)}\n`)
 

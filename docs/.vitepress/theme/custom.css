@@ -1,35 +1,55 @@
-/* Design tokens. Components read these variables; change the look here. */
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/instrument-serif/latin-400-italic.css';
+
+/* Atlas latente. Color roles and figure examples are in the visual identity guide. */
 :root {
-  --sl-indigo: #3b5bdb;
-  --sl-indigo-soft: #5c7cfa;
-  --sl-teal: #0ca678;
-  --sl-amber: #f08c00;
+  color-scheme: light;
+  --sl-display: 'Instrument Serif', Georgia, serif;
+  --sl-ink: #36203d;
+  --sl-paper: #ffffff;
+  --sl-pattern: #35877b;
+  --sl-sample: #e8704f;
 
-  --vp-c-brand-1: var(--sl-indigo);
-  --vp-c-brand-2: var(--sl-indigo-soft);
-  --vp-c-brand-3: var(--sl-indigo);
-  --vp-c-brand-soft: rgba(59, 91, 219, 0.14);
-
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, var(--sl-indigo) 20%, var(--sl-teal));
-
-  --sl-diagram-surface: #ffffff;
-  --sl-diagram-border: #d0d7e2;
-  --sl-diagram-text: #1f2a44;
-  --sl-diagram-muted: #6b7a99;
+  --vp-c-bg: var(--sl-paper);
+  --vp-c-bg-alt: #f6f7f8;
+  --vp-c-bg-soft: #f2f4f5;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-text-1: var(--sl-ink);
+  --vp-c-text-2: #555661;
+  --vp-c-brand-1: #24695e;
+  --vp-c-brand-2: #215e54;
+  --vp-c-brand-3: #275f56;
+  --vp-c-brand-soft: rgb(53 135 123 / 12%);
+  --vp-nav-logo-height: 32px;
 }
 
 .dark {
-  --vp-c-brand-1: #91a7ff;
-  --vp-c-brand-2: #748ffc;
-  --vp-c-brand-3: #4c6ef5;
-  --vp-c-brand-soft: rgba(116, 143, 252, 0.16);
+  --sl-ink: #ead9ec;
+  --sl-paper: #212127;
+  --sl-pattern: #86cbbb;
+  --sl-sample: #ff9979;
 
-  --sl-diagram-surface: #1b2030;
-  --sl-diagram-border: #36405a;
-  --sl-diagram-text: #e6eaf5;
-  --sl-diagram-muted: #9aa7c7;
+  --vp-c-bg-alt: #1a1b20;
+  --vp-c-bg-soft: #2a2b32;
+  --vp-c-bg-elv: #303038;
+  --vp-c-text-2: #c2c3cb;
+  --vp-c-brand-1: #99d5c8;
+  --vp-c-brand-2: #ade2d6;
+  --vp-c-brand-3: var(--sl-pattern);
+  --vp-c-brand-soft: rgb(134 203 187 / 15%);
+  --vp-button-brand-text: var(--sl-paper);
+  --vp-button-brand-hover-text: var(--sl-paper);
+  --vp-button-brand-active-text: var(--sl-paper);
 }
+
+.VPDoc .vp-doc h1, .VPDoc .vp-doc h2 {
+  font-family: var(--sl-display);
+  font-weight: 400;
+  letter-spacing: -.025em;
+}
+
+.VPDoc .vp-doc h1 { font-size: clamp(2.7rem, 5vw, 3.7rem); line-height: 1.04; }
+.VPDoc .vp-doc h2 { font-size: 2.15rem; line-height: 1.12; }
 
 /* Version banner: fixed above the navigation bar. VitePress shifts its layout
    down by --vp-layout-top-height. */
@@ -52,7 +72,7 @@ html.has-version-banner {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--vp-c-text-1);
-  background: var(--vp-c-warning-soft);
+  background: var(--vp-c-bg-alt);
   border-bottom: 1px solid var(--vp-c-divider);
 }
 

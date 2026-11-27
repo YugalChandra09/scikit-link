@@ -3,16 +3,24 @@ title: Documentation
 description: Documentation of scikit-link, a scikit-learn compatible library for machine learning on multi-table relational data.
 ---
 
+<script setup>
+import RelationalExample from '../.vitepress/theme/components/RelationalExample.vue'
+</script>
+
 # scikit-link documentation
 
 scikit-link is a Python library for machine learning on relational data: several
 tables linked by keys, such as customers, their orders and the products in those
 orders. Its estimators follow the scikit-learn API.
 
-::: warning Early development
+::: info Early development
 There is no release yet and the estimators are still being built. These pages
 describe the development version and grow with the code.
 :::
+
+## From tables to features
+
+<RelationalExample />
 
 ## Where to start
 

@@ -177,6 +177,9 @@ uv run nox -s tests
 
 ## Documentation changes
 
+- Follow the [Atlas latente visual identity](docs/content/development/visual-identity.md)
+  for documentation, diagrams, and plotting functions. Reuse its artwork and
+  semantic colors for tables, learned patterns, and the highlighted sample.
 - The site is built with VitePress from `docs/`. `docs/site/` holds the landing
   page and the blog; `docs/content/` holds the versioned documentation.
 - API reference pages under `docs/content/api/` are generated from docstrings by

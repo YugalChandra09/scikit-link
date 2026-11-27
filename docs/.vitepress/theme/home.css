@@ -1,0 +1,79 @@
+.atlas-home {
+  max-width: 82rem;
+  margin-inline: auto;
+  padding: 0 clamp(1.5rem, 5vw, 4.5rem) 5rem;
+}
+
+.atlas-intro, .atlas-section-intro, .atlas-notes {
+  display: grid;
+  grid-template-columns: 1fr 1.06fr;
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+
+.atlas-intro {
+  padding: clamp(3.5rem, 6vw, 6rem) 0 clamp(3rem, 5.5vw, 5rem);
+}
+
+.atlas-intro h1, .atlas-home h2 {
+  font-family: var(--sl-display);
+  font-weight: 400;
+  line-height: .98;
+}
+
+.atlas-intro h1 {
+  font-size: clamp(3.7rem, 6.5vw, 6rem);
+  letter-spacing: -.037em;
+}
+
+.atlas-section-intro p, .atlas-notes p {
+  color: var(--vp-c-text-2);
+  line-height: 1.65;
+}
+
+.atlas-intro-copy > p {
+  max-width: 36ch;
+  line-height: 1.65;
+  margin-top: 1.5rem;
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+}
+
+.atlas-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.6rem;
+  margin-top: 1.75rem;
+  font-size: .94rem;
+  font-weight: 600;
+}
+
+.atlas-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: .68rem 1rem;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+}
+
+.atlas-primary:hover { background: var(--vp-c-bg-soft); }
+.atlas-secondary { text-decoration: underline; text-underline-offset: .3em; }
+.atlas-secondary:hover { text-decoration-thickness: 2px; }
+
+.atlas-plate { display: block; width: 100%; height: auto; }
+
+.atlas-example { border-top: 1px solid var(--sl-ink); padding-block: 2.3rem; }
+.atlas-section-intro { align-items: baseline; margin-bottom: 2rem; }
+.atlas-section-intro h2 { font-size: clamp(2.6rem, 4.3vw, 4.3rem); letter-spacing: -.03em; }
+.atlas-section-intro p, .atlas-notes p { max-width: 56ch; }
+.atlas-notes { align-items: start; border-top: 1px solid var(--vp-c-divider); padding-top: 2rem; }
+.atlas-notes h2 { font-size: 2.1rem; margin-bottom: .8rem; }
+
+@media (max-width: 760px) {
+  .atlas-intro, .atlas-section-intro, .atlas-notes { grid-template-columns: minmax(0, 1fr); }
+  .atlas-intro { gap: 2.2rem; }
+  .atlas-plate { width: 100%; max-width: 32rem; justify-self: center; }
+  .atlas-section-intro { gap: .9rem; }
+  .atlas-intro h1 { font-size: clamp(3.3rem, 11vw, 5rem); }
+}

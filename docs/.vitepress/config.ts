@@ -70,7 +70,10 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
   },
   {
     text: 'Development',
-    items: [{ text: 'Contributing', link: '/development/contributing' }],
+    items: [
+      { text: 'Contributing', link: '/development/contributing' },
+      { text: 'Visual identity', link: '/development/visual-identity' },
+    ],
   },
   { text: 'Release notes', link: '/release-notes' },
 ]
@@ -118,7 +121,9 @@ export default defineConfig({
   markdown: { languageAlias: { pycon: 'python' } },
 
   head: [
-    ['meta', { name: 'theme-color', content: '#3b5bdb' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: `${BASE}brand/atlas-mark.svg` }],
+    ['meta', { name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' }],
+    ['meta', { name: 'theme-color', content: '#212127', media: '(prefers-color-scheme: dark)' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'scikit-link' }],
     ['meta', { name: 'twitter:card', content: 'summary' }],
@@ -133,14 +138,6 @@ export default defineConfig({
     ...analyticsHead,
   ],
 
-  // Front matter cannot know whether a release exists: `link: '@docs'` in a hero
-  // action becomes a link to the stable docs, or to the dev docs before 0.1.
-  transformPageData(pageData) {
-    for (const action of pageData.frontmatter.hero?.actions ?? []) {
-      if (action.link === '@docs') Object.assign(action, { link: DOCS_HOME, target: '_self' })
-    }
-  },
-
   transformHead({ pageData }) {
     if (pageData.isNotFound) return []
     const path = pagePath(pageData.relativePath)
@@ -154,6 +151,8 @@ export default defineConfig({
   },
 
   themeConfig: {
+    docsHome: DOCS_HOME,
+    logo: '/brand/atlas-mark.svg',
     siteTitle: 'scikit-link',
     nav: IS_ROOT
       ? [crossLink('Documentation', DOCS_HOME), { text: 'Blog', link: '/blog/' }]
