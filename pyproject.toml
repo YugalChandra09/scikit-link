@@ -62,6 +62,18 @@ lint = ["ruff>=0.17", "codespell>=2.4", "zizmor>=1.33"]
 types = ["mypy>=2.4"]
 # The site is built with Node (see docs/). Only what Python needs to feed it goes here.
 docs = ["griffe2md>=1.5"]
+# Reproducible benchmarks (benchmarks/, not shipped in the wheel). Not part of `dev`:
+# install with `uv sync --group benchmarks`. Featuretools (DFS), RelBench, AutoGluon
+# and TabPFN are separate installs documented in benchmarks/README.md.
+benchmarks = [
+  "pandas>=2.2",
+  "pyarrow>=18",
+  "psutil>=6",
+  "optuna>=4.2",
+  "lightgbm>=4.5",
+  "xgboost>=2.1",
+  "catboost>=1.2.7",
+]
 dev = [
   { include-group = "test" },
   { include-group = "lint" },
@@ -88,13 +100,15 @@ packages = ["src/sklink"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/tools", "/LICENSE", "/README.md", "/CITATION.cff", "/pyproject.toml"]
+# The benchmark harness is not distributed, so neither is its test.
+exclude = ["/tests/integration/test_benchmarks.py"]
 
 # --- Lint and format -------------------------------------------------------
 
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "."]
 extend-exclude = ["docs/node_modules"]
 
 [tool.ruff.lint]
@@ -117,15 +131,255 @@ convention = "numpy"
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Private scikit-learn modules (TID251): every module of scikit-learn 1.8 and 1.9
+# with a path segment that starts with an underscore, plus the vendored
+# `sklearn.externals`. Banning a module also bans its submodules and attribute
+# access through it. PLC2701 catches private names that later versions add.
+"sklearn.__check_build._check_build".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._build_utils".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._config".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._cyutility".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._distributor_init".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._isotonic".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._loss".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn._min_dependencies".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._callback_context".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._callback_support".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._progressbar".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._scoring_monitor".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.callback._transport".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._affinity_propagation".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._agglomerative".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._bicluster".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._birch".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._bisect_k_means".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._dbscan".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._dbscan_inner".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._feature_agglomeration".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._hdbscan".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._hierarchical_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._k_means_common".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._k_means_elkan".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._k_means_lloyd".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._k_means_minibatch".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._kmeans".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._mean_shift".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._optics".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cluster._spectral".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.compose._column_transformer".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.compose._target".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.covariance._elliptic_envelope".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.covariance._empirical_covariance".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.covariance._graph_lasso".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.covariance._robust_covariance".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.covariance._shrunk_covariance".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.cross_decomposition._pls".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._arff_parser".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._california_housing".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._covtype".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._kddcup99".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._lfw".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._olivetti_faces".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._openml".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._rcv1".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._samples_generator".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._species_distributions".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._svmlight_format_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._svmlight_format_io".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.datasets._twenty_newsgroups".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._cdnmf_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._dict_learning".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._factor_analysis".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._fastica".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._incremental_pca".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._kernel_pca".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._lda".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._nmf".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._online_lda_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._pca".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._sparse_pca".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.decomposition._truncated_svd".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._bagging".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._bootstrap".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._forest".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._gb".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._gradient_boosting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._hist_gradient_boosting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._iforest".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._stacking".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._voting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.ensemble._weight_boosting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.externals".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_extraction._dict_vectorizer".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_extraction._hash".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_extraction._hashing_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_extraction._stop_words".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._from_model".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._mutual_info".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._rfe".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._sequential".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._univariate_selection".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.feature_selection._variance_threshold".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.frozen._frozen".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.gaussian_process._gpc".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.gaussian_process._gpr".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.impute._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.impute._iterative".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.impute._knn".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.inspection._partial_dependence".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.inspection._pd_utils".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.inspection._permutation_importance".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.inspection._plot".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._bayes".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._cd_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._coordinate_descent".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._glm".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._huber".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._least_angle".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._linear_loss".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._logistic".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._omp".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._passive_aggressive".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._perceptron".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._quantile".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._ransac".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._ridge".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._sag".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._sag_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._sgd_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._stochastic_gradient".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.linear_model._theil_sen".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._barnes_hut_tsne".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._classical_mds".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._isomap".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._locally_linear".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._mds".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._spectral_embedding".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._t_sne".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.manifold._utils".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._classification".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._dist_metrics".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._pairwise_distances_reduction".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._pairwise_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._plot".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._ranking".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._regression".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics._scorer".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics.cluster._bicluster".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics.cluster._expected_mutual_info_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics.cluster._supervised".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.metrics.cluster._unsupervised".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.mixture._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.mixture._bayesian_mixture".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.mixture._gaussian_mixture".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._classification_threshold".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._plot".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._search".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._search_successive_halving".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._split".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.model_selection._validation".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._ball_tree".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._classification".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._graph".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._kd_tree".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._kde".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._lof".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._nca".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._nearest_centroid".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._partition_nodes".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._quad_tree".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._regression".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neighbors._unsupervised".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neural_network._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neural_network._multilayer_perceptron".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neural_network._rbm".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.neural_network._stochastic_optimizers".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._csr_polynomial_expansion".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._data".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._discretization".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._encoders".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._function_transformer".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._label".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._polynomial".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._target_encoder".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.preprocessing._target_encoder_fast".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.semi_supervised._label_propagation".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.semi_supervised._self_training".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._base".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._bounds".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._classes".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._liblinear".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._libsvm".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._libsvm_sparse".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.svm._newrand".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._classes".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._criterion".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._export".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._partitioner".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._reingold_tilford".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._splitter".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._tree".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.tree._utils".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._arpack".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._array_api".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._available_if".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._bitset".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._bunch".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._chunking".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._cython_blas".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._dataframe".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._encode".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._fast_dict".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._heap".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._indexing".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._isfinite".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._mask".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._metadata_requests".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._missing".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._mocking".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._openmp_helpers".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._optional_dependencies".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._param_validation".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._plotting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._pprint".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._random".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._repr_html".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._response".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._seq_dataset".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._set_output".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._show_versions".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._sorting".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._sparse".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._tags".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._test_common".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._testing".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._typedefs".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._unique".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._user_interface".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._vector_sentinel".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+"sklearn.utils._weight_vector".msg = "Private scikit-learn module. Use the public API; version differences go in sklink/_compat.py."
+
 [tool.codespell]
 # Hidden folders (.venv, .nox, docs/.vitepress) are skipped by default.
 skip = "uv.lock,*/package-lock.json,node_modules,dist"
+# Deliberate non-English identifiers in the tests of hostile table and column names.
+ignore-words-list = "cliente"
 
 # --- Types -----------------------------------------------------------------
 
 [tool.mypy]
 strict = true
-files = ["src/sklink"]
+# The package and the benchmark harness. Tests and tools are checked by Ruff only.
+files = ["src/sklink", "benchmarks"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
@@ -133,12 +387,38 @@ warn_unreachable = true
 module = ["sklearn.*", "scipy.*", "joblib.*", "pandas.*", "pyarrow.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# Learners and tools the benchmark harness imports only when they are installed.
+module = [
+  "lightgbm.*",
+  "xgboost.*",
+  "catboost.*",
+  "optuna.*",
+  "psutil.*",
+  "threadpoolctl.*",
+  "featuretools.*",
+  "relbench.*",
+  "kaggle.*",
+]
+ignore_missing_imports = true
+
 # --- Tests -----------------------------------------------------------------
 
 [tool.pytest.ini_options]
 minversion = "9.0"
-addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib", "--doctest-modules"]
+# `-m slow` or `-m network` on the command line replaces the default selection.
+addopts = [
+  "-ra",
+  "--strict-markers",
+  "--strict-config",
+  "--import-mode=importlib",
+  "--doctest-modules",
+  "-m",
+  "not slow and not network",
+]
 testpaths = ["tests", "src/sklink"]
+# The benchmark harness (benchmarks/) lives at the repository root, outside the package.
+pythonpath = ["."]
 xfail_strict = true
 filterwarnings = ["error"]
 markers = [
