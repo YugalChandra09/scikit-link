@@ -6,11 +6,15 @@ paths or a particular AI provider. More specific `AGENTS.md` files, if added, ap
 within their directories.
 
 `scikit-link` (import name `sklink`) is a scikit-learn compatible library for
-machine learning on relational, multi-table data. The repository is in its
-foundation phase: packaging, tooling, CI and the documentation site exist, and the
-estimators are still to be built. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the
-development setup. Check what exists before relying on a module this guide
-mentions, and do not invent a substitute when something is missing; say so.
+machine learning on relational, multi-table data. The package lives in
+`src/sklink/`: the `Database` handle, the expression catalog and evaluation
+engine, `RelationalFeaturizer`, relational decision trees and random forests,
+inspection helpers, synthetic datasets and the relational estimator checks in
+`sklink.utils.estimator_checks`. `benchmarks/` holds the reproducible benchmark
+harness; it is not part of the distributed package. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development setup. Check what exists
+before relying on a module this guide mentions, and do not invent a substitute
+when something is missing; say so.
 
 ## Before editing
 
@@ -154,6 +158,8 @@ uv run pytest tests/integration -k guard
 - Use small databases and few estimators. Seed every stochastic component and use
   `n_jobs=1` unless the test is about parallelism. Assert contracts and fixed
   margins, not exact unseeded scores or timings.
+- Mark long-running tests `slow` and tests that need network access `network`.
+  Neither runs by default; select them with `-m slow` or `-m network`.
 - Do not remove assertions, add skips, mark tests flaky, loosen tolerances or
   widen `expected_failed_checks` to make a check pass. If a test is obsolete,
   explain why in the change.
@@ -164,7 +170,7 @@ uv run pytest tests/integration -k guard
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run nox -s lint types
-uv run nox -s tests
+uv run nox -s tests-3.12
 ```
 
 - The full Python matrix and the `tests_min`, `tests_no_extras`, `build` and `docs`
@@ -173,7 +179,9 @@ uv run nox -s tests
 - For Markdown-only edits, check formatting, referenced paths and links; do not
   run the Python suite.
 - For performance changes, measure before and after with the same seed, data and
-  environment. Report measured results honestly, including regressions.
+  environment. Report measured results honestly, including regressions. The
+  harness in `benchmarks/` (see its README) has its own dependency group,
+  installed with `uv sync --group benchmarks`.
 
 ## Documentation changes
 

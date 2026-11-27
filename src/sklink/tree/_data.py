@@ -7,7 +7,7 @@ columns already binned. A forest builds this once and shares it, read-only,
 between its trees.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -17,7 +17,7 @@ from sklink._base import RelationalMixin, encode_labels
 from sklink.database import Database
 from sklink.engine import ResolvedPopulation, Session, Visibility
 from sklink.expressions import Expression, Path, SampleFeature, enumerate_paths
-from sklink.tree._binning import bin_values, make_edges
+from sklink.tree._binning import bin_values, code_dtype, make_edges
 from sklink.utils.validation import ValidatedX
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "Family",
     "TrainingData",
     "build_training_data",
+    "take_rows",
 ]
 
 
@@ -46,7 +47,7 @@ class CondColumn:
 
     name: str
     categorical: bool
-    codes: npt.NDArray[np.uint16]  # per row; ``n_codes`` means missing or unused
+    codes: npt.NDArray[np.unsignedinteger[Any]]  # per row; ``n_codes``: missing/unused
     n_codes: int
     edges: np.ndarray  # numeric: thresholds; categorical: labels
     values: npt.NDArray[np.float64] | None = None  # numeric: raw value per row
@@ -86,11 +87,20 @@ class TrainingData:
     n_samples: int
     base: list[BaseFeature]
     values: npt.NDArray[np.float64]  # (n_samples, n_base), categorical as codes
-    codes: npt.NDArray[np.uint16]  # (n_samples, n_base)
+    codes: npt.NDArray[np.unsignedinteger[Any]]  # (n_samples, n_base)
     missing_codes: npt.NDArray[np.int64]  # (n_base,)
     families: list[Family] = field(default_factory=list)
     entity: str | None = None
     visibility: Visibility = field(default_factory=Visibility)
+
+    @property
+    def n_groups(self) -> int:
+        """Candidate groups sampled by ``max_features``.
+
+        Every base feature is a group, and so is every path with the rows it
+        counts and every column it aggregates under conditions.
+        """
+        return len(self.base) + sum(1 + len(f.aggs) for f in self.families)
 
 
 def _expand_rows(
@@ -119,8 +129,15 @@ def build_training_data(
     max_condition_bins: int,
     max_categories: int,
     max_conditions: int,
+    sample_weight: np.ndarray | None = None,
 ) -> TrainingData:
-    """Evaluate, bin and materialize everything a tree needs for ``fit``."""
+    """Evaluate, bin and materialize everything a tree needs for ``fit``.
+
+    ``validated`` holds only the samples with positive weight, so that rows of
+    weight zero leave no trace in what is learned. Quantiles of per-sample
+    values are weighted by ``sample_weight``; candidate cuts of condition
+    columns are quantiles of the distinct related rows the samples reach.
+    """
     sample_matrix, sample_categorical = estimator._sample_matrix(validated)
     base_expressions: list[Expression] = [
         SampleFeature(n) for n in validated.feature_names
@@ -186,26 +203,33 @@ def build_training_data(
                 max_bins=max_bins,
                 max_condition_bins=max_condition_bins,
                 max_categories=max_categories,
+                sample_weight=sample_weight,
             )
     n = validated.n_samples
     n_base = len(base_expressions)
     value_matrix = np.column_stack(columns) if columns else np.empty((n, 0))
-    codes = np.empty((n, n_base), dtype=np.uint16)
+    code_columns: list[np.ndarray] = []
     missing_codes = np.empty(n_base, dtype=np.int64)
     base: list[BaseFeature] = []
     for j, expression in enumerate(base_expressions):
         column = value_matrix[:, j]
         if categorical[j]:
             vocab = vocabularies[j]
-            code = np.where(np.isnan(column), len(vocab), column)
-            codes[:, j] = code.astype(np.uint16)
+            code_columns.append(
+                np.where(np.isnan(column), len(vocab), column).astype(np.int64)
+            )
             missing_codes[j] = len(vocab)
             base.append(BaseFeature(expression, True, np.empty(0), vocab))
         else:
-            edges = make_edges(column, max_bins)
-            codes[:, j] = bin_values(column, edges)
+            edges = make_edges(column, max_bins, sample_weight)
+            code_columns.append(bin_values(column, edges))
             missing_codes[j] = len(edges) + 1
             base.append(BaseFeature(expression, False, edges, np.empty(0)))
+    # High-cardinality categories or a large max_bins need more than 16 bits.
+    dtype = code_dtype(int(missing_codes.max(initial=0)) + 1)
+    codes = np.empty((n, n_base), dtype=dtype)
+    for j, code in enumerate(code_columns):
+        codes[:, j] = code
     return TrainingData(
         n_samples=n,
         base=base,
@@ -229,6 +253,7 @@ def _families(
     max_bins: int,
     max_condition_bins: int,
     max_categories: int,
+    sample_weight: np.ndarray | None,
 ) -> list[Family]:
     assert estimator.entity is not None
     schema = database.schema
@@ -289,7 +314,7 @@ def _families(
                     CondColumn(
                         column.name,
                         True,
-                        codes_all[block_rows].astype(np.uint16),
+                        codes_all[block_rows].astype(code_dtype(len(labels) + 1)),
                         len(labels),
                         labels,
                     )
@@ -316,7 +341,9 @@ def _families(
                         row_values,
                         present,
                         make_edges(reachable, outer_bins),
-                        np.unique(np.append(make_edges(sums, outer_bins), 0.0)),
+                        np.unique(
+                            np.append(make_edges(sums, outer_bins, sample_weight), 0.0)
+                        ),
                     )
                 )
         if not cond:
@@ -324,7 +351,7 @@ def _families(
         max_count = float(total_rows.max()) if total_rows.size else 0.0
         small = np.arange(int(min(max_count, 16)), dtype=np.float64) + 0.5
         count_edges = np.unique(
-            np.concatenate((small, make_edges(total_rows, outer_bins)))
+            np.concatenate((small, make_edges(total_rows, outer_bins, sample_weight)))
         )
         offsets = np.concatenate(([0], np.cumsum(total_rows))).astype(np.int64)
         proportion_edges = np.arange(1, outer_bins, dtype=np.float64) / outer_bins
@@ -341,3 +368,20 @@ def _families(
             )
         )
     return families
+
+
+def take_rows(validated: ValidatedX, rows: np.ndarray) -> ValidatedX:
+    """Keep the samples ``rows`` of ``validated``, in that order."""
+    return replace(
+        validated,
+        n_samples=len(rows),
+        keys=None if validated.keys is None else [k[rows] for k in validated.keys],
+        key_missing=None
+        if validated.key_missing is None
+        else validated.key_missing[rows],
+        cutoff=None if validated.cutoff is None else validated.cutoff[rows],
+        features=[
+            replace(raw, values=raw.values[rows], missing=raw.missing[rows])
+            for raw in validated.features
+        ],
+    )

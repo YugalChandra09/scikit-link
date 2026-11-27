@@ -91,7 +91,7 @@ def export_text(
     ...     300, signal="conditional", random_state=0
     ... )
     >>> tree = RelationalDecisionTreeClassifier(
-    ...     db, entity="customers", key="customer_id", max_depth=1, max_conditions=2
+    ...     db, entity="customers", key=0, max_depth=1, max_conditions=2
     ... ).fit(X, y)
     >>> print(export_text(tree))
     |--- exists(orders[amount > 100.1 & type == 'express']) <= 0.500
@@ -258,6 +258,19 @@ def export_dict(estimator: Any) -> dict[str, Any]:
         If ``estimator`` is not a relational tree or forest.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
+
+    Examples
+    --------
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> from sklink.inspection import export_dict
+    >>> root = export_dict(tree)["nodes"][0]
+    >>> root["expression_name"], root["split"], root["threshold"]
+    ('count(orders)', 'numeric', 2.5)
     """
     model, _ = resolve(estimator, MODELS, "export_dict")
     classifier = is_classifier(model)
@@ -372,6 +385,19 @@ def export_json(
     -------
     text : str or None
         The JSON text when ``path`` is ``None``, else ``None``.
+
+    Examples
+    --------
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> import json
+    >>> from sklink.inspection import export_json
+    >>> json.loads(export_json(tree))["format_version"]
+    1
     """
     text = json.dumps(export_dict(estimator), sort_keys=True, indent=2, allow_nan=False)
     if path is None:

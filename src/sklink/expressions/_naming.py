@@ -5,6 +5,7 @@ Grammar (whitespace as written by :func:`format_expression`)::
     expression  := aggregate | attribute
     aggregate   := PRIMITIVE "(" path ["[" condition (" & " condition)* "]"]
                    ["|" DURATION] ("," NAME "=" value)* ")"
+    DURATION    := number ("d" | "h" | "min" | "s")
     attribute   := path
     path        := segment ("." segment)*        # last segment is the column
     segment     := NAME | "<" RELATIONSHIP [":to_many" | ":to_one"] ">"
@@ -70,9 +71,10 @@ def format_value(value: Any) -> str:
 
 
 def format_duration(duration: dt.timedelta) -> str:
-    """Write a window length such as ``30d`` or ``12h``."""
+    """Write a window length such as ``30d``, ``12h`` or ``30min``."""
     seconds = duration.total_seconds()
-    for unit, size in (("d", 86_400), ("h", 3_600), ("m", 60)):
+    # Minutes are "min", as in duration parameters; "m" could mean months.
+    for unit, size in (("d", 86_400), ("h", 3_600), ("min", 60)):
         if seconds % size == 0:
             return f"{int(seconds // size)}{unit}"
     if seconds == int(seconds):
@@ -302,11 +304,12 @@ class _Parser:
         raise self.error("expected a comparison operator")
 
     def duration(self) -> dt.timedelta:
-        match = re.compile(r"(\d+(\.\d+)?)([dhms])").match(self.text, self.pos)
+        # "m" is still read as minutes, the spelling of earlier names.
+        match = re.compile(r"(\d+(\.\d+)?)(min|[dhms])").match(self.text, self.pos)
         if match is None:
             raise self.error("expected a duration such as 30d")
         self.pos = match.end()
-        size = {"d": 86_400, "h": 3_600, "m": 60, "s": 1}[match.group(3)]
+        size = {"d": 86_400, "h": 3_600, "min": 60, "m": 60, "s": 1}[match.group(3)]
         return dt.timedelta(seconds=float(match.group(1)) * size)
 
     def resolve(self, segments: list[tuple[str, str]]) -> Path:

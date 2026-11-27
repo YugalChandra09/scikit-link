@@ -36,7 +36,9 @@ def _problem(docstring: str | None) -> str | None:
 def find_unjustified(unit_dir: Path) -> list[str]:
     """Return one message per test function without a valid justification."""
     messages = []
-    for path in sorted(unit_dir.rglob("test_*.py")):
+    # The file names pytest collects by default.
+    paths = {*unit_dir.rglob("test_*.py"), *unit_dir.rglob("*_test.py")}
+    for path in sorted(paths):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

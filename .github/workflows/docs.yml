@@ -97,7 +97,7 @@ jobs:
           package-manager-cache: false
 
       - name: Generate the API reference
-        run: uv run --no-default-groups --group docs python docs/scripts/build_api.py
+        run: uv run --locked --no-default-groups --group docs python docs/scripts/build_api.py
 
       - name: Install site dependencies
         working-directory: docs

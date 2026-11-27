@@ -928,11 +928,12 @@ def check_relational_estimator(
 
     Examples
     --------
+    >>> from sklink.datasets import load_shop
     >>> from sklink.feature_extraction import RelationalFeaturizer
-    >>> from sklink.utils._testing import make_shop_db
     >>> from sklink.utils.estimator_checks import check_relational_estimator
+    >>> database = load_shop().database
     >>> check_relational_estimator(
-    ...     RelationalFeaturizer(make_shop_db(), entity="customers", key=0)
+    ...     RelationalFeaturizer(database, entity="customers", key=0)
     ... )
     """
     expected = _check_names(expected_failed_checks)
@@ -998,11 +999,12 @@ def parametrize_with_relational_checks(
 
     Examples
     --------
+    >>> from sklink.datasets import load_shop
     >>> from sklink.feature_extraction import RelationalFeaturizer
-    >>> from sklink.utils._testing import make_shop_db
     >>> from sklink.utils.estimator_checks import parametrize_with_relational_checks
+    >>> database = load_shop().database
     >>> @parametrize_with_relational_checks(
-    ...     [RelationalFeaturizer(make_shop_db(), entity="customers", key=0)]
+    ...     [RelationalFeaturizer(database, entity="customers", key=0)]
     ... )
     ... def test_relational(estimator, check):
     ...     check(estimator)

@@ -35,6 +35,7 @@ from sklink.expressions import (
     Path,
     SampleFeature,
 )
+from sklink.expressions._validate import check_condition
 from sklink.primitives import KernelContext, get_kernel, get_primitive
 
 __all__ = ["NumpyBackend", "NumpySession"]
@@ -90,7 +91,10 @@ class NumpySession:
             stacked = np.stack([rows, cutoff.astype(np.int64)], axis=1)
             uniq, sample_to_group = np.unique(stacked, axis=0, return_inverse=True)
             group_row, group_cutoff = uniq[:, 0].copy(), uniq[:, 1].copy()
+        # The entity is part of the token: row positions alone collide between
+        # entities, and visibility depends on the entity's time column.
         digest = hashlib.blake2b(digest_size=16)
+        digest.update(entity.encode())
         digest.update(group_row.tobytes())
         if group_cutoff is not None:
             digest.update(group_cutoff.tobytes())
@@ -127,7 +131,8 @@ class NumpySession:
     def _reach(
         self, path: Path, resolved: ResolvedPopulation, visibility: Visibility
     ) -> tuple[np.ndarray, np.ndarray]:
-        key = ("reach", self.db.fingerprint, path, resolved.token, visibility)
+        # The backend name keeps other backends' entries for the same path apart.
+        key = ("numpy.reach", self.db.fingerprint, path, resolved.token, visibility)
         return cached(key, lambda: self._walk(path, resolved, visibility))
 
     def _walk(
@@ -155,6 +160,9 @@ class NumpySession:
             keep = self._visible(hop.target, rows, groups, resolved, visibility)
             if keep is not None:
                 groups, rows = groups[keep], rows[keep]
+        # The result is cached and shared between callers: never writable.
+        groups.flags.writeable = False
+        rows.flags.writeable = False
         return groups, rows
 
     # ----------------------------------------------------------- conditions
@@ -162,6 +170,9 @@ class NumpySession:
         self, table: str, condition: Condition, rows: np.ndarray
     ) -> npt.NDArray[np.bool_]:
         data = self.db._column(table, condition.column)
+        check_condition(
+            condition, self.db.schema.table(table).column(condition.column), table
+        )
         missing = data.missing[rows]
         if condition.op == "is_null":
             return missing  # type: ignore[no-any-return]
@@ -173,11 +184,6 @@ class NumpySession:
             else (condition.value,)
         )
         if data.semantic_type in {"categorical", "id", "text"}:
-            if condition.op not in {"==", "!=", "in"}:
-                raise SchemaError(
-                    f"Column {table}.{condition.column} is {data.semantic_type}; "
-                    f"operator {condition.op!r} needs an ordered column."
-                )
             if data.semantic_type == "categorical":
                 assert data.categories is not None
                 codes = [_category_code(data.categories, v) for v in values]
@@ -224,7 +230,9 @@ class NumpySession:
                 f"A window on {table!r} needs a time column and temporal mode."
             )
         data = self.db._column(table, time_column)
-        start = resolved.group_cutoff[groups] - int(duration.total_seconds() * _NS)
+        # Integer microseconds: float seconds lose nanoseconds beyond ~104 days.
+        length = (duration // dt.timedelta(microseconds=1)) * 1000
+        start = resolved.group_cutoff[groups] - length
         return (data.values[rows] >= start) & ~data.missing[rows]  # type: ignore[no-any-return]
 
     # ------------------------------------------------------------ evaluation

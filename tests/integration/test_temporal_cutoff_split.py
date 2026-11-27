@@ -407,3 +407,164 @@ def test_cross_validate_and_grid_search_accept_the_splitter():
     assert np.all(scores["test_score"] > 0.7)
     assert search.best_params_["logisticregression__C"] in (0.01, 1.0)
     assert search.n_splits_ == 4
+
+
+def test_grid_search_of_a_temporal_relational_model():
+    """A-MS-2: a relational model in temporal mode is tuned with the splitter;
+    every training cutoff of each split precedes its test cutoffs."""
+    from sklearn.model_selection import GridSearchCV
+
+    from sklink.datasets import make_relational_classification
+    from sklink.tree import RelationalDecisionTreeClassifier
+    from sklink.utils.validation import check_temporal_setup
+
+    database, X, y = make_relational_classification(
+        120, with_time=True, n_cutoffs=4, output="numpy", random_state=0
+    )
+    model = RelationalDecisionTreeClassifier(
+        database, entity="customers", key=0, time=1, random_state=0
+    )
+    cv = TemporalCutoffSplit(time=1, n_splits=3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        check_temporal_setup(model, cv)
+        search = GridSearchCV(model, {"max_depth": [1, 3]}, cv=cv).fit(X, y)
+    for train, test in cv.split(X):
+        assert X[train, 1].max() < X[test, 1].min()
+    assert search.n_splits_ == 3
+    assert search.best_params_["max_depth"] in (1, 3)
+    assert search.best_score_ > 0.9
+
+
+def test_check_temporal_setup_warns_about_incoherent_validation():
+    """MS-11: a temporal split of a static model, or of a model that reads
+    another cutoff column, warns; a coherent set-up and other splitters don't."""
+    from sklearn.model_selection import GridSearchCV, KFold
+    from sklearn.pipeline import make_pipeline
+    from sklearn.tree import DecisionTreeClassifier
+
+    from sklink.exceptions import SklinkWarning
+    from sklink.feature_extraction import RelationalFeaturizer
+    from sklink.utils._testing import make_temporal_db  # noqa: PLC2701
+    from sklink.utils.validation import check_temporal_setup
+
+    database = make_temporal_db()
+    static = make_pipeline(
+        RelationalFeaturizer(database, entity="customers", key=0),
+        DecisionTreeClassifier(),
+    )
+    with pytest.warns(SklinkWarning, match="relationalfeaturizer has time=None"):
+        check_temporal_setup(static, TemporalCutoffSplit(time=1))
+    temporal = RelationalFeaturizer(database, entity="customers", key=0, time="at")
+    search = GridSearchCV(temporal, {"max_categories": [1, 2]})
+    with pytest.warns(SklinkWarning, match="'at' of X but .* column 'cutoff'"):
+        check_temporal_setup(search, TemporalCutoffSplit(time="cutoff"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        check_temporal_setup(temporal, TemporalCutoffSplit(time="at"))
+        check_temporal_setup(static, KFold(3))
+        check_temporal_setup(static)
+        check_temporal_setup(DecisionTreeClassifier(), TemporalCutoffSplit(time=1))
+
+
+def test_splitter_and_temporal_model_read_cutoffs_alike():
+    """MS-01, MS-10: the splitter and a temporal model read the same instant from
+    each cutoff format (aware datetimes in UTC, dates, ``datetime64``) and both
+    refuse strings instead of parsing them."""
+    from sklink.feature_extraction import RelationalFeaturizer
+    from sklink.utils._testing import make_temporal_db  # noqa: PLC2701
+
+    utc = np.array(
+        ["2020-03-05T03:00", "2020-06-01T12:00", "2020-03-05T03:00", "2020-09-02"] * 2,
+        dtype="datetime64[ns]",
+    )
+    minus_five = dt.timezone(dt.timedelta(hours=-5))
+    aware = [
+        v.astype("datetime64[us]").item().replace(tzinfo=dt.UTC).astimezone(minus_five)
+        for v in utc
+    ]
+
+    def population(cutoffs):
+        X = np.empty((8, 2), dtype=object)
+        X[:, 0] = np.arange(1, 9)
+        X[:, 1] = cutoffs
+        return X
+
+    def read(X):
+        model = RelationalFeaturizer(
+            make_temporal_db(), entity="customers", key=0, time=1
+        )
+        splits = [
+            (train.tolist(), test.tolist())
+            for train, test in TemporalCutoffSplit(time=1, n_splits=2).split(X)
+        ]
+        return model.fit(X).transform(X), splits
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        features, splits = read(population(list(utc)))
+        for cutoffs in (aware, [np.datetime64(v) for v in utc]):
+            other_features, other_splits = read(population(cutoffs))
+            np.testing.assert_array_equal(other_features, features)
+            assert other_splits == splits
+    strings = population([str(v) for v in utc])
+    with pytest.raises(ValueError, match="must hold dates or datetimes"):
+        next(TemporalCutoffSplit(time=1, n_splits=2).split(strings))
+    with pytest.raises(ValueError, match="must hold dates or datetimes"):
+        RelationalFeaturizer(make_temporal_db(), entity="customers", key=0, time=1).fit(
+            strings
+        )
+    mixed = population([aware[0], *[v.replace(tzinfo=None) for v in aware[1:]]])
+    for action in (
+        lambda: next(TemporalCutoffSplit(time=1, n_splits=2).split(mixed)),
+        lambda: RelationalFeaturizer(
+            make_temporal_db(), entity="customers", key=0, time=1
+        ).fit(mixed),
+    ):
+        with pytest.raises(ValueError, match="mixes timezone-aware and naive"):
+            action()
+
+
+def test_temporal_split_is_not_optimistic_under_drift():
+    """A-MS-3: with drift, KFold over past periods overestimates the score on a
+    reserved future period and TemporalCutoffSplit does not.
+
+    The drift is a column of ``X`` that agrees with the label less and less:
+    always at the first cutoff, at chance at the last one, which is reserved.
+    The relational signal is weak (``flip_y=0.5``), so the model leans on it.
+    """
+    from sklearn.model_selection import KFold, cross_val_score
+
+    from sklink.datasets import make_relational_classification
+    from sklink.tree import RelationalDecisionTreeClassifier
+
+    n_entities, n_cutoffs = 300, 6
+    database, X, y = make_relational_classification(
+        n_entities,
+        with_time=True,
+        n_cutoffs=n_cutoffs,
+        flip_y=0.5,
+        output="numpy",
+        random_state=0,
+    )
+    rng = np.random.default_rng(0)
+    period = np.repeat(np.arange(n_cutoffs), n_entities)
+    agrees = rng.random(len(y)) < 1.0 - 0.1 * period
+    X = np.column_stack([X, np.where(agrees, y, 1 - y).astype(object)])
+    future = period == n_cutoffs - 1
+    past_X, past_y = X[~future], y[~future]
+    model = RelationalDecisionTreeClassifier(
+        database, entity="customers", key=0, time=1, max_depth=3, random_state=0
+    )
+
+    kfold = cross_val_score(
+        model, past_X, past_y, cv=KFold(5, shuffle=True, random_state=0)
+    ).mean()
+    temporal = cross_val_score(
+        model, past_X, past_y, cv=TemporalCutoffSplit(time=1, n_splits=3)
+    ).mean()
+    reserved = model.fit(past_X, past_y).score(X[future], y[future])
+
+    assert kfold - reserved > 0.03
+    assert temporal - reserved < 0.05
+    assert kfold - temporal > 0.08

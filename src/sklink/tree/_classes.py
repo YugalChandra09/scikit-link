@@ -19,11 +19,11 @@ from sklearn.utils.validation import (
 
 from sklink._base import RelationalMixin, encode_labels
 from sklink.database import Database
-from sklink.engine import Visibility
+from sklink.engine import ResolvedPopulation, Session, Visibility
 from sklink.expressions import Expression, SampleFeature
 from sklink.tree._builder import GrowParams, grow_tree
 from sklink.tree._criteria import CRITERIA
-from sklink.tree._data import TrainingData, build_training_data
+from sklink.tree._data import TrainingData, build_training_data, take_rows
 from sklink.utils.validation import ValidatedX
 
 __all__ = ["RelationalDecisionTreeClassifier", "RelationalDecisionTreeRegressor"]
@@ -108,7 +108,10 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             )
         _check_int(self.max_depth, "max_depth", 1, allow_none=True)
         _check_count_or_fraction(self.min_samples_split, "min_samples_split", minimum=2)
-        _check_count_or_fraction(self.min_samples_leaf, "min_samples_leaf", minimum=1)
+        # As in scikit-learn: a leaf fraction of 1.0 is rejected, a split one is not.
+        _check_count_or_fraction(
+            self.min_samples_leaf, "min_samples_leaf", minimum=1, one_allowed=False
+        )
         if not _is_real(self.min_weight_fraction_leaf) or not (
             0.0 <= self.min_weight_fraction_leaf <= 0.5
         ):
@@ -146,49 +149,68 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             )
 
     # --------------------------------------------------------------- fit
-    def _prepare(self, X: Any) -> tuple[ValidatedX, Database | None, TrainingData]:
-        """Validate ``X`` and compute the training data shared by all trees."""
+    def _validate_fit_X(self, X: Any) -> tuple[ValidatedX, Database | None]:
+        """Check the parameters and validate ``X`` for ``fit``."""
         self._check_tree_params()
-        validated, database = self._validate_X(X, reset=True)
-        self._fit_sample_features(validated)
-        if database is None:
-            data = build_training_data(
+        return self._validate_X(X, reset=True)
+
+    def _training_data(
+        self,
+        validated: ValidatedX,
+        database: Database | None,
+        rows: np.ndarray,
+        sample_weight: np.ndarray,
+    ) -> TrainingData:
+        """Compute the training data of the samples ``rows`` (shared by all trees).
+
+        Only rows with positive weight are given, so a row of weight zero
+        changes nothing that is learned, as if it were not in ``X``.
+        """
+        if rows.size == 0:
+            raise ValueError(
+                "All sample weights are zero; at least one must be positive."
+            )
+        view = (
+            validated
+            if rows.size == validated.n_samples
+            else take_rows(validated, rows)
+        )
+        self._fit_sample_features(view)
+
+        def build(
+            session: Session | None, resolved: ResolvedPopulation | None
+        ) -> TrainingData:
+            relational = database is not None
+            return build_training_data(
                 self,
-                validated,
-                None,
-                None,
-                None,
-                max_relationship_depth=0,
+                view,
+                database,
+                session,
+                resolved,
+                max_relationship_depth=int(self.max_relationship_depth)
+                if relational
+                else 0,
                 primitives=self.primitives,
                 max_bins=int(self.max_bins),
                 max_condition_bins=int(self.max_condition_bins),
                 max_categories=int(self.max_categories),
-                max_conditions=0,
+                max_conditions=int(self.max_conditions) if relational else 0,
+                sample_weight=sample_weight,
             )
+
+        if database is None:
+            data = build(None, None)
         else:
             self._warn_visibility(database)
             with self._open(database) as session:
-                resolved = self._resolve(session, validated)
-                data = build_training_data(
-                    self,
-                    validated,
-                    database,
-                    session,
-                    resolved,
-                    max_relationship_depth=int(self.max_relationship_depth),
-                    primitives=self.primitives,
-                    max_bins=int(self.max_bins),
-                    max_condition_bins=int(self.max_condition_bins),
-                    max_categories=int(self.max_categories),
-                    max_conditions=int(self.max_conditions),
-                )
+                data = build(session, self._resolve(session, view))
         if not data.base and not data.families:
             raise ValueError(
                 "No candidate question is available: X has no feature columns and no "
                 "table "
                 "is reachable from the entity. Check max_relationship_depth."
             )
-        return validated, database, data
+        return data
 
     def _check_sample_weight(
         self, sample_weight: Any, n_samples: int
@@ -197,7 +219,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             return np.ones(n_samples)
         weight = np.asarray(sample_weight, dtype=np.float64)
         if weight.ndim == 0:
-            return np.full(n_samples, float(weight))
+            weight = np.full(n_samples, float(weight))
         if weight.ndim != 1 or weight.shape[0] != n_samples:
             raise ValueError(
                 f"sample_weight.shape == {weight.shape}, expected ({n_samples},)!"
@@ -206,14 +228,10 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             raise ValueError("sample_weight contains NaN or infinity.")
         if np.any(weight < 0):
             raise ValueError("Negative values in data passed to sample_weight.")
-        if not np.any(weight > 0):
-            raise ValueError(
-                "All sample weights are zero; at least one must be positive."
-            )
         return weight.copy()
 
     def _grow_params(
-        self, n_samples: int, weight: np.ndarray, n_channels: int
+        self, n_samples: int, weight: np.ndarray, n_channels: int, n_groups: int
     ) -> GrowParams:
         min_leaf = self.min_samples_leaf
         if _is_int(min_leaf):
@@ -235,19 +253,18 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             min_samples_split=min_samples_split,
             min_samples_leaf=min_samples_leaf,
             min_weight_leaf=float(self.min_weight_fraction_leaf) * total,
-            max_features=self._n_groups(),
+            max_features=self._n_groups(n_groups),
             max_leaf_nodes=self.max_leaf_nodes,
             min_impurity_decrease=float(self.min_impurity_decrease),
             total_weight=total if total > 0 else 1.0,
             max_conditions=int(self.max_conditions),
         )
 
-    def _n_groups(self) -> int | None:
-        """Return the number of candidate groups tried per node (None: all)."""
+    def _n_groups(self, n: int) -> int | None:
+        """Return how many of the ``n`` candidate groups a node tries (None: all)."""
         mf = self.max_features
         if mf is None:
             return None
-        n = self._n_candidate_groups
         if mf == "sqrt":
             k = int(np.sqrt(n))
         elif mf == "log2":
@@ -266,13 +283,14 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         stats: np.ndarray,
         labels: np.ndarray | None,
         weight: np.ndarray,
+        sizes: np.ndarray,
     ) -> Self:
-        self._n_candidate_groups = len(data.base) + sum(
-            1 + len(f.aggs) for f in data.families
+        """Grow the tree on ``data``; arrays are aligned with its samples."""
+        params = self._grow_params(
+            validated.n_samples, weight, stats.shape[1], data.n_groups
         )
-        params = self._grow_params(validated.n_samples, weight, stats.shape[1])
         rng = check_random_state(self.random_state)
-        tree, expressions = grow_tree(data, stats, labels, params, rng)
+        tree, expressions = grow_tree(data, stats, labels, params, rng, sizes=sizes)
         self.tree_ = tree
         self.expressions_ = tuple(expressions)
         self._set_fitted_state(validated, database, data)
@@ -318,7 +336,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         }
         per_column = np.zeros(self.n_features_in_)
         names = list(getattr(self, "feature_names_in_", []))
-        key_position = self._key_position(names)
+        key_position = self._key_position(names, database)
         for expression, value in zip(self.expressions_, importances, strict=True):
             if isinstance(expression, SampleFeature):
                 position = validated.feature_names.index(expression.column)
@@ -327,13 +345,19 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
                 per_column[key_position] += value
         self.feature_importances_ = per_column
 
-    def _key_position(self, names: list[str]) -> int | None:
-        if self.database is None or self.key is None:
+    def _key_position(self, names: list[str], database: Database | None) -> int | None:
+        """Column of ``X`` credited with the importance of relational questions."""
+        if database is None:
             return None
-        key = self.key[0] if isinstance(self.key, list | tuple) else self.key
-        if _is_int(key):
-            return int(key)
-        return names.index(key) if key in names else None
+        key: Any = self.key
+        if key is None:
+            # X names its key columns like the primary key of the entity.
+            assert self.entity is not None
+            key = database.schema.table(self.entity).primary_key
+        first = key[0] if isinstance(key, list | tuple) else key
+        if _is_int(first):
+            return int(first)
+        return names.index(first) if first in names else None
 
     # ----------------------------------------------------------- predict
     def _expression_values(self, X: Any) -> np.ndarray:
@@ -412,7 +436,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
 
     Each node asks either about a column of ``X`` or of the entity, or about an
     aggregate over rows of a related table, such as
-    ``count(orders[type == 'express' & amount > 137.5]) <= 2.5``. The conditions
+    ``count(orders[amount > 137.5 & type == 'express']) <= 2.5``. The conditions
     inside the aggregate, their thresholds and the outer threshold are all
     learned while growing the tree. With ``database=None`` it is a standard CART
     tree on the columns of ``X``.
@@ -502,10 +526,10 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
     >>> from sklink.datasets import make_relational_classification
     >>> from sklink.tree import RelationalDecisionTreeClassifier
     >>> db, X, y = make_relational_classification(
-    ...     300, signal="conditional", random_state=0
+    ...     300, signal="conditional", output="numpy", random_state=0
     ... )
     >>> tree = RelationalDecisionTreeClassifier(
-    ...     db, entity="customers", key="customer_id", max_depth=1, max_conditions=2
+    ...     db, entity="customers", key=0, max_depth=1, max_conditions=2
     ... ).fit(X, y)
     >>> tree.score(X, y)
     1.0
@@ -580,25 +604,32 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             Class labels.
         sample_weight : array-like of shape (n_samples,), default=None
             Sample weights; a sample's weight does not depend on its number
-            of related rows.
+            of related rows. Integer weights give the tree of ``X`` with rows
+            repeated, bins included, and a row of weight zero is ignored as if
+            it were not in ``X``.
 
         Returns
         -------
         self : RelationalDecisionTreeClassifier
             Fitted estimator.
         """
-        validated, database, data = self._prepare(X)
+        validated, database = self._validate_fit_X(X)
         y = _check_target(y, validated.n_samples)
         check_classification_targets(y)
         self.classes_, codes = np.unique(y, return_inverse=True)
         self.n_classes_ = len(self.classes_)
-        weight = self._check_sample_weight(sample_weight, validated.n_samples)
+        sample_weight = self._check_sample_weight(sample_weight, validated.n_samples)
+        weight = sample_weight
         if self.class_weight is not None:
             weight = weight * compute_sample_weight(self.class_weight, y)
-        codes = codes.astype(np.int64)
-        stats = np.zeros((validated.n_samples, self.n_classes_))
-        stats[np.arange(validated.n_samples), codes] = weight
-        return self._fit_tree(validated, database, data, stats, codes, weight)
+        rows = np.flatnonzero(weight > 0)
+        data = self._training_data(validated, database, rows, sample_weight[rows])
+        codes = codes.astype(np.int64)[rows]
+        stats = np.zeros((rows.size, self.n_classes_))
+        stats[np.arange(rows.size), codes] = weight[rows]
+        return self._fit_tree(
+            validated, database, data, stats, codes, weight[rows], sample_weight[rows]
+        )
 
     def predict_proba(self, X: Any) -> np.ndarray:
         """Class probabilities: weighted class fractions of the leaf.
@@ -786,18 +817,25 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         y : array-like of shape (n_samples,)
             Target values.
         sample_weight : array-like of shape (n_samples,), default=None
-            Sample weights.
+            Sample weights; a sample's weight does not depend on its number
+            of related rows. Integer weights give the tree of ``X`` with rows
+            repeated, bins included, and a row of weight zero is ignored as if
+            it were not in ``X``.
 
         Returns
         -------
         self : RelationalDecisionTreeRegressor
             Fitted estimator.
         """
-        validated, database, data = self._prepare(X)
+        validated, database = self._validate_fit_X(X)
         y = _check_target(y, validated.n_samples, numeric=True)
         weight = self._check_sample_weight(sample_weight, validated.n_samples)
-        stats, offset = regression_stats(y, weight)
-        self._fit_tree(validated, database, data, stats, None, weight)
+        rows = np.flatnonzero(weight > 0)
+        data = self._training_data(validated, database, rows, weight[rows])
+        stats, offset = regression_stats(y[rows], weight[rows])
+        self._fit_tree(
+            validated, database, data, stats, None, weight[rows], weight[rows]
+        )
         self.tree_.value += offset
         return self
 
@@ -913,21 +951,21 @@ def _check_int(
         )
 
 
-def _check_count_or_fraction(value: Any, name: str, *, minimum: int) -> None:
+def _check_count_or_fraction(
+    value: Any, name: str, *, minimum: int, one_allowed: bool = True
+) -> None:
+    """Accept an int ``>= minimum`` or a float in ``(0, 1]`` (``(0, 1)``)."""
+    interval = "(0, 1]" if one_allowed else "(0, 1)"
+    message = f"{name} must be an integer >= {minimum} or a float in {interval}, "
     if isinstance(value, bool):
         raise ValueError(f"{name} must be an int or a float, got {value!r}.")
     if _is_int(value):
         if value < minimum:
-            raise ValueError(
-                f"{name} must be an integer >= {minimum} or a float in (0, 1], "
-                f"got {value!r}."
-            )
+            raise ValueError(f"{message}got {value!r}.")
         return
-    if _is_real(value) and 0.0 < value <= 1.0:
+    if _is_real(value) and (0.0 < value < 1.0 or (one_allowed and value == 1.0)):
         return
-    raise ValueError(
-        f"{name} must be an integer >= {minimum} or a float in (0, 1], got {value!r}."
-    )
+    raise ValueError(f"{message}got {value!r}.")
 
 
 def _is_int(value: Any) -> bool:

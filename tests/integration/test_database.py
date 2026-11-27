@@ -17,7 +17,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.tree import DecisionTreeClassifier
 
 from sklink import Database, Relationship
-from sklink.exceptions import IntegrityError, SchemaError
+from sklink.exceptions import IntegrityError, SchemaError, SklinkWarning
 from sklink.expressions import parse
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import (  # noqa: PLC2701
@@ -239,7 +239,9 @@ def test_complex_schema_builds_and_featurizes_without_ambiguity(oracle, expected
     keys = [("N", 1), ("N", 2), ("S", 1), ("S", 2), ("N", 1)]
     X = np.empty((len(keys), 2), dtype=object)
     X[:, 0], X[:, 1] = [k[0] for k in keys], [k[1] for k in keys]
-    featurizer = RelationalFeaturizer(db, entity="customers", key=[0, 1]).fit(X)
+    featurizer = RelationalFeaturizer(
+        db, entity="customers", key=[0, 1], max_relationship_depth=3
+    ).fit(X)
     names = featurizer.get_feature_names_out().tolist()
     assert len(set(names)) == len(names)
     for name in (
@@ -269,6 +271,48 @@ def test_complex_schema_builds_and_featurizes_without_ambiguity(oracle, expected
             equal_nan=True,
             err_msg=expression.name,
         )
+
+
+def test_with_tables_keeps_the_timezone_of_unchanged_tables():
+    """DB-07: replacing one table of a timezone-aware database keeps the other
+    tables aware instead of mixing aware and naive time columns."""
+    pd = pytest.importorskip("pandas")
+    dates = pd.to_datetime(["2020-01-01", "2020-02-01"])
+    customers = pd.DataFrame(
+        {"cid": [1, 2], "joined": dates.tz_localize("Europe/Madrid")}
+    )
+    orders = pd.DataFrame(
+        {"oid": [1, 2], "cid": [1, 2], "at": dates.tz_localize("UTC")}
+    )
+    db = Database(
+        {"c": customers, "o": orders},
+        primary_keys={"c": "cid", "o": "oid"},
+        relationships=[("o.cid", "c.cid")],
+        time_columns={"c": "joined", "o": "at"},
+    )
+    replaced = db.with_tables(o=orders.assign(oid=[3, 4]))
+    assert replaced.schema == db.schema
+    assert replaced.fingerprint != db.fingerprint
+
+
+def test_wide_composite_keys_match_every_row():
+    """DB-03: a composite key whose vocabularies multiply beyond 64 bits (600
+    values in each of 7 columns) still links every child row to its parent."""
+    n = 600
+    key = {f"k{i}": np.roll(np.arange(n), i) for i in range(7)}
+    db = Database(
+        {"p": dict(key), "c": {"cid": np.arange(n), **key}},
+        primary_keys={"p": list(key), "c": "cid"},
+        relationships=[([f"c.{k}" for k in key], [f"p.{k}" for k in key])],
+    )
+    count = parse("count(c)", db.schema, entity="p")
+    featurizer = RelationalFeaturizer(
+        db, entity="p", key=list(range(7)), include=["count(c)"], passthrough=False
+    )
+    X = np.column_stack(list(key.values()))
+    out = featurizer.fit_transform(X)
+    assert featurizer.expressions_ == (count,)
+    np.testing.assert_array_equal(out[:, 0], np.ones(n))
 
 
 def test_ambiguous_segment_must_name_the_relationship():
@@ -350,6 +394,20 @@ BROKEN = {
         lambda: (_with("children", "pid", np.array([SECRET_INT, 2, 999_999])), {}),
         IntegrityError,
         ["children.pid->parents", "1 rows", "orphans='ignore'"],
+    ),
+    "orphan string key extending a parent key": (
+        lambda: (
+            {
+                "parents": {"pid": np.array(["ab", "cd"])},
+                "children": {
+                    "cid": np.array([10, 11]),
+                    "pid": np.array(["ab" + SECRET_TEXT, "cd"]),
+                },
+            },
+            {},
+        ),
+        IntegrityError,
+        ["children.pid->parents", "1 rows"],
     ),
     "unknown table in a relationship": (
         lambda: (_base(), {"relationships": [("ghosts.pid", "parents.pid")]}),
@@ -443,9 +501,10 @@ def test_orphans_can_warn_or_be_ignored_without_data_values():
     tables = _with(
         "children", "pid", np.array([SECRET_INT, 999_999, None], dtype=object)
     )
-    with pytest.warns(UserWarning, match=r"children\.pid->parents.*1 rows") as record:
+    with pytest.warns(SklinkWarning, match=r"children\.pid->parents.*1 rows") as record:
         Database(tables, primary_keys=KEYS_OK, relationships=REL_OK, orphans="warn")
     assert len(record) == 1
+    assert record[0].filename == __file__
     assert "999999" not in str(record[0].message)
     with warnings.catch_warnings():
         warnings.simplefilter("error")

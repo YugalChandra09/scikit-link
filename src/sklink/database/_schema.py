@@ -10,6 +10,12 @@ from sklink.exceptions import SchemaError
 __all__ = ["ColumnSchema", "Relationship", "Schema", "SemanticType", "TableSchema"]
 
 SemanticType = Literal["numeric", "categorical", "boolean", "datetime", "text", "id"]
+"""Semantic type of a column, which decides the primitives that apply to it.
+
+One of ``"numeric"``, ``"categorical"``, ``"boolean"``, ``"datetime"``, ``"text"``
+or ``"id"``. It is inferred from the data and can be overridden with
+``Database(column_types=...)``.
+"""
 SEMANTIC_TYPES: tuple[str, ...] = get_args(SemanticType)
 FORMAT_VERSION = 1
 

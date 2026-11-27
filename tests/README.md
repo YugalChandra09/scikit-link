@@ -11,8 +11,9 @@ justification. The full policy is in [AGENTS.md](../AGENTS.md#testing-policy).
 | `integration/` | Several real modules together: engine against a naive oracle, leakage, determinism, persistence, project tooling |
 | `unit/` | Only tests whose docstring starts with `Justification (<code>): ...` |
 
-Folders are created when their first test lands. `tools/check_unit_test_justification.py`
-fails the lint session when a test under `unit/` has no justification.
+`tools/check_unit_test_justification.py` fails the lint session when a test under
+`unit/` has no justification. Tests marked `slow` or `network` do not run by
+default.
 
 ```powershell
 uv run pytest                       # default suite

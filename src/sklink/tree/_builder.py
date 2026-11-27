@@ -17,7 +17,7 @@ the exact CART threshold of the resulting per-sample values.
 """
 
 import heapq
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -43,7 +43,9 @@ Array = npt.NDArray[np.float64]
 _EPSILON = float(np.finfo(np.float64).eps)
 _CHUNK_ELEMENTS = 1 << 21
 # Below this many samples a node scores conditioned aggregates by sorting their
-# values instead of binning them, which is exact and cheaper.
+# values instead of binning them, which is exact and cheaper. A node is small
+# when both its samples and their total size weight are below the limit, so
+# that integer weights take the same path as repeated rows.
 _SORT_LIMIT = 96
 TREE_LEAF = -1
 
@@ -59,6 +61,33 @@ class RelationalTree:
     ``categories_left[i]`` (categorical); missing values go left when
     ``missing_go_to_left[i]``. ``value`` holds class fractions (classification)
     or the mean target (regression), with shape ``(node_count, 1, n_values)``.
+
+    Attributes
+    ----------
+    children_left, children_right : ndarray of shape (node_count,)
+        Child node ids, ``-1`` for leaves.
+    expression : ndarray of shape (node_count,)
+        Index in ``expressions_`` of the question of each node, ``-2`` for
+        leaves.
+    threshold : ndarray of shape (node_count,)
+        Threshold of each numeric node; the first left category code of a
+        categorical node and ``-2`` for leaves.
+    is_categorical : ndarray of shape (node_count,)
+        Whether the question of each node is a category subset.
+    categories_left : list of ndarray
+        Category codes that go left, per node (empty for numeric questions).
+    missing_go_to_left : ndarray of shape (node_count,)
+        Side of the samples whose value is missing, per node.
+    impurity : ndarray of shape (node_count,)
+        Impurity of each node.
+    n_node_samples : ndarray of shape (node_count,)
+        Training samples with positive weight that reach each node.
+    weighted_n_node_samples : ndarray of shape (node_count,)
+        Their total weight.
+    value : ndarray of shape (node_count, 1, n_values)
+        Class fractions or mean target of each node.
+    improvement : ndarray of shape (node_count,)
+        Weighted impurity decrease of the split of each node (``0`` for leaves).
     """
 
     children_left: npt.NDArray[np.int64]
@@ -100,7 +129,21 @@ class RelationalTree:
         return int(depth.max()) if self.node_count else 0
 
     def go_left(self, node: int, values: Array) -> npt.NDArray[np.bool_]:
-        """Which of ``values`` (one per sample) go to the left child of ``node``."""
+        """Which samples go to the left child of ``node``.
+
+        Parameters
+        ----------
+        node : int
+            Id of a split node.
+        values : ndarray of shape (n_samples,)
+            Value of the node's expression for each sample; categorical values
+            are codes, missing values NaN.
+
+        Returns
+        -------
+        left : ndarray of shape (n_samples,)
+            ``True`` for the samples that go left.
+        """
         missing = np.isnan(values)
         if self.is_categorical[node]:
             codes = np.where(missing, -1, values).astype(np.int64)
@@ -110,14 +153,36 @@ class RelationalTree:
         return np.where(missing, self.missing_go_to_left[node], left)
 
     def apply(self, values: Array) -> npt.NDArray[np.int64]:
-        """Leaf of every sample; ``values[:, j]`` is expression ``j``."""
+        """Leaf of every sample.
+
+        Parameters
+        ----------
+        values : ndarray of shape (n_samples, n_expressions)
+            ``values[:, j]`` is expression ``j`` of ``expressions_``.
+
+        Returns
+        -------
+        leaves : ndarray of shape (n_samples,)
+            Node id of the leaf of each sample.
+        """
         leaf, _ = self._descend(values, record=False)
         return leaf
 
     def decision_path(
         self, values: Array
     ) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
-        """Visited ``(sample, node)`` pairs of every sample."""
+        """Nodes visited by every sample.
+
+        Parameters
+        ----------
+        values : ndarray of shape (n_samples, n_expressions)
+            ``values[:, j]`` is expression ``j`` of ``expressions_``.
+
+        Returns
+        -------
+        samples, nodes : ndarray of shape (n_visits,)
+            Visited ``(sample, node)`` pairs, sorted by sample then node.
+        """
         _, visits = self._descend(values, record=True)
         return visits
 
@@ -265,6 +330,7 @@ class _Builder:
     params: GrowParams
     rng: np.random.Generator | np.random.RandomState
     entity: str | None
+    sizes: Array  # multiplicity of each sample (sample weight or bootstrap count)
     expressions: dict[str, int] = field(default_factory=dict)
     expression_list: list[Expression] = field(default_factory=list)
     # node arrays
@@ -282,6 +348,13 @@ class _Builder:
     improvement: list[float] = field(default_factory=list)
 
     # ------------------------------------------------------------ helpers
+    def is_small(self, samples: np.ndarray) -> bool:
+        """Whether a node is scored exactly by sorting (see ``_SORT_LIMIT``)."""
+        return (
+            len(samples) <= _SORT_LIMIT
+            and float(self.sizes[samples].sum()) <= _SORT_LIMIT
+        )
+
     def node_stats(self, samples: np.ndarray) -> NodeStats:
         return NodeStats(
             self.stats[samples],
@@ -353,26 +426,14 @@ class _Builder:
         stats = self.node_stats(samples)
         parent_cost = float(p.criterion.cost(node.sums[None, :])[0])
         tol = 1e-12 * max(1.0, abs(parent_cost))
-        groups = self.sample_groups()
         best: _Candidate | None = None
-        for candidate in self.base_candidates(samples, stats, parent_cost, groups):
-            if _better(candidate, best, tol):
-                best = candidate
-        derived: list[_Candidate] = []
-        for f, family in enumerate(self.data.families):
-            allowed = groups.get(("family", f))
-            if groups and allowed is None:
-                continue
-            derived.extend(
-                self.family_candidates(f, family, samples, stats, parent_cost, allowed)
-            )
-        derived.sort(key=lambda c: -c.gain)
-        small = len(samples) <= _SORT_LIMIT
-        for candidate in derived[: 1 if small else p.n_refine]:
-            refined = self.refine(candidate, samples, stats, parent_cost)
-            if _better(refined, best, tol):
-                best = refined
-        if best is None or not np.isfinite(best.gain):
+        # As in scikit-learn, the search goes on beyond max_features groups
+        # until at least one valid split is found.
+        for groups in self.group_batches():
+            best = self.best_candidate(samples, stats, parent_cost, tol, groups)
+            if best is not None:
+                break
+        if best is None:
             return
         improvement = max(best.gain, 0.0) / p.total_weight
         if improvement + _EPSILON < p.min_impurity_decrease:
@@ -392,9 +453,41 @@ class _Builder:
             w_right = float(
                 crit.weight(self.stats[samples[~left]].sum(axis=0)[None, :])[0]
             )
-            best.missing_left = w_left >= w_right
+            best.missing_left = w_left > w_right
         node.split = _Split(best, values, left)
         node.improvement = improvement
+
+    def best_candidate(
+        self,
+        samples: np.ndarray,
+        stats: NodeStats,
+        parent_cost: float,
+        tol: float,
+        groups: dict[tuple[Any, ...], set[Any] | None],
+    ) -> _Candidate | None:
+        """Best valid question among the candidate groups (empty: all groups)."""
+        p = self.params
+        best: _Candidate | None = None
+        for candidate in self.base_candidates(samples, stats, parent_cost, groups):
+            if _better(candidate, best, tol):
+                best = candidate
+        derived: list[_Candidate] = []
+        for f, family in enumerate(self.data.families):
+            allowed = groups.get(("family", f))
+            if groups and allowed is None:
+                continue
+            derived.extend(
+                self.family_candidates(f, family, samples, stats, parent_cost, allowed)
+            )
+        derived.sort(key=lambda c: (-c.gain, c.order()))
+        small = self.is_small(samples)
+        for candidate in derived[: 1 if small else p.n_refine]:
+            refined = self.refine(candidate, samples, stats, parent_cost)
+            if _better(refined, best, tol):
+                best = refined
+        if best is None or not np.isfinite(best.gain):
+            return None
+        return best
 
     def _go_left(self, candidate: _Candidate, values: Array) -> npt.NDArray[np.bool_]:
         missing = np.isnan(values)
@@ -405,8 +498,13 @@ class _Builder:
             left = values <= candidate.threshold
         return np.where(missing, candidate.missing_left, left)
 
-    def sample_groups(self) -> dict[tuple[Any, ...], set[Any] | None]:
-        """Draw the candidate groups tried at a node; empty means all."""
+    def group_batches(self) -> Iterator[dict[tuple[Any, ...], set[Any] | None]]:
+        """Candidate groups tried at a node, ``max_features`` at a time.
+
+        The first batch is a random draw of ``max_features`` groups; the next
+        ones, drawn only when the previous batches hold no valid split, cover
+        the remaining groups in random order. An empty batch means all groups.
+        """
         p = self.params
         groups: list[tuple[Any, ...]] = [
             ("base", j) for j in range(len(self.data.base))
@@ -414,17 +512,16 @@ class _Builder:
         for f, family in enumerate(self.data.families):
             groups.append(("family", f, "rows"))
             groups.extend(("family", f, a) for a in range(len(family.aggs)))
-        if p.max_features is None or p.max_features >= len(groups):
-            return {}
-        chosen = self.rng.choice(len(groups), size=p.max_features, replace=False)
-        out: dict[tuple[Any, ...], set[Any] | None] = {}
-        for i in np.sort(chosen):
-            g = groups[int(i)]
-            if g[0] == "base":
-                out[g] = None
-            else:
-                out.setdefault(("family", g[1]), set()).add(g[2])  # type: ignore[union-attr]
-        return out
+        k = p.max_features
+        if k is None or k >= len(groups):
+            yield {}
+            return
+        chosen = self.rng.choice(len(groups), size=k, replace=False)
+        yield _group_batch(groups, chosen)
+        rest = np.setdiff1d(np.arange(len(groups)), chosen)
+        rest = rest[self.rng.permutation(len(rest))]
+        for lo in range(0, len(rest), k):
+            yield _group_batch(groups, rest[lo : lo + k])
 
     def base_candidates(
         self,
@@ -565,7 +662,7 @@ class _Builder:
                             first.setdefault(cond, []).append((float(g), key))
         if p.max_conditions >= 2 and first:
             ranked = sorted(first.items(), key=lambda item: -max(g for g, _ in item[1]))
-            width = 1 if len(samples) <= _SORT_LIMIT else p.beam_width
+            width = 1 if self.is_small(samples) else p.beam_width
             for cond1, scored in ranked[:width]:
                 # The second condition is searched for the primitives that did best
                 # with the first one, plus count (which also gives exists).
@@ -695,6 +792,7 @@ class _Builder:
         p = self.params
         conds: list[_Cond] = [cond for spec in columns for cond in spec.conds]
         m = len(samples)
+        small = self.is_small(samples)
         q = len(conds)
         if q == 0:
             return conds, {}
@@ -708,7 +806,7 @@ class _Builder:
             tuple[str, int | None], tuple[Array, Array, np.ndarray]
         ] = {}
         edges_of = {key: _outer_edges(family, *key) for key in prims}
-        if m <= _SORT_LIMIT:
+        if small:
             step = m
 
         def matrix_of(hist: Array) -> Array:
@@ -772,7 +870,7 @@ class _Builder:
                                 sums / np.where(present > 0, present, 1.0),
                                 np.nan,
                             )
-            if m <= _SORT_LIMIT:
+            if small:
                 for key, matrix in matrices.items():
                     sorted_scores[key] = score_values(
                         matrix,
@@ -801,7 +899,7 @@ class _Builder:
                     hists[key] = (hists[key][0] + h, hists[key][1] + cnt)
                 else:
                     hists[key] = (h, cnt)
-        if m <= _SORT_LIMIT:
+        if small:
             return conds, sorted_scores
         scores = {}
         for key, (h, cnt) in hists.items():
@@ -856,8 +954,14 @@ class _Builder:
             lo = column.edges[k - 1] if k > 0 else -np.inf
             hi = column.edges[k + 1] if k + 1 < len(column.edges) else np.inf
             raw = column.values[sub_rows]
-            inside = raw[(raw > lo) & (raw < hi)]
-            fine = make_edges(np.append(inside, value), p.refine_bins)
+            near = (raw > lo) & (raw < hi)
+            # Rows weigh as much as their sample, as repeated rows would; the
+            # current cut is only added to the distinct values.
+            fine = make_edges(
+                np.append(raw[near], value),
+                p.refine_bins,
+                np.append(self.sizes[samples[sub_local[near]]], 0.0),
+            )
             fine = np.unique(np.append(fine, value))
             fine = fine[(fine > lo) & (fine < hi)]
             if fine.size <= 1:
@@ -1007,12 +1111,18 @@ def grow_tree(
     params: GrowParams,
     rng: np.random.Generator | np.random.RandomState,
     samples: np.ndarray | None = None,
+    *,
+    sizes: Array | None = None,
 ) -> tuple[RelationalTree, list[Expression]]:
     """Grow a tree on ``samples`` (default: every sample with positive weight).
 
     ``stats`` holds the criterion channels of each training sample, already
     multiplied by its weight. Samples may repeat (bootstrap) only through their
-    weights, never through ``samples``.
+    weights, never through ``samples``. ``sizes`` is how many rows each sample
+    stands for (its sample weight, or its bootstrap count), without class
+    weights; it defaults to the criterion weight. It weighs the samples where
+    the search depends on their distribution, so that integer weights grow the
+    tree of repeated rows.
     """
     weight = params.criterion.weight(stats)
     counts = (weight > 0).astype(np.float64)
@@ -1021,7 +1131,16 @@ def grow_tree(
     else:
         samples = np.sort(np.asarray(samples, dtype=np.int64))
         samples = samples[weight[samples] > 0]
-    builder = _Builder(data, stats, counts, labels, params, rng, data.entity)
+    builder = _Builder(
+        data,
+        stats,
+        counts,
+        labels,
+        params,
+        rng,
+        data.entity,
+        weight if sizes is None else np.asarray(sizes, dtype=np.float64),
+    )
     builder.grow(samples)
     tree = builder.tree()
     # Leaves keep the placeholder feature index -2, as in scikit-learn.
@@ -1029,6 +1148,20 @@ def grow_tree(
 
 
 # ---------------------------------------------------------------- helpers
+def _group_batch(
+    groups: Sequence[tuple[Any, ...]], chosen: np.ndarray
+) -> dict[tuple[Any, ...], set[Any] | None]:
+    """Group the chosen base features and family parts by family."""
+    out: dict[tuple[Any, ...], set[Any] | None] = {}
+    for i in np.sort(chosen):
+        g = groups[int(i)]
+        if g[0] == "base":
+            out[g] = None
+        else:
+            out.setdefault(("family", g[1]), set()).add(g[2])  # type: ignore[union-attr]
+    return out
+
+
 def _constant(values: Array) -> Callable[[], Array]:
     def compute() -> Array:
         return values

@@ -33,7 +33,9 @@ activate the environment. All commands work the same on Windows, macOS and Linux
 | `uv run nox -s types` | mypy in strict mode |
 | `uv run nox -s tests-3.12` | Test suite on one Python version, with all optional dependencies |
 | `uv run nox -s tests_no_extras` | Test suite with only the required dependencies |
-| `uv run nox -s tests_min` | Test suite against the lowest dependency versions allowed |
+| `uv run nox -s tests_min` | Test suite against the lowest dependency versions allowed, optional ones included |
+| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t, informative in CI (the first run builds duckdb from source, about 40 minutes) |
+| `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
 
@@ -60,9 +62,11 @@ the testing policy of `AGENTS.md`.
 ## Changelog
 
 Changes that users can notice add a fragment to `changelog.d/`, named
-`<issue-or-PR-number>.<type>.md` with one of the types `feature`, `bugfix`,
-`removal`, `doc` or `misc`. CI checks that a pull request adds one; maintainers
-can waive it with the `no-changelog` label.
+`<issue-or-PR-number>.<type>.md`, or `+<short-slug>.<type>.md` when there is no
+issue, with one of the types `feature`, `bugfix`, `removal`, `doc` or `misc`.
+[changelog.d/README.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/changelog.d/README.md) shows how to write one. CI checks
+that a pull request adds one; maintainers can waive it with the `no-changelog`
+label.
 
 ## Documentation
 

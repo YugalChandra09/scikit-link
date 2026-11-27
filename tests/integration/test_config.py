@@ -3,6 +3,9 @@
 A-CFG-1 (CFG-01) and A-CFG-2 (CFG-03), plus CFG-08 (invalid values fail at once).
 """
 
+import os
+import subprocess
+import sys
 import threading
 
 import numpy as np
@@ -88,6 +91,7 @@ def test_config_context_restores_after_an_error_and_is_thread_local():
         {"chunk_rows": 0},
         {"engine_threads": 0},
         {"backend": ""},
+        {"backend": "no-such-backend"},
         {"warn_pickle_bytes": 1.5},
     ],
 )
@@ -97,3 +101,25 @@ def test_invalid_configuration_fails_immediately(option):
     with pytest.raises(ValueError, match=next(iter(option))):
         sklink.set_config(**option)
     assert sklink.get_config() == before
+
+
+def test_environment_variables_set_the_initial_configuration():
+    """CFG-05 and CFG-08: ``SKLINK_*`` variables are read at import; a value
+    that is not a number fails at import and names the variable."""
+
+    def run(**environment):
+        return subprocess.run(
+            [sys.executable, "-c", "import sklink; print(sklink.get_config())"],
+            capture_output=True,
+            text=True,
+            env={**os.environ, **environment},
+            check=False,
+        )
+
+    good = run(SKLINK_CHUNK_ROWS="128", SKLINK_ENGINE_THREADS="2")
+    assert good.returncode == 0, good.stderr
+    assert "'chunk_rows': 128" in good.stdout
+    assert "'engine_threads': 2" in good.stdout
+    bad = run(SKLINK_CACHE_BYTES="lots")
+    assert bad.returncode != 0
+    assert "SKLINK_CACHE_BYTES must be an integer" in bad.stderr

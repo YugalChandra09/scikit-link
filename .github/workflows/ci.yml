@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_COLOR: "1"
@@ -28,7 +28,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-      - run: uv run nox -s lint types
+      - run: uv run --locked nox -s lint types
 
   tests:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -51,7 +51,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-      - run: uv run nox -s "tests-${{ matrix.python }}"
+      - run: uv run --locked nox -s "tests-${{ matrix.python }}"
 
   minimums:
     name: Lowest dependencies and no extras
@@ -64,7 +64,24 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-      - run: uv run nox -s tests_min tests_no_extras
+      - run: uv run --locked nox -s tests_min tests_no_extras
+
+  free-threaded:
+    name: Free-threaded Python (informative)
+    runs-on: ubuntu-latest
+    # Informative: a failure is reported but does not fail the workflow. The
+    # first run builds duckdb from source; the uv cache keeps the built wheel.
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv run --locked nox -s tests_free_threaded
 
   package:
     name: Build and check the distribution
@@ -77,18 +94,4 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-      - run: uv run nox -s build
-
-  changelog:
-    name: Changelog fragment
-    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-      - run: uv run towncrier check --compare-with "origin/${GITHUB_BASE_REF}"
+      - run: uv run --locked nox -s build

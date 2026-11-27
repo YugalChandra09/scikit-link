@@ -1,6 +1,7 @@
 """Automation sessions. Run `uv run nox -l` to list them.
 
-Every session installs from `uv.lock`, so local runs and CI use the same versions.
+Sessions install from `uv.lock`, so local runs and CI use the same versions.
+`tests_min` and `tests_nightly` resolve on purpose against the package indexes.
 """
 
 import shutil
@@ -17,6 +18,22 @@ PYTHONS = ["3.12", "3.13", "3.14", "3.15"]
 MIN_PYTHON = PYTHONS[0]
 ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
+# Optional dependencies, as named in [project.optional-dependencies].
+EXTRAS = ["pandas", "polars", "pyarrow"]
+NIGHTLY_WHEELS = "https://pypi.anaconda.org/scientific-python-nightly-wheels/simple"
+# Informative only: duckdb publishes no free-threaded wheel yet and is built
+# from source. Optional dependencies are left out.
+FREE_THREADED_PYTHON = "3.14t"
+GIL_CHECK = """
+import sys
+import sklink.ensemble, sklink.feature_extraction, sklink.inspection, sklink.tree
+sys.exit("The GIL is enabled." if sys._is_gil_enabled() else None)
+"""
+NO_EXTRAS_CHECK = """
+import importlib.util, sys
+found = [name for name in sys.argv[1:] if importlib.util.find_spec(name)]
+sys.exit(f"Optional dependencies are installed: {found}" if found else None)
+"""
 
 
 def sync(session: nox.Session, *groups: str, extras: bool = False) -> None:
@@ -47,7 +64,9 @@ def lint(session: nox.Session) -> None:
 @nox.session(python=MIN_PYTHON)
 def types(session: nox.Session) -> None:
     """Static type checking with mypy in strict mode."""
-    sync(session, "types")
+    # The package imports pytest and the optional table libraries lazily; mypy
+    # needs them installed to check those calls against their real types.
+    sync(session, "types", "test", extras=True)
     session.run("mypy")
 
 
@@ -62,10 +81,26 @@ def tests(session: nox.Session) -> None:
 def tests_no_extras(session: nox.Session) -> None:
     """Test suite with only the required dependencies."""
     sync(session, "test")
+    # The session proves nothing if a test dependency pulls an extra in.
+    session.run("python", "-c", NO_EXTRAS_CHECK, *EXTRAS)
     session.run("pytest", *session.posargs)
 
 
-@nox.session(python=MIN_PYTHON)
+@nox.session(python=FREE_THREADED_PYTHON)
+def tests_free_threaded(session: nox.Session) -> None:
+    """Test suite on free-threaded Python, with only the required dependencies."""
+    sync(session, "test")
+    # An extension module not marked as free-threading safe turns the GIL back
+    # on when it is imported. The estimators must not need one.
+    session.run("python", "-c", GIL_CHECK)
+    # duckdb is not marked yet; it only reads the bundled datasets. Keep the GIL
+    # off for it too, or the suite would run with the GIL.
+    session.run("pytest", *session.posargs, env={"PYTHON_GIL": "0"})
+
+
+# A fresh environment: an existing one would keep newer versions that still
+# satisfy the lower bounds.
+@nox.session(python=MIN_PYTHON, reuse_venv=False)
 def tests_min(session: nox.Session) -> None:
     """Test suite against the lowest versions allowed by pyproject.toml."""
     session.run_install(
@@ -73,12 +108,30 @@ def tests_min(session: nox.Session) -> None:
         "pip",
         "install",
         "--resolution=lowest-direct",
-        "--editable=.",
+        f"--editable=.[{','.join(EXTRAS)}]",
         "--group=test",
         f"--python={session.virtualenv.location}",
     )
     session.run("uv", "pip", "list", f"--python={session.virtualenv.location}")
     session.run("pytest", *session.posargs)
+
+
+@nox.session(python=PYTHONS[-1])
+def tests_nightly(session: nox.Session) -> None:
+    """Contract suite against the development version of scikit-learn."""
+    sync(session, "test", extras=True)
+    session.run_install(
+        "uv",
+        "pip",
+        "install",
+        "--pre",
+        "--upgrade-package=scikit-learn",
+        f"--extra-index-url={NIGHTLY_WHEELS}",
+        "scikit-learn",
+        f"--python={session.virtualenv.location}",
+    )
+    session.run("python", "-c", "import sklearn; print(sklearn.__version__)")
+    session.run("pytest", "tests/contract", *session.posargs)
 
 
 @nox.session(python=MIN_PYTHON)

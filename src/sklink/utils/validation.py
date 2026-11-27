@@ -14,9 +14,21 @@ from sklearn.utils.validation import validate_data
 
 from sklink.database import Database, DetachedDatabase
 from sklink.database._columns import RawColumn, _raw_from_array, normalize_key_values
-from sklink.exceptions import DetachedDatabaseError, SchemaError
+from sklink.exceptions import (
+    DetachedDatabaseError,
+    SchemaError,
+    SklinkWarning,
+    _warn,
+)
+from sklink.model_selection import TemporalCutoffSplit
+from sklink.utils._dates import objects_to_datetime
 
-__all__ = ["ValidatedX", "check_database", "check_relational_X"]
+__all__ = [
+    "ValidatedX",
+    "check_database",
+    "check_relational_X",
+    "check_temporal_setup",
+]
 
 
 @dataclass(frozen=True, eq=False)
@@ -177,21 +189,19 @@ def _resolve(
     return positions
 
 
-def _cutoff_ns(raw: RawColumn) -> np.ndarray:
+def _cutoff_ns(raw: RawColumn, column: str) -> np.ndarray:
     values = raw.values
     if raw.hint == "object":
-        try:
-            values = np.asarray(values, dtype="datetime64[ns]")
-        except (TypeError, ValueError):
-            raise ValueError(
-                "The time column of X must hold dates or datetimes."
-            ) from None
+        values = objects_to_datetime(values, column)
     if values.dtype.kind != "M":
-        raise ValueError("The time column of X must hold dates or datetimes.")
+        raise ValueError(f"The time column {column} of X must hold dates or datetimes.")
     values = values.astype("datetime64[ns]")
-    if np.any(np.isnat(values)) or np.any(raw.missing):
-        n = int(np.count_nonzero(np.isnat(values) | raw.missing))
-        raise ValueError(f"The time column of X has {n} missing values.")
+    missing = np.isnat(values) | raw.missing
+    if missing.any():
+        raise ValueError(
+            f"The time column {column} of X has {int(np.count_nonzero(missing))} "
+            "missing values."
+        )
     return values.view(np.int64)
 
 
@@ -216,10 +226,14 @@ def check_relational_X(
         Population table.
     reset : bool
         True in ``fit``, false in ``transform`` and ``predict``.
-    database : Database or None
+    database : Database or None, default=None
         ``None`` means flat mode: every column is a feature.
-    entity, key, time
-        The estimator's parameters of the same names.
+    entity : str or None, default=None
+        The estimator's ``entity`` parameter.
+    key : str, int, sequence or None, default=None
+        The estimator's ``key`` parameter.
+    time : str, int or None, default=None
+        The estimator's ``time`` parameter.
 
     Returns
     -------
@@ -277,7 +291,12 @@ def check_relational_X(
             time_position = _resolve(time, names, fitted_names, n_columns, "time")[0]
             if time_position in key_positions:
                 raise ValueError("time and key cannot be the same column.")
-            cutoff = _cutoff_ns(columns[time_position])
+            label = (
+                repr(names[time_position])
+                if names is not None
+                else f"at position {time_position}"
+            )
+            cutoff = _cutoff_ns(columns[time_position], label)
     used = set(key_positions) | (
         {time_position} if time_position is not None else set()
     )
@@ -299,3 +318,84 @@ def check_relational_X(
     return ValidatedX(
         n_samples, keys, key_missing, cutoff, feature_names, positions, features
     )
+
+
+def _relational_steps(estimator: Any) -> list[tuple[str, Any]]:
+    """``(name, time)`` of every step of ``estimator`` that reads a database.
+
+    Nested estimators (pipelines, column transformers, searches) are found
+    through ``get_params(deep=True)``, as scikit-learn exposes them.
+    """
+    params = estimator.get_params(deep=True)
+    steps = []
+    for name, value in params.items():
+        if not (name == "database" or name.endswith("__database")):
+            continue
+        if not isinstance(value, Database | DetachedDatabase):
+            continue
+        prefix = name[: -len("database")]
+        steps.append(
+            (prefix.removesuffix("__") or "the estimator", params.get(prefix + "time"))
+        )
+    return steps
+
+
+def check_temporal_setup(estimator: Any, cv: Any = None) -> None:
+    """Warn when a validation set-up does not match the time mode of a model.
+
+    :class:`~sklink.model_selection.TemporalCutoffSplit` never checks the
+    estimator it validates. Call this function before a cross-validation or a
+    search to catch the combinations that make its scores meaningless:
+
+    - a temporal split of a relational model in static mode (``time=None``),
+      which reads the rows after each cutoff and so scores optimistically;
+    - a temporal model and a split that read different cutoff columns.
+
+    Parameters
+    ----------
+    estimator : estimator
+        A relational estimator, or a pipeline or meta-estimator that holds
+        some. Every nested estimator with a ``database`` is inspected.
+    cv : cross-validation generator, default=None
+        The splitter that will validate ``estimator``. ``None`` checks nothing.
+
+    Warns
+    -----
+    SklinkWarning
+        For each combination listed above.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.feature_extraction import RelationalFeaturizer
+    >>> from sklink.model_selection import TemporalCutoffSplit
+    >>> from sklink.utils.validation import check_temporal_setup
+    >>> static = RelationalFeaturizer(load_shop().database, entity="customers")
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     check_temporal_setup(static, TemporalCutoffSplit(time="cutoff"))
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    TemporalCutoffSplit validates a static model: the estimator has time=None,
+    so it reads the rows after each cutoff and the scores are optimistic. Set
+    time='cutoff' on it.
+    """
+    if not isinstance(cv, TemporalCutoffSplit):
+        return
+    split_time = cv.time
+    for name, time in _relational_steps(estimator):
+        if time is None:
+            _warn(
+                f"TemporalCutoffSplit validates a static model: {name} has "
+                "time=None, so it reads the rows after each cutoff and the scores "
+                f"are optimistic. Set time={split_time!r} on it.",
+                SklinkWarning,
+            )
+        elif (
+            isinstance(time, str) == isinstance(split_time, str) and time != split_time
+        ):
+            _warn(
+                f"{name} reads its cutoffs from column {time!r} of X but "
+                f"TemporalCutoffSplit splits by column {split_time!r}.",
+                SklinkWarning,
+            )

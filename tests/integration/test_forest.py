@@ -1,0 +1,261 @@
+"""The relational forest: how it combines its trees, bootstrap, OOB, workers.
+
+ENS-12: the forest averages the probabilities or predictions of its trees,
+which are usable on their own (section 4 of the ensemble contract), with the
+classes of the forest, even for a class some trees never drew (A-ENS-5).
+``max_samples`` draws that many rows with replacement, as in scikit-learn, even
+when it exceeds the number of rows of ``X``. With ``sample_weight``, rows are
+drawn in proportion to their weight and trees weigh them by their draw counts,
+as in scikit-learn 1.9 (ENS-03, ENS-15). ENS-13 and A-ENS-4: out-of-bag
+estimates are the trees that did not draw a row, and they agree with
+cross-validation. A-ENS-3 and ENS-10: worker processes grow trees from the
+training data alone, so neither ``n_jobs`` nor sklink's resource configuration
+changes the forest, and no table is copied (A-ENS-6). A-ENS-8: in flat mode the
+forest scores like scikit-learn's.
+"""
+
+import numpy as np
+import pytest
+import sklearn
+from sklearn.datasets import (
+    load_breast_cancer,
+    load_iris,
+    load_wine,
+    make_classification,
+)
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import r2_score
+from sklearn.model_selection import KFold, cross_val_score
+
+import sklink
+from sklink.datasets import (
+    make_relational_classification,
+    make_relational_regression,
+)
+from sklink.ensemble import (
+    RelationalRandomForestClassifier,
+    RelationalRandomForestRegressor,
+)
+from sklink.utils._testing import assert_no_table_copies  # noqa: PLC2701
+
+ENTITY = {"entity": "customers", "key": 0}
+
+
+def test_forest_is_the_mean_of_its_trees():
+    """ENS-12: probabilities and predictions are the mean over the trees."""
+    database, X, y = make_relational_classification(
+        150, signal="mixed", n_classes=2, random_state=0
+    )
+    labels = np.asarray(["no", "yes"])[y]
+    forest = RelationalRandomForestClassifier(
+        database, n_estimators=4, max_conditions=2, random_state=0, **ENTITY
+    ).fit(X, labels)
+    for tree in forest.estimators_:
+        np.testing.assert_array_equal(tree.classes_, forest.classes_)
+        assert set(tree.predict(X)) <= set(forest.classes_)
+    np.testing.assert_allclose(
+        forest.predict_proba(X),
+        np.mean([tree.predict_proba(X) for tree in forest.estimators_], axis=0),
+    )
+
+    target = y + np.linspace(0.0, 1.0, len(y))
+    regressor = RelationalRandomForestRegressor(
+        database, n_estimators=4, max_depth=4, random_state=0, **ENTITY
+    ).fit(X, target)
+    np.testing.assert_allclose(
+        regressor.predict(X),
+        np.mean([tree.predict(X) for tree in regressor.estimators_], axis=0),
+    )
+
+
+def test_max_samples_above_n_samples_is_not_clipped():
+    """ENS-04: an integer ``max_samples`` is a number of draws, not a cap."""
+    database, X, y = make_relational_classification(80, random_state=0)
+    forest = RelationalRandomForestClassifier(
+        database, n_estimators=3, max_samples=200, random_state=0, **ENTITY
+    ).fit(X, y)
+    for tree in forest.estimators_:
+        assert tree.tree_.weighted_n_node_samples[0] == 200
+
+
+def test_workers_give_the_same_forest_under_any_configuration():
+    """A-ENS-3: identical probabilities with one and four workers, also under
+    another cache, chunk and engine-thread configuration. A-ENS-6 (ENS-06):
+    the workers receive no ``Database``, none is built or unpickled here, and
+    every tree reads the forest's own."""
+    database, X, y = make_relational_classification(120, signal="mixed", random_state=0)
+
+    def fit(n_jobs):
+        return RelationalRandomForestClassifier(
+            database,
+            n_estimators=4,
+            max_conditions=2,
+            n_jobs=n_jobs,
+            random_state=0,
+            **ENTITY,
+        ).fit(X, y)
+
+    reference = fit(1).predict_proba(X)
+    configuration = {"cache_bytes": 0, "chunk_rows": 7, "engine_threads": 1}
+    with sklink.config_context(**configuration), assert_no_table_copies():
+        forest = fit(4)
+        proba = forest.predict_proba(X)
+    np.testing.assert_array_equal(proba, reference)
+    assert all(tree.database is database for tree in forest.estimators_)
+
+
+SKLEARN_19 = tuple(int(part) for part in sklearn.__version__.split(".")[:2]) >= (1, 9)
+
+
+@pytest.mark.skipif(not SKLEARN_19, reason="the reference bootstrap is 1.9's")
+@pytest.mark.parametrize(
+    ("params", "weighted"),
+    [
+        ({}, False),
+        ({}, True),
+        ({"class_weight": "balanced"}, False),
+        ({"class_weight": {0: 1.0, 1: 3.0}}, True),
+        ({"class_weight": "balanced_subsample"}, True),
+        ({"max_samples": 0.5}, True),
+        ({"max_samples": 300}, False),
+    ],
+)
+def test_bootstrap_draws_match_scikit_learn(params, weighted):
+    """Same rows drawn, and the same root weight, as RandomForestClassifier."""
+    X, y = make_classification(120, 4, random_state=0)
+    weight = np.random.default_rng(0).integers(0, 4, len(y)).astype(np.float64)
+    fit_params = {"sample_weight": weight} if weighted else {}
+    ours = RelationalRandomForestClassifier(n_estimators=4, random_state=0, **params)
+    reference = RandomForestClassifier(n_estimators=4, random_state=0, **params)
+    ours.fit(X, y, **fit_params)
+    reference.fit(X, y, **fit_params)
+    for drawn, expected in zip(
+        ours.estimators_samples_, reference.estimators_samples_, strict=True
+    ):
+        np.testing.assert_array_equal(drawn, expected)
+    np.testing.assert_allclose(
+        [t.tree_.weighted_n_node_samples[0] for t in ours.estimators_],
+        [t.tree_.weighted_n_node_samples[0] for t in reference.estimators_],
+    )
+
+
+def test_sample_weight_sets_how_often_rows_are_drawn():
+    """Weights choose the draws, trees weigh rows by draw counts only, a float
+    max_samples is a fraction of the total weight, out-of-bag rows are the rows
+    a tree did not draw, and without bootstrap trees see the weights."""
+    database, X, y = make_relational_classification(100, random_state=0)
+    weight = np.tile([0.0, 1.0, 3.0, 2.0], 25)
+    forest = RelationalRandomForestClassifier(
+        database,
+        n_estimators=30,
+        max_samples=0.3,
+        oob_score=True,
+        random_state=0,
+        **ENTITY,
+    ).fit(X, y, sample_weight=weight)
+    for tree, drawn in zip(forest.estimators_, forest.estimators_samples_, strict=True):
+        assert len(drawn) == int(0.3 * weight.sum())
+        assert np.all(weight[drawn] > 0)
+        assert tree.tree_.weighted_n_node_samples[0] == len(drawn)
+    # Rows of weight zero are never drawn, so every tree predicts them out of bag.
+    never = weight == 0
+    expected = np.mean(
+        [tree.predict_proba(X[never]) for tree in forest.estimators_], axis=0
+    )
+    np.testing.assert_allclose(forest.oob_decision_function_[never], expected)
+
+    no_bootstrap = RelationalRandomForestClassifier(
+        database, n_estimators=2, bootstrap=False, random_state=0, **ENTITY
+    ).fit(X, y, sample_weight=weight)
+    for tree in no_bootstrap.estimators_:
+        assert tree.tree_.weighted_n_node_samples[0] == weight.sum()
+
+
+def test_rare_class_keeps_every_column_of_predict_proba():
+    """A-ENS-5: a class with under 1 % of the samples, absent from the bootstrap
+    of some trees, still has its column, in the order of ``classes_``."""
+    database, X, y = make_relational_classification(
+        300, signal="child_numeric", output="numpy", random_state=0
+    )
+    labels = np.where(y == 1, "b", "a").astype(object)
+    labels[[5, 17]] = "rare"
+    forest = RelationalRandomForestClassifier(
+        database, n_estimators=8, max_depth=3, random_state=0, **ENTITY
+    ).fit(X, labels)
+    rare = np.flatnonzero(labels == "rare")
+    missed = [not np.isin(rare, s).any() for s in forest.estimators_samples_]
+    assert any(missed), "every tree drew the rare class: the case is not exercised"
+    np.testing.assert_array_equal(forest.classes_, ["a", "b", "rare"])
+    assert forest.n_classes_ == 3
+    proba = forest.predict_proba(X)
+    assert proba.shape == (len(X), 3)
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+    for tree, skipped in zip(forest.estimators_, missed, strict=True):
+        tree_proba = tree.predict_proba(X)
+        assert tree_proba.shape == (len(X), 3)
+        if skipped:
+            assert np.all(tree_proba[:, 2] == 0)
+    assert np.all(proba[rare, 2] > 0)
+    np.testing.assert_array_equal(
+        forest.predict(X), forest.classes_[proba.argmax(axis=1)]
+    )
+
+
+def test_oob_score_agrees_with_cross_validation():
+    """A-ENS-4: the OOB accuracy is within a fixed margin of 3-fold CV, and far
+    from the training accuracy an in-bag estimate would give."""
+    database, X, y = make_relational_classification(
+        200, signal="mixed", flip_y=0.1, output="numpy", random_state=0
+    )
+    params = {
+        "n_estimators": 30,
+        "max_conditions": 0,
+        "max_depth": 4,
+        "max_relationship_depth": 1,
+        "random_state": 0,
+        **ENTITY,
+    }
+    forest = RelationalRandomForestClassifier(database, oob_score=True, **params)
+    oob = forest.fit(X, y).oob_score_
+    cv = cross_val_score(
+        RelationalRandomForestClassifier(database, **params),
+        X,
+        y,
+        cv=KFold(3, shuffle=True, random_state=0),
+    ).mean()
+    assert abs(oob - cv) < 0.08
+    assert forest.score(X, y) - oob > 0.08
+
+
+def test_oob_prediction_is_the_mean_of_the_trees_that_did_not_draw_the_row():
+    """ENS-13: ``oob_prediction_`` of the regressor and its R^2 ``oob_score_``."""
+    database, X, y = make_relational_regression(
+        80, signal="child_numeric", output="numpy", random_state=0
+    )
+    forest = RelationalRandomForestRegressor(
+        database, n_estimators=12, max_depth=3, oob_score=True, random_state=0, **ENTITY
+    ).fit(X, y)
+    predictions = np.array([tree.predict(X) for tree in forest.estimators_])
+    out_of_bag = np.ones_like(predictions, dtype=bool)
+    for i, drawn in enumerate(forest.estimators_samples_):
+        out_of_bag[i, drawn] = False
+    assert out_of_bag.any(axis=0).all()
+    expected = (predictions * out_of_bag).sum(axis=0) / out_of_bag.sum(axis=0)
+    np.testing.assert_allclose(forest.oob_prediction_, expected)
+    assert forest.oob_score_ == pytest.approx(r2_score(y, expected))
+
+
+@pytest.mark.parametrize(
+    "load", [load_breast_cancer, load_iris, load_wine], ids=lambda f: f.__name__
+)
+def test_flat_mode_scores_like_scikit_learn(load):
+    """A-ENS-8: 5-fold accuracy within 0.03 of RandomForestClassifier."""
+    X, y = load(return_X_y=True)
+    cv = KFold(5, shuffle=True, random_state=0)
+    ours = cross_val_score(
+        RelationalRandomForestClassifier(n_estimators=10, random_state=0), X, y, cv=cv
+    )
+    reference = cross_val_score(
+        RandomForestClassifier(n_estimators=10, random_state=0), X, y, cv=cv
+    )
+    assert abs(ours.mean() - reference.mean()) < 0.03

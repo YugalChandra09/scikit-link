@@ -4,8 +4,13 @@ The models are fitted once per module on small seeded synthetic databases. The
 ``mixed`` population adds a categorical column ``segment`` to ``X`` and has
 missing values, so that the trees ask categorical questions and send missing
 values against the majority side.
+
+``X`` is a pandas DataFrame when pandas is installed and a NumPy array
+otherwise; the key is given by position so that both work. In an array the
+``segment`` column is named ``x1``, as scikit-learn names unnamed columns.
 """
 
+import importlib.util
 import json
 import re
 
@@ -21,6 +26,7 @@ from sklearn.tree import export_text as sklearn_export_text
 
 from sklink import __version__, detach
 from sklink.datasets import make_relational_classification
+from sklink.engine import Population, get_backend
 from sklink.ensemble import RelationalRandomForestClassifier
 from sklink.exceptions import DetachedDatabaseError
 from sklink.expressions import SampleFeature
@@ -39,7 +45,24 @@ from sklink.tree import (
 )
 from sklink.utils._testing import export_tables  # noqa: PLC2701
 
-RELATIONAL = {"entity": "customers", "key": "customer_id"}
+RELATIONAL = {"entity": "customers", "key": 0}
+PANDAS = importlib.util.find_spec("pandas") is not None
+SEGMENT = "segment" if PANDAS else "x1"
+POSITIONS = {"customer_id": 0, SEGMENT: 1}
+
+
+def column(X, name):
+    """Values of a column of ``X``, a DataFrame or a NumPy array, as a list."""
+    if hasattr(X, "columns"):
+        return X[name].tolist()
+    return X[:, POSITIONS[name]].tolist()
+
+
+def head(X, n):
+    """First ``n`` rows of ``X``."""
+    return X.iloc[:n] if hasattr(X, "iloc") else X[:n]
+
+
 BY = ("expression", "column", "table", "relationship", "primitive")
 
 CONDITIONAL_SNAPSHOT = """\
@@ -65,12 +88,15 @@ def mixed():
         160, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
     )
     rng = np.random.RandomState(0)
-    X = X.copy()
     informative = np.where(y == 1, "a", "b")
-    X["segment"] = np.where(
+    segment = np.where(
         rng.rand(len(X)) < 0.5, informative, rng.choice(["a", "b", "c"], len(X))
     )
-    return db, X, {"classes": y, "values": y + 0.5 * X["segment"].eq("c").to_numpy()}
+    if PANDAS:
+        X = X.assign(segment=segment)
+    else:
+        X = np.column_stack([X[:, 0].astype(object), segment.astype(object)])
+    return db, X, {"classes": y, "values": y + 0.5 * (segment == "c")}
 
 
 @pytest.fixture(scope="module")
@@ -95,33 +121,66 @@ TARGET = {"tree": "classes", "regressor": "values", "forest": "classes"}
 def new_population(X):
     """Rows of ``X`` with some segments that were not seen in ``fit``."""
     X_new = X.copy()
-    X_new.loc[X_new.index[::7], "segment"] = "unseen"
+    if PANDAS:
+        X_new.loc[X_new.index[::7], "segment"] = "unseen"
+    else:
+        X_new[::7, 1] = "unseen"
     return X_new
+
+
+def evaluate(model, X):
+    """Values of the model's relational expressions, from the public engine API."""
+    keys = np.asarray(column(X, "customer_id"), dtype=np.int64)
+    population = Population([keys], np.zeros(len(keys), dtype=bool))
+    relational = [e for e in model.expressions_ if not isinstance(e, SampleFeature)]
+    with get_backend().open(model.database) as session:
+        resolved = session.resolve_population(
+            model.entity, population, model.visibility_
+        )
+        return session.evaluate(relational, resolved, model.visibility_)
+
+
+def expression_matrix(model, X):
+    """Numeric values of ``expressions_``, one column each, NaN where missing."""
+    block = evaluate(model, X)
+    return np.column_stack(
+        [
+            np.where(block.masks[e.name], np.nan, block.values[e.name])
+            for e in model.expressions_
+        ]
+    )
 
 
 def engine_values(model, X, description):
     """Expression values per sample, keyed by name, as an outside program has them.
 
     Columns of ``X`` are read from ``X``; relational expressions come from the
-    engine, with category codes turned back into labels.
+    public engine API, categorical ones as labels.
     """
-    values = model._values(X) if hasattr(model, "estimators_") else None
-    if values is None:
-        values = model._expression_values(X)
+    block = evaluate(model, X)
     rows = [{} for _ in range(len(X))]
-    for j, entry in enumerate(description["expressions"]):
+    for entry in description["expressions"]:
+        name = entry["name"]
         if entry["definition"]["kind"] == "sample_feature":
-            column = X[entry["definition"]["column"]].tolist()
+            values_of_x = column(X, entry["definition"]["column"])
         else:
-            categories = entry["categories"]
-            column = [
+            labels = block.categories.get(name)
+            values_of_x = [
                 None
-                if np.isnan(v)
-                else (categories[int(v)] if categories is not None else float(v))
-                for v in values[:, j]
+                if missing
+                else (
+                    labels[int(v)].item()
+                    if isinstance(labels[int(v)], np.generic)
+                    else labels[int(v)]
+                )
+                if labels is not None
+                else float(v)
+                for v, missing in zip(
+                    block.values[name], block.masks[name], strict=True
+                )
             ]
-        for row, value in zip(rows, column, strict=True):
-            row[entry["name"]] = value
+        for row, value in zip(rows, values_of_x, strict=True):
+            row[name] = value
     return rows
 
 
@@ -192,7 +251,7 @@ def test_export_text_shows_generating_rule(conditional):
 def test_export_text_has_the_layout_of_sklearn(conditional):
     """INS-02: same prefixes, spacing and leaves as sklearn.tree.export_text."""
     _, X, y, tree = conditional
-    values = tree._expression_values(X)
+    values = expression_matrix(tree, X)
     names = [tree.expressions_[0].name]
     flat = DecisionTreeClassifier(max_depth=1, random_state=0).fit(values, y)
     for kwargs in ({}, {"show_weights": True}, {"class_names": ["no", "yes"]}):
@@ -203,7 +262,7 @@ def test_export_text_has_the_layout_of_sklearn(conditional):
         tree.database, **RELATIONAL, max_depth=1, max_conditions=2
     ).fit(X, target)
     flat_regressor = DecisionTreeRegressor(max_depth=1).fit(
-        regressor._expression_values(X), target
+        expression_matrix(regressor, X), target
     )
     expected = sklearn_export_text(
         flat_regressor, feature_names=[regressor.expressions_[0].name], decimals=2
@@ -290,7 +349,7 @@ def test_explain_paths_lead_to_the_leaf_of_apply(models, mixed, oracle):
     """A-INS-3: each explained path ends at apply's leaf with the right values."""
     db, X, _ = mixed
     tree = models["tree"]
-    X_small = new_population(X).iloc[:40]
+    X_small = head(new_population(X), 40)
     explanations = explain(tree, X_small, max_samples=None)
     assert len(explanations) == len(X_small)
     assert len(explain(tree, X_small)) == 10
@@ -298,7 +357,7 @@ def test_explain_paths_lead_to_the_leaf_of_apply(models, mixed, oracle):
     leaves = tree.apply(X_small)
     predictions = tree.predict(X_small)
     naive = oracle(export_tables(db), db.schema)
-    keys = [(k,) for k in X_small["customer_id"].tolist()]
+    keys = [(k,) for k in column(X_small, "customer_id")]
     featurizer = RelationalFeaturizer(db, **RELATIONAL, conditional=True).fit(X)
     featurized = dict(
         zip(
@@ -311,8 +370,8 @@ def test_explain_paths_lead_to_the_leaf_of_apply(models, mixed, oracle):
     for expression in tree.expressions_:
         if isinstance(expression, SampleFeature):
             known = set(tree.categories_[expression.name].tolist())
-            column = X_small[expression.column].tolist()
-            expected[expression.name] = [v if v in known else None for v in column]
+            values = column(X_small, expression.column)
+            expected[expression.name] = [v if v in known else None for v in values]
         else:
             expected[expression.name] = naive.evaluate(expression, "customers", keys)
     checked_with_featurizer = 0
@@ -346,7 +405,7 @@ def test_explain_forest_aggregates_expression_use(models, mixed):
     """INS-05: a forest explanation weighs the expressions of every path."""
     _, X, _ = mixed
     forest = models["forest"]
-    X_small = X.iloc[:15]
+    X_small = head(X, 15)
     description = export_dict(forest)
     rows = engine_values(forest, X_small, description)
     explanations = explain(forest, X_small, max_samples=None)
@@ -403,9 +462,9 @@ def test_aggregate_importances_name_columns_of_x(models):
     """INS-07: columns of X and entity attributes get their own groups."""
     tree = models["tree"]
     names = {e.name for e in tree.expressions_}
-    assert "segment" in names
-    assert "segment" in aggregate_importances(tree)
-    assert "X.segment" in aggregate_importances(tree, by="column")
+    assert SEGMENT in names
+    assert SEGMENT in aggregate_importances(tree)
+    assert f"X.{SEGMENT}" in aggregate_importances(tree, by="column")
     assert "X" in aggregate_importances(tree, by="table")
     assert "sample_feature" in aggregate_importances(tree, by="primitive")
 
@@ -425,9 +484,7 @@ def test_describe_expressions_lists_what_the_model_reads(models, mixed):
                     c.column for c in expression.where
                 ]
             assert entry["requires_time"] is False
-    segment = next(
-        d for d in describe_expressions(featurizer) if d["name"] == "segment"
-    )
+    segment = next(d for d in describe_expressions(featurizer) if d["name"] == SEGMENT)
     assert segment["output_type"] == "categorical"
     assert segment["kind"] == "sample_feature"
 
@@ -452,7 +509,7 @@ def test_permutation_importance_works_on_dataframe_x(conditional, name):
     result = permutation_importance(model, X, y, n_repeats=2, random_state=0)
     assert result.importances_mean.shape == (X.shape[1],)
     # Shuffling the key gives every sample another entity's related rows.
-    assert result.importances_mean[list(X.columns).index("customer_id")] > 0.2
+    assert result.importances_mean[POSITIONS["customer_id"]] > 0.2
 
 
 # --------------------------------------------------------------- A-INS-6

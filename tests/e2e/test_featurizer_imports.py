@@ -29,6 +29,7 @@ def loaded_after_import(modules, candidates):
     [
         "sklink",
         "sklink.database",
+        "sklink.datasets",
         "sklink.engine",
         "sklink.expressions",
         "sklink.primitives",
@@ -40,12 +41,17 @@ def test_core_imports_load_no_table_library(module):
     assert loaded_after_import([module], TABLE_LIBRARIES) == "[]"
 
 
-def test_featurizer_and_checks_load_no_polars_and_no_test_framework():
-    """A-CMP-2: the featurizer and ``sklink.utils.estimator_checks`` import no
-    Polars and no pytest or Hypothesis. pandas and PyArrow are not checked
-    here: ``sklearn.utils.fixes`` imports pandas whenever it is installed."""
+def test_estimators_and_checks_load_no_polars_and_no_test_framework():
+    """A-CMP-2: the estimators, inspection, model selection and
+    ``sklink.utils.estimator_checks`` import no Polars and no pytest or
+    Hypothesis. pandas and PyArrow are not checked here:
+    ``sklearn.utils.fixes`` imports pandas whenever it is installed."""
     modules = [
         "sklink.feature_extraction",
+        "sklink.tree",
+        "sklink.ensemble",
+        "sklink.inspection",
+        "sklink.model_selection",
         "sklink.utils.validation",
         "sklink.utils.estimator_checks",
     ]

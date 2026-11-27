@@ -34,10 +34,14 @@ def test_guard_accepts_justified_tests_and_rejects_the_rest(tmp_path):
     (tmp_path / "test_bad.py").write_text(NO_DOCSTRING, encoding="utf-8")
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "test_code.py").write_text(UNKNOWN_CODE, encoding="utf-8")
+    (tmp_path / "suffix_test.py").write_text(
+        NO_DOCSTRING.replace("test_getter", "test_suffix"), encoding="utf-8"
+    )
     result = run_guard(tmp_path)
 
     assert result.returncode == 1
     assert "test_getter has no docstring" in result.stdout
+    assert "test_suffix has no docstring" in result.stdout
     assert "test_default unknown justification code 'coverage'" in result.stdout
     assert "test_prefix_sums" not in result.stdout
 

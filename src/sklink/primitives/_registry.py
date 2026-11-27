@@ -1,6 +1,7 @@
 """Registry of aggregation primitives and their implementations."""
 
 import difflib
+import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -88,10 +89,13 @@ class Primitive:
         return self.output_type
 
 
+_NAME = re.compile(r"[a-z_][a-z0-9_]*")
 _LOCK = threading.Lock()
+_ENTRY_POINTS_LOCK = threading.RLock()
 _PRIMITIVES: dict[str, Primitive] = {}
 _KERNELS: dict[str, dict[str, Kernel]] = {}
 _ENTRY_POINTS_LOADED = False
+_ENTRY_POINTS_LOADING = False
 
 
 def register_primitive(
@@ -113,9 +117,11 @@ def register_primitive(
         Replace an existing primitive with the same name.
     """
     name = primitive.name
-    if not name or not name.replace("_", "a").isalnum() or name.lower() != name:
+    # The canonical-name parser reads primitives as [a-z_][a-z0-9_]*.
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise ValueError(
-            f"Primitive names are lowercase with underscores, got {name!r}."
+            "Primitive names are ASCII lowercase letters, digits and underscores, "
+            f"not starting with a digit; got {name!r}."
         )
     if "numpy" not in backends:
         raise ValueError(f"Primitive {name!r} needs a 'numpy' implementation.")
@@ -129,13 +135,23 @@ def register_primitive(
 
 
 def _load_entry_points() -> None:
-    global _ENTRY_POINTS_LOADED
+    global _ENTRY_POINTS_LOADED, _ENTRY_POINTS_LOADING
     if _ENTRY_POINTS_LOADED:
         return
-    _ENTRY_POINTS_LOADED = True
-    for entry in entry_points(group="sklink.primitives"):
-        hook = entry.load()
-        hook()
+    # Other threads wait until every hook has registered its primitives. A hook
+    # that looks primitives up re-enters the lock in the same thread and
+    # returns at once.
+    with _ENTRY_POINTS_LOCK:
+        if _ENTRY_POINTS_LOADED or _ENTRY_POINTS_LOADING:
+            return
+        _ENTRY_POINTS_LOADING = True
+        try:
+            for entry in entry_points(group="sklink.primitives"):
+                hook = entry.load()
+                hook()
+        finally:
+            _ENTRY_POINTS_LOADING = False
+            _ENTRY_POINTS_LOADED = True
 
 
 def get_primitive(name: str) -> Primitive:

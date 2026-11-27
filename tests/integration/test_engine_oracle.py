@@ -1,4 +1,4 @@
-"""A-ENG-1: the engine and the featurizer agree with a naive row-by-row oracle.
+"""A-ENG-1 and A-EXP-2: the engine and the featurizer agree with a naive oracle.
 
 The oracle (``tests/conftest.py``) follows relationships one row at a time in
 plain Python; it shares no code with the vectorized engine. Every default
@@ -67,7 +67,11 @@ def assert_matches_oracle(featurizer, X, keys, cutoffs, oracle, expected):
 def test_default_featurizer_matches_oracle_static(shop_db, oracle, expected):
     """A-ENG-1: every default expression, static mode, duplicated and unknown keys."""
     featurizer = RelationalFeaturizer(
-        shop_db, entity="customers", key=0, handle_unknown_entity="empty"
+        shop_db,
+        entity="customers",
+        key=0,
+        max_relationship_depth=3,
+        handle_unknown_entity="empty",
     )
     X = np.array(KEYS).reshape(-1, 1)
     featurizer.fit(X)
@@ -122,6 +126,7 @@ def test_default_featurizer_matches_oracle_temporal(temporal_db, oracle, expecte
         key=0,
         time=1,
         windows=["30d", "90d"],
+        max_relationship_depth=3,
         handle_unknown_entity="empty",
     ).fit(X)
 

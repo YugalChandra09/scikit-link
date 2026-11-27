@@ -12,7 +12,7 @@ there is no issue. Types:
 | `bugfix` | A fixed bug |
 | `removal` | Deprecations and removals |
 | `doc` | Documentation changes worth announcing |
-| `misc` | Maintenance with no visible effect (the text is not shown) |
+| `misc` | Maintenance, such as packaging or tooling, with no change in behavior |
 
 Write one or two sentences in the past tense, addressed to users:
 

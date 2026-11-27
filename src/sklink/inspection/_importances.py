@@ -83,6 +83,18 @@ default="expression"
         If ``estimator`` is not a relational tree or forest.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
+
+    Examples
+    --------
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> from sklink.inspection import aggregate_importances
+    >>> aggregate_importances(tree, by="table")
+    {'orders': 1.0}
     """
     if by not in _BY:
         raise ValueError(f"by must be one of {list(_BY)}, got {by!r}.")
@@ -175,6 +187,19 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
         If ``estimator`` is not a featurizer, tree or forest.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
+
+    Examples
+    --------
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> from sklink.inspection import describe_expressions
+    >>> [entry] = describe_expressions(tree)
+    >>> entry["name"], entry["table"], entry["path"]
+    ('count(orders)', 'orders', ['orders.customer_id->customers'])
     """
     model, _ = resolve(
         estimator, (RelationalFeaturizer, *MODELS), "describe_expressions"

@@ -3,7 +3,6 @@
 import os
 import threading
 import uuid
-import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -12,7 +11,13 @@ import numpy as np
 import numpy.typing as npt
 
 from sklink._config import get_config
-from sklink.database._columns import ColumnData, encode_column, read_table
+from sklink.database._columns import (
+    ColumnData,
+    RawColumn,
+    _raw_from_array,
+    encode_column,
+    read_table,
+)
 from sklink.database._keys import KeyIndex, key_kind
 from sklink.database._schema import (
     SEMANTIC_TYPES,
@@ -22,7 +27,13 @@ from sklink.database._schema import (
     SemanticType,
     TableSchema,
 )
-from sklink.exceptions import IntegrityError, PerformanceWarning, SchemaError
+from sklink.exceptions import (
+    IntegrityError,
+    PerformanceWarning,
+    SchemaError,
+    SklinkWarning,
+    _warn,
+)
 
 __all__ = ["Database"]
 
@@ -80,10 +91,17 @@ class Database:
     exclude : mapping of str to sequence of str, default=None
         Columns that must never feed a feature.
     orphans : {"error", "warn", "ignore"}, default="error"
-        What to do with non-null foreign keys that have no parent row.
+        What to do with non-null foreign keys that have no parent row:
+        raise :class:`~sklink.exceptions.IntegrityError`, emit a
+        :class:`~sklink.exceptions.SklinkWarning` with the number of rows, or
+        keep them silently.
     validate : {"full", "schema", "none"}, default="full"
-        ``"full"`` checks keys and orphans; ``"schema"`` and ``"none"`` skip the
-        checks that scan data.
+        ``"full"`` checks keys and orphans. ``"schema"`` and ``"none"`` skip the
+        checks that scan data; with them, unique and non-null keys are the
+        caller's responsibility. The declarations themselves (tables, columns,
+        keys and relationships that exist and have compatible types) are always
+        checked, because every later step relies on them, so ``"none"``
+        currently behaves like ``"schema"``.
 
     Attributes
     ----------
@@ -93,6 +111,19 @@ class Database:
         Names of the tables.
     fingerprint : str
         Identity of this object and its content, used as cache key.
+
+    Notes
+    -----
+    The tables are read into canonical storage when the object is built.
+    Changing the original data frames or files afterwards is undefined
+    behaviour: build a new ``Database`` (or use :meth:`with_tables`) instead.
+
+    A database built only from Parquet files is pickled as a reference to its
+    files, which are read again when it is loaded. A database held in memory
+    is pickled with its data and emits a
+    :class:`~sklink.exceptions.PerformanceWarning` once above
+    ``sklink.set_config(warn_pickle_bytes=...)``; use :func:`sklink.detach`
+    before saving a fitted model.
 
     Examples
     --------
@@ -152,6 +183,12 @@ class Database:
         self._pickle_warned = False
         self._build(dict(tables))
         self._fingerprint = self._make_fingerprint(tables)
+        # A database read only from files pickles as a reference to them (DB-17).
+        self._sources: dict[str, str] | None = (
+            {name: str(Path(t).resolve()) for name, t in tables.items()}
+            if all(isinstance(t, str | os.PathLike) for t in tables.values())
+            else None
+        )
 
     # ------------------------------------------------------------------ build
     def _build(self, tables: dict[str, Any]) -> None:
@@ -354,7 +391,7 @@ class Database:
             )
             if policy == "error":
                 raise IntegrityError(message + " Pass orphans='ignore' to keep them.")
-            warnings.warn(message, UserWarning, stacklevel=4)
+            _warn(message, SklinkWarning)
         return parents
 
     def _make_fingerprint(self, tables: Mapping[str, Any]) -> str:
@@ -422,7 +459,7 @@ class Database:
         """
         for name in tables:
             self._schema.table(name)
-        current = {name: self._export_table(name) for name in self.table_names}
+        current = {name: self._export_raw(name) for name in self.table_names}
         current.update(tables)
         return Database(current, **self._options)
 
@@ -463,6 +500,15 @@ class Database:
         out: dict[str, np.ndarray] = {}
         for column, data in self._storage[name].items():
             out[column] = _decode(data)
+        return out
+
+    def _export_raw(self, name: str) -> dict[str, RawColumn]:
+        """Like :meth:`_export_table`, keeping the timezone of datetimes."""
+        out: dict[str, RawColumn] = {}
+        for column, values in self._export_table(name).items():
+            raw = _raw_from_array(column, values)
+            timezone = self._storage[name][column].timezone
+            out[column] = RawColumn(raw.values, raw.missing, raw.hint, timezone)
         return out
 
     def _column(self, table: str, column: str) -> ColumnData:
@@ -533,16 +579,17 @@ class Database:
         return self
 
     def __getstate__(self) -> dict[str, Any]:
+        if self._sources is not None:
+            return {"_sources": self._sources, "_options": self._options}
         nbytes = self._nbytes()
         threshold = get_config()["warn_pickle_bytes"]
         if nbytes > threshold and not self._pickle_warned:
             self._pickle_warned = True
-            warnings.warn(
+            _warn(
                 f"Pickling a Database that holds {nbytes / 2**20:.0f} MiB in memory. "
                 "Use sklink.detach before saving a model, or a Parquet-backed "
                 "Database to pass references instead of data.",
                 PerformanceWarning,
-                stacklevel=2,
             )
         state = self.__dict__.copy()
         del state["_lock"]
@@ -551,8 +598,19 @@ class Database:
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
-        self.__dict__.update(state)
         self._lock = threading.Lock()
+        if "_storage" in state:
+            self.__dict__.update(state)
+            return
+        # File-backed: read the files again. Unchanged files give the same
+        # fingerprint; changed files are new content and get a new one.
+        self._options = state["_options"]
+        self._sources = state["_sources"]
+        self._children_cache = {}
+        self._pickle_warned = False
+        tables = {name: Path(path) for name, path in self._sources.items()}
+        self._build(dict(tables))
+        self._fingerprint = self._make_fingerprint(tables)
 
     def __repr__(self) -> str:
         rows = ", ".join(f"{name}={self._n_rows[name]}" for name in self.table_names)

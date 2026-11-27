@@ -20,9 +20,11 @@ from sklink.expressions import (
     make_hop,
     parse,
 )
+from sklink.primitives import Primitive, list_primitives, register_primitive
 
 names = st.text(min_size=1, max_size=6)
 OPERATORS = ["==", "!=", "in", "<", "<=", ">", ">=", "is_null", "not_null"]
+EQUALITY_OPERATORS = ["==", "!=", "in", "is_null", "not_null"]
 COLUMN_TYPES = {
     "num": "numeric",
     "cat": "categorical",
@@ -105,7 +107,9 @@ def schemas(draw):
 @st.composite
 def conditions(draw, columns):
     column, semantic = draw(st.sampled_from(sorted(columns.items())))
-    op = draw(st.sampled_from(OPERATORS))
+    # Order comparisons are invalid on categorical columns (validated by parse).
+    allowed = OPERATORS if semantic != "categorical" else EQUALITY_OPERATORS
+    op = draw(st.sampled_from(allowed))
     if op in {"is_null", "not_null"}:
         return Condition(column, op)
     if op == "in":
@@ -209,12 +213,14 @@ TIME_SCHEMA = Schema(
         dt.timedelta(seconds=1.5),
         dt.timedelta(days=999, microseconds=1),
         dt.timedelta(hours=36),
+        dt.timedelta(minutes=30),
     ],
 )
 def test_window_names_round_trip(window):
     """Justification (persistent-format): durations below 0.0001 s were written
     in exponent form (``1e-05s``) that the grammar cannot read; random windows
-    almost never reach them. Covers U-EXP-1, EXP-12."""
+    almost never reach them. Minutes are spelled ``min``, and the earlier ``m``
+    still reads. Covers U-EXP-1, EXP-12, EXP-15."""
     path = Path(
         (
             make_hop(
@@ -225,6 +231,11 @@ def test_window_names_round_trip(window):
     expression = Aggregate("mean", path, "amount", window=Window(window))
     assert "e-" not in expression.name
     assert parse(expression.name, TIME_SCHEMA, entity="customers") == expression
+    if window == dt.timedelta(minutes=30):
+        # Minutes are written "min"; names written earlier with "m" still read.
+        assert expression.name == "mean(orders.amount|30min)"
+        legacy = parse("mean(orders.amount|30m)", TIME_SCHEMA, entity="customers")
+        assert legacy == expression
 
 
 PARSE_ERRORS = [
@@ -266,6 +277,11 @@ def test_parser_reports_the_error_position(text, position, message):
         ("quantile(orders.amount)", "needs parameters ['q']"),
         ("proportion(orders)", "needs at least one condition"),
         ("meen(orders.amount)", "Did you mean ['mean', 'median']"),
+        ("count(orders[customer_id < 3])", "'<' needs an ordered column"),
+        (
+            "count(orders[amount == 'x'])",
+            "'==' on orders.amount (numeric) compares it with a constant",
+        ),
     ],
 )
 def test_parser_schema_errors_name_the_object(text, message):
@@ -275,3 +291,44 @@ def test_parser_schema_errors_name_the_object(text, message):
         parse(text, SCHEMA, entity="customers")
     if "Did you mean" not in message and "needs a path" not in message:
         assert isinstance(info.value, SchemaError)
+
+
+@pytest.mark.parametrize("name", ["1st", "moyenne_é", "Mean", "with-dash", ""])
+def test_primitive_names_the_parser_cannot_read_are_refused(name):
+    """Justification (persistent-format): a primitive registered under a name
+    outside ``[a-z_][a-z0-9_]*`` would write canonical names that never parse
+    back; the example databases never register such names. Covers PRIM-10,
+    EXP-12."""
+    primitive = Primitive(name, frozenset({"rows"}), "numeric", "zero", True)
+    with pytest.raises(ValueError, match="Primitive names are ASCII lowercase"):
+        register_primitive(primitive, backends={"numpy": lambda *args: None})
+    assert name not in list_primitives()
+
+
+def test_equal_expressions_have_equal_names_and_types_count():
+    """Justification (persistent-format): ``1``, ``1.0`` and ``true`` compare
+    equal in Python but are three canonical names; equality, hashing and the
+    order of ``in`` values must follow the name, or catalogs keyed by
+    expression merge different names. Hand-written names hit it, example data
+    does not. Covers EXP-01, EXP-11, EXP-12."""
+    down = make_hop(SCHEMA, "customers", "orders.customer_id->customers", "to_many")
+    path = Path((down,))
+    constants = [1, 1.0, True, -0.0, 0.0]
+    aggregates = [
+        Aggregate("count", path, None, (Condition("amount", "==", v),))
+        for v in constants
+    ] + [Aggregate("quantile", path, "amount", params=(("q", v),)) for v in (1, 1.0)]
+    names = [a.name for a in aggregates]
+    assert len(set(names)) == len(names)
+    assert len(set(aggregates)) == len(aggregates)
+    for aggregate in aggregates:
+        parsed = parse(aggregate.name, SCHEMA, entity="customers")
+        assert parsed == aggregate
+        assert hash(parsed) == hash(aggregate)
+    forward = Condition("amount", "in", (1, 1.0, True))
+    backward = Condition("amount", "in", (True, 1.0, 1))
+    assert forward == backward
+    assert len(forward.value) == 3
+    first = Aggregate("count", path, None, (forward, Condition("amount", "==", 1)))
+    second = Aggregate("count", path, None, (Condition("amount", "==", 1), backward))
+    assert first.name == second.name
