@@ -92,6 +92,7 @@ VitePress highlights it and adds the copy button. Keep those lines unindented.
 | `RuleTree` | Landing page | A fitted relational tree drawn as nodes. Splits have an ink outline, the root has a coral ring, the taken branch is a thick coral curve, and the prediction leaf is filled with a light eucalyptus tint. Other leaves are dashed |
 | Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
 | `BlogIndex` | Blog | One row per post between hairlines: the date in coral monospace capitals on the left, the title in Instrument Serif and the summary in the secondary text color |
+| `VersionSwitcher` | Navigation bar and mobile menu of every documentation build | A pill-shaped select in monospace listing `X.Y (stable)`, older versions and `dev (unreleased)` |
 | `VersionBanner` | Every documentation build | Says when the reader is not on the stable version |
 
 <script setup>

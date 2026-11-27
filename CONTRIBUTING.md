@@ -90,7 +90,27 @@ Docstrings follow the [NumPy style](https://numpydoc.readthedocs.io/en/latest/fo
 Maintainers release by publishing a GitHub release with a `vX.Y.Z` tag. The
 package version comes from the tag. The release workflow builds the
 distribution, publishes it to TestPyPI and then to PyPI through trusted
-publishing, and the documentation workflow publishes `/X.Y/` and `/stable/`.
+publishing.
+
+Only after the package is on PyPI, the release workflow freezes the
+documentation:
+
+1. The documentation of the tag is built once and published at `/X.Y/`. It is
+   never rebuilt, so it keeps describing the code that was released. A patch
+   release (`vX.Y.1`) replaces `/X.Y/`.
+2. If `X.Y` is the newest released minor version, the same build is also
+   published at `/stable/`, the only documentation indexed by search engines.
+   A patch to an older line (`v0.1.3` after `v0.2.0`) does not touch `/stable/`.
+3. The docs workflow then runs on `main`, which rebuilds the landing site and
+   `/dev/` and updates `versions.json`.
+
+Readers pick a version with the selector in the navigation bar. It reads
+`versions.json` when the page loads, so frozen versions also list releases
+published after them, and it keeps the current page when it exists in the
+target version. Older versions and `/dev/` show a banner linking to the stable
+documentation. Pre-releases (`a`, `b`, `rc`) do not get a documentation
+version. To rebuild a frozen version by hand, run the Docs workflow with its
+tag as input.
 
 Before tagging, assemble the release notes and commit the result:
 
