@@ -42,7 +42,16 @@ function writeRootPublicFiles() {
 
   const sitemaps = [`${site}/sitemap.xml`]
   if (versions.length) sitemaps.push(`${site}/stable/sitemap.xml`)
-  const robots = ['User-agent: *', 'Allow: /', '', ...sitemaps.map((url) => `Sitemap: ${url}`)]
+  // Search engines and AI assistants are welcome; naming the assistant crawlers
+  // makes the intent explicit for operators that default to opting out.
+  const crawlers = ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended']
+  const robots = [
+    'User-agent: *',
+    'Allow: /',
+    '',
+    ...crawlers.flatMap((agent) => [`User-agent: ${agent}`, 'Allow: /', '']),
+    ...sitemaps.map((url) => `Sitemap: ${url}`),
+  ]
   writeFileSync(join(publicDir, 'robots.txt'), `${robots.join('\n')}\n`)
 }
 

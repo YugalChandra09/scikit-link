@@ -30,3 +30,11 @@ describe the development version and grow with the code.
 - [Contributing](./development/contributing): set up a development environment
   and run the checks.
 - [Release notes](./release-notes): what changed in each version.
+
+## Background
+
+- [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning):
+  the problem scikit-link solves and the main approaches.
+- [Comparison with other tools](https://scikit-link.rodrigo-arenas.com/compare/):
+  Featuretools, getML, skrub and relational deep learning.
+- [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap): what version 0.1 will include.

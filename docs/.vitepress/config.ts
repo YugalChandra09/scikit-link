@@ -17,7 +17,7 @@ const SITE = (process.env.DOCS_SITE_URL ?? 'https://scikit-link.rodrigo-arenas.c
 const BASE = IS_ROOT ? '/' : `/${VERSION}/`
 const REPOSITORY = 'https://github.com/rodrigo-arenas/scikit-link'
 const DESCRIPTION =
-  'Relational machine learning in Python: scikit-learn compatible estimators that learn from multi-table data.'
+  'Machine learning on multiple related tables in Python: scikit-learn estimators, readable relational features and leakage-safe cross-validation.'
 const GA_TAG = process.env.GOOGLE_ANALYTICS_TAG
 const DOCS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -97,6 +97,14 @@ const softwareJsonLd = {
   url: `${SITE}/`,
   codeRepository: REPOSITORY,
   programmingLanguage: 'Python',
+  keywords: [
+    'relational machine learning',
+    'multi-table machine learning',
+    'scikit-learn',
+    'feature engineering',
+    'deep feature synthesis',
+    'relational decision tree',
+  ].join(', '),
   license: 'https://opensource.org/license/mit',
   author: { '@type': 'Person', name: 'Rodrigo Arenas', url: 'https://rodrigo-arenas.com' },
 }
@@ -155,11 +163,19 @@ export default defineConfig({
     logo: '/brand/atlas-mark.svg',
     siteTitle: 'scikit-link',
     nav: IS_ROOT
-      ? [crossLink('Documentation', DOCS_HOME), { text: 'Blog', link: '/blog/' }]
+      ? [
+          crossLink('Documentation', DOCS_HOME),
+          { text: 'Relational ML', link: '/relational-machine-learning' },
+          { text: 'Compare', link: '/compare/', activeMatch: '/compare/' },
+          { text: 'Roadmap', link: '/roadmap' },
+          { text: 'Blog', link: '/blog/' },
+        ]
       : [
           { text: 'Guide', link: '/getting-started/installation', activeMatch: '/getting-started/' },
           { text: 'API', link: '/api/', activeMatch: '/api/' },
           { text: 'Release notes', link: '/release-notes' },
+          crossLink('Compare', `${SITE}/compare/`),
+          crossLink('Roadmap', `${SITE}/roadmap`),
           crossLink('Blog', `${SITE}/blog/`),
           versionMenu,
         ],
