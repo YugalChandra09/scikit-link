@@ -60,6 +60,12 @@ reader following a sample across tables. Backgrounds stay flat: no glow, no
 halos, no gradient or dot-grid backdrops and no drop shadows. Hover states move
 a card by a couple of pixels and darken its border, nothing more.
 
+Markdown tables have a rounded frame, small uppercase monospace headers, the
+first column in ink and no zebra stripes. A two-column table reads as term and
+description, so its first column takes 30% of the width. Example tables with
+only a few short values belong in a figure at their natural width, not in a
+full-width Markdown table.
+
 These choices draw on [Anthropic’s observations about repeated patterns in generated interfaces](https://claude.com/resources/articles/improving-frontend-design-through-skills)
 and [Nielsen Norman Group’s visual hierarchy principles](https://media.nngroup.com/media/articles/attachments/Principles_Visual_Design-A4.pdf).
 
@@ -93,7 +99,7 @@ VitePress highlights it and adds the copy button. Keep those lines unindented.
 
 | Component | Where | Use |
 | --- | --- | --- |
-| `RelationalExample` | Landing page, documentation home | Three small tables that follow one customer from rows to a feature. Use it, or the same pattern, when a guide introduces an aggregation |
+| `RelationalExample` | Landing page, documentation home | Three small sheets on a flat panel: `customers` and `orders` side by side (PK and FK marks, a dashed 1 → n link), a coral aggregation pill with an arrow, and the `features` sheet framed in eucalyptus. Sheets keep their natural width (about 15rem), so two-column tables never stretch across the page. Use it, or the same pattern, when a guide introduces an aggregation |
 | `RuleTree` | Landing page | A fitted relational tree drawn as nodes. Splits have an ink outline, the root has a coral ring, the taken branch is a thick coral curve, and the prediction leaf is filled with a light eucalyptus tint. Other leaves are dashed |
 | Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
 | `BlogIndex` | Blog | One row per post between hairlines: the date in coral monospace capitals on the left, the title in Instrument Serif and the summary in the secondary text color |
