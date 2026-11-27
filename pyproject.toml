@@ -1,0 +1,188 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scikit-link"
+dynamic = ["version"]
+description = "Relational machine learning on multi-table data, compatible with scikit-learn"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Rodrigo Arenas", email = "rodrigo.arenas456@gmail.com" }]
+keywords = [
+  "scikit-learn",
+  "relational learning",
+  "multi-table",
+  "feature engineering",
+  "relational database",
+  "machine learning",
+]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Typing :: Typed",
+]
+# Lower bounds are verified by the `tests_min` nox session (lowest-direct resolution).
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.13",
+  "scikit-learn>=1.8",
+  "narwhals>=2.0",
+  "duckdb>=1.4",
+]
+
+[project.optional-dependencies]
+# Table formats accepted as input. None of them is imported unless the user passes it.
+pandas = ["pandas>=2.2"]
+polars = ["polars>=1.30"]
+pyarrow = ["pyarrow>=18"]
+
+[project.urls]
+Homepage = "https://scikit-link.rodrigo-arenas.com/"
+Documentation = "https://scikit-link.rodrigo-arenas.com/stable/"
+Source = "https://github.com/rodrigo-arenas/scikit-link"
+Issues = "https://github.com/rodrigo-arenas/scikit-link/issues"
+Changelog = "https://scikit-link.rodrigo-arenas.com/stable/release-notes"
+
+[dependency-groups]
+test = ["pytest>=9.0.1", "pytest-cov>=7", "pytest-xdist>=3.8", "hypothesis>=6.150"]
+lint = ["ruff>=0.17", "codespell>=2.4"]
+types = ["mypy>=2.4"]
+# The site is built with Node (see docs/). Only what Python needs to feed it goes here.
+docs = ["griffe2md>=1.5"]
+dev = [
+  { include-group = "test" },
+  { include-group = "lint" },
+  { include-group = "types" },
+  { include-group = "docs" },
+  "nox>=2026.10.20",
+  "towncrier>=26.9",
+  "pre-commit>=4",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# --- Build -----------------------------------------------------------------
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/sklink/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sklink"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/tools", "/LICENSE", "/README.md", "/CITATION.cff", "/pyproject.toml"]
+
+# --- Lint and format -------------------------------------------------------
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["docs/node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "D", "NPY", "PD", "RUF", "PT", "TID", "PLC2701"]
+# PLC2701 (private names imported from other packages) is a preview rule. It keeps
+# scikit-learn internals out of the code base: only its public API may be used.
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests, tools and automation scripts are not public API: no docstring rules.
+"tests/**" = ["D"]
+"tools/**" = ["D"]
+"docs/**" = ["D"]
+"noxfile.py" = ["D"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.codespell]
+skip = "uv.lock,docs/package-lock.json,docs/node_modules,docs/.vitepress/dist,docs/.vitepress/cache"
+
+# --- Types -----------------------------------------------------------------
+
+[tool.mypy]
+strict = true
+files = ["src/sklink"]
+warn_unreachable = true
+
+# --- Tests -----------------------------------------------------------------
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib", "--doctest-modules"]
+testpaths = ["tests", "src/sklink"]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+  "slow: long-running test, not run by default",
+  "network: needs network access, not run by default",
+]
+
+[tool.coverage.run]
+source_pkgs = ["sklink"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "@overload"]
+
+# --- Changelog -------------------------------------------------------------
+
+[tool.towncrier]
+name = "scikit-link"
+package = "sklink"
+package_dir = "src"
+directory = "changelog.d"
+filename = "docs/content/release-notes.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## {version} ({project_date})"
+issue_format = "[#{issue}](https://github.com/rodrigo-arenas/scikit-link/issues/{issue})"
+underlines = ["", "", ""]
+
+[[tool.towncrier.type]]
+directory = "feature"
+name = "Features"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "bugfix"
+name = "Bug fixes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removal"
+name = "Deprecations and removals"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "doc"
+name = "Documentation"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "misc"
+name = "Maintenance"
+showcontent = true
