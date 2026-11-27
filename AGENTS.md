@@ -190,6 +190,14 @@ uv run nox -s tests
 - Examples default to static databases without dates and must run as written.
 - Give pages `title` and `description` front matter and one H1. Use relative
   internal links. Public documentation is written in clear, active English.
+- Pages that should be found before the first release (concepts, comparisons,
+  roadmap, blog) live in `docs/site/`, the only build indexed until `/stable/`
+  exists. Open each page with a one or two sentence answer, in bold, to the
+  question in its title.
+- Keep the one-line description identical in the README, the landing page and
+  the site configuration: "Machine learning on multiple related tables, with
+  the scikit-learn API." Code in the README marked as planned must become a
+  runnable example once the API exists.
 - For site changes, regenerate the API pages and build the site. The build fails
   on dead internal links:
 

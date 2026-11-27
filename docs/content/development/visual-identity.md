@@ -1,6 +1,6 @@
 ---
 title: Visual identity
-description: Use the Atlas latente artwork and color roles in scikit-link documentation, diagrams and plots.
+description: Use the Atlas latente artwork, color roles, page layouts and components in the scikit-link website, documentation, diagrams and plots.
 ---
 
 # Visual identity
@@ -57,6 +57,72 @@ reader following a sample across tables.
 
 These choices draw on [Anthropic’s observations about repeated patterns in generated interfaces](https://claude.com/resources/articles/improving-frontend-design-through-skills)
 and [Nielsen Norman Group’s visual hierarchy principles](https://media.nngroup.com/media/articles/attachments/Principles_Visual_Design-A4.pdf).
+
+## Landing page
+
+The landing page (`docs/site/index.md`, styles in `home.css`) reads as one
+editorial column of numbered sections. Keep this order when adding content:
+
+1. **Hero.** A status pill (coral dot, three facts separated by `·`), the
+   headline in Instrument Serif with one italic phrase, a two-sentence answer
+   to "what is this", one filled ink button for the documentation, plain
+   underlined links for secondary actions, and the install command as a code
+   block with a copy button. The full illustration sits beside the copy.
+2. **Numbered sections.** Each starts with a kicker in coral monospace capitals
+   (`01 · The idea`), a serif heading and a short paragraph. Sections are
+   separated by a hairline rule, not by background bands.
+3. **Split sections.** Copy on one side and a figure or tabbed code on the
+   other, alternating sides. Figures and code panels get a soft ink shadow so
+   they read as objects on the page.
+4. **Learn more index.** A list of rows (serif title, gray summary, coral
+   arrow) instead of cards. Each row links to an indexable page.
+5. **Closing band.** The only filled block on the page: ink background with a
+   faint dot grid, paper text, the italic phrase in coral and one call to
+   action.
+
+Markdown inside the landing page's HTML (code blocks, `::: code-group`) must be
+wrapped in an element with the `vp-doc` class and separated by blank lines, so
+VitePress highlights it and adds the copy button. Keep those lines unindented.
+
+## Components
+
+| Component | Where | Use |
+| --- | --- | --- |
+| `RelationalExample` | Landing page, documentation home | Three small tables that follow one customer from rows to a feature. Use it, or the same pattern, when a guide introduces an aggregation |
+| `RuleTree` | Landing page | A fitted relational tree drawn as nodes. Splits have an ink outline, the root has a coral ring, the taken branch is a thick coral curve, and the prediction leaf is filled with a light eucalyptus tint. Other leaves are dashed |
+| Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
+| `VersionBanner` | Every documentation build | Says when the reader is not on the stable version |
+
+<script setup>
+import RuleTree from '../../.vitepress/theme/components/RuleTree.vue'
+</script>
+
+<RuleTree />
+
+## Documentation pages
+
+The documentation and the indexable pages of the landing site share
+`custom.css`:
+
+- **Lead paragraph.** The paragraph after the H1 is slightly larger. Start it
+  with the answer to the page's question in bold, so search engines and
+  assistants can quote it.
+- **Headings.** H1 and H2 in Instrument Serif; H3 in the sans serif, semibold.
+  H2 has space above it instead of a top border.
+- **Tables.** One rounded frame with a hairline, a quiet header in the soft
+  background and no zebra stripes. The first column is the row label.
+- **Code.** Rounded blocks with a hairline in both themes. Use `::: code-group`
+  for alternatives (two APIs, or code and its output).
+- **Notes.** `info`, `tip`, `warning` and `danger` containers have a colored left
+  rule on the alternate background: brand for info, eucalyptus for tips and the
+  semantic colors for warnings and errors.
+- **Glossaries.** Definition lists, with the term in ink and the definition in
+  the secondary text color.
+- **Wide pages.** Comparison pages set `pageClass: wide-page` and
+  `aside: false`. The table gets the full width and the scikit-link column is
+  tinted with the brand color.
+- **Navigation.** The top bar is translucent with a blur, and the active
+  sidebar item is marked in coral.
 
 ## Plotting examples
 
