@@ -1,0 +1,60 @@
+"""Exceptions and warnings raised by scikit-link.
+
+Every exception also derives from the standard exception a scikit-learn user
+would expect (``ValueError`` or ``RuntimeError``), so code that catches the
+standard type keeps working. Messages name tables, columns, relationships or
+expressions and never contain row values.
+"""
+
+__all__ = [
+    "BackendError",
+    "DetachedDatabaseError",
+    "IntegrityError",
+    "LeakageWarning",
+    "PerformanceWarning",
+    "SchemaError",
+    "SklinkError",
+    "SklinkWarning",
+    "UnknownEntityError",
+    "VisibilityError",
+]
+
+
+class SklinkError(Exception):
+    """Base class of every exception raised by scikit-link."""
+
+
+class SchemaError(SklinkError, ValueError):
+    """A table, column, relationship or expression does not match the schema."""
+
+
+class IntegrityError(SklinkError, ValueError):
+    """The data violates a declared key or relationship."""
+
+
+class VisibilityError(SklinkError, ValueError):
+    """A model is evaluated under a visibility policy it was not fitted with."""
+
+
+class UnknownEntityError(SklinkError, ValueError):
+    """Keys of the population table do not exist in the entity table."""
+
+
+class DetachedDatabaseError(SklinkError, RuntimeError):
+    """An estimator was used after :func:`sklink.detach` without a new database."""
+
+
+class BackendError(SklinkError, RuntimeError):
+    """The evaluation backend is unavailable or failed."""
+
+
+class SklinkWarning(UserWarning):
+    """Base class of every warning emitted by scikit-link."""
+
+
+class LeakageWarning(SklinkWarning):
+    """A configuration may leak information between samples or from the future."""
+
+
+class PerformanceWarning(SklinkWarning):
+    """An operation is likely to be slow or memory hungry."""
