@@ -238,7 +238,7 @@ docs/.vitepress/cache/
 .vscode/
 
 # Generated before each documentation build
-docs/content/api/sklink*.md
+docs/content/api/*.md
 docs/site/public/brand/
 docs/site/public/versions.json
 docs/site/public/robots.txt

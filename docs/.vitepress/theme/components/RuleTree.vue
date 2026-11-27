@@ -7,7 +7,7 @@
   <figure class="rule-tree" aria-labelledby="rule-tree-caption">
     <div class="node root">
       <span class="label">split</span>
-      <code>count(orders[type == 'express' &amp; amount &gt; 137.5]) &gt; 2.5</code>
+      <code>count(orders[amount &gt; 137.5 &amp; type == 'express']) &gt; 2.5</code>
     </div>
     <svg class="links" viewBox="0 0 400 56" preserveAspectRatio="none" aria-hidden="true">
       <path class="no" d="M200 0 C200 28 100 28 100 56" />
@@ -18,7 +18,7 @@
         <span class="edge">no</span>
         <div class="node">
           <span class="label">split</span>
-          <code>customers.country in {'CO', 'PE'}</code>
+          <code>country in {'CO', 'PE'}</code>
         </div>
         <div class="leaves">
           <div class="leaf"><span class="edge">yes</span>standard</div>

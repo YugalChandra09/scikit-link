@@ -17,11 +17,12 @@ cross-validation free of leakage between folds.
 [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning) ·
 [Comparison with Featuretools, getML and skrub](https://scikit-link.rodrigo-arenas.com/compare/) ·
 [Benchmarks](https://scikit-link.rodrigo-arenas.com/benchmarks) ·
+[Documentation](https://scikit-link.rodrigo-arenas.com/dev/) ·
 [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap)
 
 > [!NOTE]
-> scikit-link is in early development and has no release yet. The examples
-> below show the planned API for the first release. To follow progress, watch the
+> scikit-link is in early development and has no release yet. The example below
+> runs on the development version, and its output was produced by running it. The API can still change before the first release; watch the
 > repository for releases.
 
 ## The problem
@@ -34,55 +35,42 @@ set.
 
 scikit-link does that step for you, inside a normal scikit-learn workflow.
 
-## Planned API
-
-> [!IMPORTANT]
-> Not implemented yet. This is the design for the first release and it can still
-> change.
+## Example
 
 ```python
-import sklink
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import cross_val_score
 from sklearn.pipeline import make_pipeline
+from sklink.datasets import make_relational_classification
 from sklink.feature_extraction import RelationalFeaturizer
+from sklink.inspection import export_text
 from sklink.tree import RelationalDecisionTreeClassifier
 
-db = sklink.Database(
-    tables={"customers": customers, "orders": orders, "products": products},
-    primary_keys={"customers": "id", "orders": "id", "products": "id"},
-    relationships=[
-        ("orders.customer_id", "customers.id"),
-        ("orders.product_id", "products.id"),
-    ],
-)
-X = customers[["id"]]  # one row per sample
-y = labels["is_premium"]
+# A Database of customers, orders, order items and products, and X with one
+# row per customer. Build your own with sklink.Database(tables=...,
+# primary_keys=..., relationships=[("orders.customer_id", "customers.id")]).
+db, X, y = make_relational_classification(1000, signal="conditional", random_state=0)
 
 # 1. Relational features for any scikit-learn estimator.
 pipe = make_pipeline(
-    RelationalFeaturizer(
-        database=db, entity="customers", key="id", max_relationship_depth=2
-    ),
+    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
     HistGradientBoostingClassifier(),
 )
-cross_val_score(pipe, X, y, cv=5)
-# Features such as mean(orders.amount), count(orders[type == 'express']),
-# mode(orders.products.category)
+print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
-# 2. A decision tree that learns rules across tables.
+# 2. A decision tree that learns conditions across tables.
 tree = RelationalDecisionTreeClassifier(
-    database=db, entity="customers", key="id", max_depth=3
+    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
 )
-tree.fit(X, y)
+print(export_text(tree.fit(X, y)))
 ```
 
-A fitted relational tree reads like this:
-
+<!-- output -->
 ```text
-|--- count(orders[type == 'express' & amount > 137.5]) <= 2.5
+accuracy 0.959
+|--- exists(orders[amount > 100.06 & type == 'express']) <= 0.500
 |   |--- class: 0
-|--- count(orders[type == 'express' & amount > 137.5]) >  2.5
+|--- exists(orders[amount > 100.06 & type == 'express']) >  0.500
 |   |--- class: 1
 ```
 
@@ -94,11 +82,11 @@ A fitted relational tree reads like this:
 | The scikit-learn tools you know | Designed for `Pipeline`, `GridSearchCV`, `cross_validate`, `BaggingClassifier`, `CalibratedClassifierCV` and `permutation_importance`, without wrappers. |
 | A score you can trust | During `fit`, aggregations are learned only from rows reachable from the training samples. Dates are optional; when you declare a cutoff, nothing after it is used. |
 | A model you can explain | Every feature and every split has a readable name, like `count(orders[type == 'express'])`. |
-| Run it anywhere | CPU only, pure Python wheel, DuckDB under the hood. No GPU, PyTorch, Docker or server. |
+| Run it anywhere | CPU only, pure Python wheel, NumPy under the hood. No GPU, PyTorch, Docker or server. |
 
 ## How it compares
 
-| | scikit-link (planned) | Featuretools | getML community | skrub |
+| | scikit-link (in development) | Featuretools | getML community | skrub |
 |---|---|---|---|---|
 | scikit-learn estimator API | Yes | Partial | No | Yes |
 | Learns conditions inside aggregations | Yes | No | Paid editions | No |

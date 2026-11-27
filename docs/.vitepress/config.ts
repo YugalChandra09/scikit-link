@@ -49,10 +49,39 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: 'Overview', link: '/' },
       { text: 'Installation', link: '/getting-started/installation' },
+      { text: 'Quickstart', link: '/getting-started/quickstart' },
+      { text: 'Core concepts', link: '/getting-started/concepts' },
+    ],
+  },
+  {
+    text: 'Tutorials',
+    items: [
+      { text: 'Learning path', link: '/tutorials/' },
+      { text: '1. Describe your database', link: '/tutorials/describe-your-database' },
+      { text: '2. Relational features', link: '/tutorials/relational-features' },
+      { text: '3. Relational decision trees', link: '/tutorials/relational-decision-trees' },
+      { text: '4. Relational random forests', link: '/tutorials/relational-random-forests' },
+      { text: '5. Time and cutoffs', link: '/tutorials/time-and-cutoffs' },
+      { text: '6. Model selection', link: '/tutorials/model-selection' },
+      { text: '7. Inspect and explain', link: '/tutorials/inspect-and-explain' },
+      { text: '8. Save and deploy', link: '/tutorials/save-and-deploy' },
+      { text: '9. Custom primitives', link: '/tutorials/custom-primitives' },
+    ],
+  },
+  {
+    text: 'Cookbook',
+    collapsed: false,
+    items: [
+      { text: 'All recipes', link: '/cookbook/' },
+      { text: 'Loading data', link: '/cookbook/loading-data' },
+      { text: 'Pipelines', link: '/cookbook/pipelines' },
+      { text: 'Evaluation and tuning', link: '/cookbook/evaluation' },
+      { text: 'Interpretation', link: '/cookbook/interpretation' },
     ],
   },
   {
     text: 'API reference',
+    collapsed: true,
     items: [{ text: 'Reference overview', link: '/api/' }, ...apiSidebarItems()],
   },
   {
@@ -100,6 +129,56 @@ function pagePath(relativePath: string) {
   return relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
 }
 
+const SECTION_NAMES: Record<string, string> = {
+  'getting-started': 'Getting started',
+  tutorials: 'Tutorials',
+  cookbook: 'Cookbook',
+  api: 'API reference',
+  development: 'Development',
+  blog: 'Blog',
+  compare: 'Compare',
+}
+
+// Structured data for search engines and assistants: a BlogPosting for each post,
+// a TechArticle for each documentation page, and the breadcrumb that leads to it.
+function articleJsonLd(pageData: { title: string; description: string; frontmatter: Record<string, any> }, path: string) {
+  if (!path || pageData.frontmatter.layout === 'home') return undefined
+  const url = `${SITE}${CANONICAL_BASE}${path}`
+  const segments = path.split('/').filter(Boolean)
+  const section = segments.length > 1 || path.endsWith('/') ? segments[0] : undefined
+  const crumbs = [{ name: IS_ROOT ? 'scikit-link' : 'Documentation', url: `${SITE}${CANONICAL_BASE}` }]
+  // Only sections with an index page get a crumb of their own.
+  const sectionIndex = section && join(DOCS_ROOT, IS_ROOT ? 'site' : 'content', section, 'index.md')
+  if (section && SECTION_NAMES[section] && path !== `${section}/` && existsSync(sectionIndex as string)) {
+    crumbs.push({ name: SECTION_NAMES[section], url: `${SITE}${CANONICAL_BASE}${section}/` })
+  }
+  crumbs.push({ name: pageData.title, url })
+  const isPost = IS_ROOT && section === 'blog' && path !== 'blog/'
+  const date = pageData.frontmatter.date ? new Date(pageData.frontmatter.date).toISOString().slice(0, 10) : undefined
+  const article = {
+    '@type': isPost ? 'BlogPosting' : 'TechArticle',
+    headline: pageData.title,
+    description: pageData.description || DESCRIPTION,
+    url,
+    mainEntityOfPage: url,
+    inLanguage: 'en',
+    author: { '@type': 'Person', name: 'Rodrigo Arenas', url: 'https://rodrigo-arenas.com' },
+    publisher: { '@type': 'Person', name: 'Rodrigo Arenas' },
+    about: { '@type': 'SoftwareSourceCode', name: 'scikit-link', codeRepository: REPOSITORY, programmingLanguage: 'Python' },
+    ...(date ? { datePublished: date } : {}),
+  }
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((crumb, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: crumb.name,
+      item: crumb.url,
+    })),
+  }
+  return { '@context': 'https://schema.org', '@graph': [article, breadcrumb] }
+}
+
 export default defineConfig({
   lang: 'en-US',
   title: 'scikit-link',
@@ -137,12 +216,15 @@ export default defineConfig({
     if (pageData.isNotFound) return []
     const path = pagePath(pageData.relativePath)
     const title = pageData.title ? `${pageData.title} | scikit-link` : 'scikit-link'
-    return [
+    const head: HeadConfig[] = [
       ['link', { rel: 'canonical', href: `${SITE}${CANONICAL_BASE}${path}` }],
       ['meta', { property: 'og:url', content: `${SITE}${BASE}${path}` }],
       ['meta', { property: 'og:title', content: title }],
       ['meta', { property: 'og:description', content: pageData.description || DESCRIPTION }],
     ]
+    const jsonLd = articleJsonLd(pageData, path)
+    if (jsonLd) head.push(['script', { type: 'application/ld+json' }, JSON.stringify(jsonLd)])
+    return head
   },
 
   themeConfig: {
@@ -159,13 +241,20 @@ export default defineConfig({
           { text: 'Blog', link: '/blog/' },
         ]
       : [
-          { text: 'Guide', link: '/getting-started/installation', activeMatch: '/getting-started/' },
+          { text: 'Get started', link: '/getting-started/quickstart', activeMatch: '/getting-started/' },
+          { text: 'Tutorials', link: '/tutorials/', activeMatch: '/tutorials/' },
+          { text: 'Cookbook', link: '/cookbook/', activeMatch: '/cookbook/' },
           { text: 'API', link: '/api/', activeMatch: '/api/' },
-          { text: 'Release notes', link: '/release-notes' },
-          crossLink('Compare', `${SITE}/compare/`),
-          crossLink('Benchmarks', `${SITE}/benchmarks`),
-          crossLink('Roadmap', `${SITE}/roadmap`),
-          crossLink('Blog', `${SITE}/blog/`),
+          {
+            text: 'Project',
+            items: [
+              { text: 'Release notes', link: '/release-notes' },
+              crossLink('Compare', `${SITE}/compare/`),
+              crossLink('Benchmarks', `${SITE}/benchmarks`),
+              crossLink('Roadmap', `${SITE}/roadmap`),
+              crossLink('Blog', `${SITE}/blog/`),
+            ],
+          },
         ],
     sidebar: IS_ROOT ? undefined : docsSidebar,
     socialLinks: [{ icon: 'github', link: REPOSITORY }],
@@ -187,7 +276,11 @@ export default defineConfig({
       __SITE_URL__: JSON.stringify(SITE),
       __RELEASED__: JSON.stringify(released),
     },
-    // llms.txt and llms-full.txt of the stable docs, for assistants that read the site.
-    plugins: VERSION === 'stable' ? [llmstxt()] : [],
+    // llms.txt and llms-full.txt for assistants that read the site: the landing
+    // site with its tutorial posts, the stable docs, and the development docs
+    // until a release exists.
+    plugins: IS_ROOT || VERSION === 'stable' || (VERSION === 'dev' && !released.length)
+      ? [llmstxt({ excludeBlog: !IS_ROOT })]
+      : [],
   },
 })

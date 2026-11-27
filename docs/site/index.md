@@ -51,30 +51,32 @@ pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
     <li><b>Relational features.</b> <code>RelationalFeaturizer</code> turns the database into readable columns for any scikit-learn estimator, inside a <code>Pipeline</code>.</li>
     <li><b>Relational trees and forests.</b> Splits are conditions on related rows, learned during <code>fit</code> instead of listed by hand.</li>
   </ol>
-  <p class="atlas-note">Planned API for the first release. Not implemented yet.</p>
+  <p class="atlas-note">Runs on the development version. The output tab shows what both scripts print.</p>
 </div>
 <div class="atlas-split-code vp-doc">
 
 ::: code-group
 
+```python [data.py]
+from sklink.datasets import make_relational_classification
+
+# A Database of customers, orders, order items and products, and X with one
+# row per customer. Build your own with sklink.Database(tables=...,
+# primary_keys=..., relationships=[("orders.customer_id", "customers.id")]).
+db, X, y = make_relational_classification(1000, signal="conditional", random_state=0)
+```
+
 ```python [featurizer.py]
-import sklink
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklink.feature_extraction import RelationalFeaturizer
 
-db = sklink.Database(
-    tables={"customers": customers, "orders": orders},
-    primary_keys={"customers": "id", "orders": "id"},
-    relationships=[("orders.customer_id", "customers.id")],
-)
-
 pipe = make_pipeline(
-    RelationalFeaturizer(database=db, entity="customers", key="id"),
+    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
     HistGradientBoostingClassifier(),
 )
-cross_val_score(pipe, customers[["id"]], y, cv=5)
+print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 ```python [tree.py]
@@ -82,20 +84,17 @@ from sklink.inspection import export_text
 from sklink.tree import RelationalDecisionTreeClassifier
 
 tree = RelationalDecisionTreeClassifier(
-    database=db, entity="customers", key="id", max_depth=2
+    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
 )
-tree.fit(customers[["id"]], y)
-print(export_text(tree))
+print(export_text(tree.fit(X, y)))
 ```
 
 ```text [output]
-|--- count(orders[type == 'express' & amount > 137.5]) <= 2.5
-|   |--- customers.country in {'CO', 'PE'}
-|   |   |--- class: standard
-|   |--- customers.country not in {'CO', 'PE'}
-|   |   |--- class: premium
-|--- count(orders[type == 'express' & amount > 137.5]) >  2.5
-|   |--- class: premium
+accuracy 0.959
+|--- exists(orders[amount > 100.06 & type == 'express']) <= 0.500
+|   |--- class: 0
+|--- exists(orders[amount > 100.06 & type == 'express']) >  0.500
+|   |--- class: 1
 ```
 
 :::
@@ -129,7 +128,7 @@ print(export_text(tree))
       <span class="atlas-step-num">2</span>
       <h3>Search aggregations</h3>
       <p>Counts, means, modes and shares along each relationship, with conditions on the values of related rows.</p>
-      <code class="atlas-step-sample">mean(orders[type == 'express'].amount)</code>
+      <code class="atlas-step-sample">mean(orders.amount[type == 'express'])</code>
     </li>
     <li>
       <span class="atlas-step-num">3</span>
@@ -147,7 +146,7 @@ print(export_text(tree))
   </div>
   <div>
     <h2>Project status</h2>
-    <p>scikit-link is in early development. The first estimators are being built for use in pipelines, cross-validation and hyperparameter search. The documentation tracks the development version.</p>
+    <p>scikit-link is in early development, without a release on PyPI yet. The development version already has the featurizer, relational trees and forests, temporal validation and inspection tools, and the documentation tracks it.</p>
   </div>
 </section>
 

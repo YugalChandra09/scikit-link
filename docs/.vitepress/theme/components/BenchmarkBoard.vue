@@ -50,6 +50,7 @@ const fmtTime = (s?: number | null) => (s == null ? '—' : s < 60 ? `${s.toFixe
         <ul class="facts">
           <li><b>{{ b.dataset.tables.length }}</b> tables</li>
           <li v-if="b.dataset.n_entities"><b>{{ b.dataset.n_entities.toLocaleString('en-US') }}</b> entities</li>
+          <li v-if="b.dataset.n_samples && b.dataset.n_samples !== b.dataset.n_entities"><b>{{ b.dataset.n_samples.toLocaleString('en-US') }}</b> samples</li>
           <li><b>{{ metricLabel[b.metric.name] ?? b.metric.name }}</b> {{ b.metric.higher_is_better ? 'higher' : 'lower' }} is better</li>
           <li>{{ b.protocol.split }} split</li>
         </ul>

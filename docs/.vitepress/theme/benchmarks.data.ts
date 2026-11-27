@@ -14,6 +14,7 @@ export interface BenchmarkResult {
   fit_seconds?: number | null
   peak_memory_mb?: number | null
   n_features?: number | null
+  params?: { splits_digest?: string; [name: string]: unknown }
 }
 
 export interface Benchmark {
@@ -25,6 +26,8 @@ export interface Benchmark {
     source?: string
     url?: string
     n_entities?: number
+    // Samples of the task; more than n_entities when an entity has several cutoffs.
+    n_samples?: number
     tables: { name: string; rows: number; columns: number }[]
   }
   metric: { name: string; higher_is_better: boolean }

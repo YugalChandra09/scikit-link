@@ -13,9 +13,10 @@ scikit-link is a Python library for machine learning on relational data: several
 tables linked by keys, such as customers, their orders and the products in those
 orders. Its estimators follow the scikit-learn API.
 
-::: info Early development
-There is no release yet and the estimators are still being built. These pages
-describe the development version and grow with the code.
+::: info Development version
+There is no release on PyPI yet. These pages document the development version,
+which already includes the featurizer, relational trees and forests, temporal
+validation and the inspection tools.
 :::
 
 ## From tables to features
@@ -25,10 +26,12 @@ describe the development version and grow with the code.
 ## Where to start
 
 <LinkGrid :links="[
-  { icon: 'install', tag: 'Start', title: 'Installation', text: 'Install the development version and check your environment.', href: '/getting-started/installation' },
-  { icon: 'api', tag: 'Reference', title: 'API reference', text: 'Generated from the docstrings of the package.', href: '/api/' },
+  { icon: 'install', tag: 'Start', title: 'Quickstart', text: 'Two models on a small shop database in five minutes.', href: '/getting-started/quickstart' },
+  { icon: 'concepts', tag: 'Concepts', title: 'Core concepts', text: 'Database, entity, key, expressions and leakage in one page.', href: '/getting-started/concepts' },
+  { icon: 'roadmap', tag: 'Learn', title: 'Tutorials', text: 'From your tables to trees, forests, time and deployment.', href: '/tutorials/' },
+  { icon: 'changes', tag: 'Recipes', title: 'Cookbook', text: 'Short, runnable answers to common tasks.', href: '/cookbook/' },
+  { icon: 'api', tag: 'Reference', title: 'API reference', text: 'Every public class and function, grouped by task.', href: '/api/' },
   { icon: 'contribute', tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
-  { icon: 'changes', tag: 'Changes', title: 'Release notes', text: 'What changed in each version.', href: '/release-notes' },
 ]" />
 
 ## Background

@@ -84,6 +84,18 @@ scikit-link covers the first two approaches with the scikit-learn API:
 scikit-link is in early development. See the [roadmap](./roadmap) and the
 [comparison with other libraries](./compare/).
 
+## Further reading
+
+- [How to train a scikit-learn model on multiple tables](./blog/scikit-learn-multiple-tables),
+  a step-by-step tutorial from `groupby` to a relational tree.
+- [Relational decision trees](./blog/relational-decision-trees): how splits
+  learn conditions on related tables.
+- [Data leakage in multi-table feature engineering](./blog/leakage-multi-table-features),
+  measured on a dataset where the future contradicts the past.
+- [8 relational feature recipes for Python](./blog/relational-feature-recipes).
+- The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/),
+  from installation to random forests and custom primitives.
+
 ## Glossary
 
 - **Entity table**: The table with one row per sample, such as `customers`.
