@@ -107,8 +107,8 @@ print(calibrated.predict_proba(X.iloc[:2]).round(3))
 
 <!-- output -->
 ```text
-[[0.079 0.921]
- [0.936 0.064]]
+[[0.082 0.918]
+ [0.933 0.067]]
 ```
 
 ## Bagging and other meta-estimators that use arrays
@@ -132,7 +132,7 @@ print(f"{cross_val_score(bagging, X, y, cv=3).mean():.3f}")
 
 <!-- output -->
 ```text
-0.945
+0.923
 ```
 
 ## Stacking a featurizer pipeline and a relational tree

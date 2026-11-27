@@ -108,8 +108,8 @@ for max_features in ["sqrt", 0.5]:
 
 <!-- output -->
 ```text
-sqrt 0.820
-0.5 0.904
+sqrt 0.824
+0.5 0.912
 ```
 
 Tune it together with `max_conditions` in a search, as shown in
@@ -130,10 +130,10 @@ for table, importance in aggregate_importances(forest, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.642
-customers    0.289
-noise_1      0.037
-noise_0      0.032
+orders       0.657
+customers    0.281
+noise_1      0.035
+noise_0      0.028
 ```
 
 Impurity-based importances are computed on training data and favour
@@ -150,16 +150,16 @@ the trees, weighted by how much each one contributed.
 from sklink.inspection import explain
 
 explanation = explain(forest, X_test.iloc[:1])[0]
-print("probabilities:", explanation["value"])
+print("probabilities:", [round(p, 3) for p in explanation["value"]])
 for item in explanation["contributions"][:3]:
     print(f"{item['contribution']:.2f}  {item['expression']} = {item['value']}")
 ```
 
 <!-- output -->
 ```text
-probabilities: [0.955, 0.045]
+probabilities: [0.962, 0.038]
 0.12  proportion(orders[type == 'pickup']) = 0.0
-0.03  proportion(orders[noise_child_2 <= 0.575 & type == 'pickup']) = 0.0
+0.03  proportion(orders[amount > 42.8 & type == 'pickup']) = 0.0
 0.03  mean(orders.amount[amount > 100.86 & type == 'express']) = None
 ```
 

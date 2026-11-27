@@ -67,7 +67,7 @@ print(export_text(tree.fit(X, y)))
 
 <!-- output -->
 ```text
-accuracy 0.959
+accuracy 0.962
 |--- exists(orders[amount > 100.06 & type == 'express']) <= 0.500
 |   |--- class: 0
 |--- exists(orders[amount > 100.06 & type == 'express']) >  0.500

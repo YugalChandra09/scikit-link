@@ -196,6 +196,8 @@ uv run nox -s tests-3.12
 - Versions are produced by building with `DOCS_VERSION` and deploying to a folder.
   Do not copy release folders by hand or hard-code a stable version or version list.
 - Examples default to static databases without dates and must run as written.
+  Output blocks come from `docs/scripts/check_examples.py --update`, never from
+  hand edits; after a library change, rerun it and check numbers quoted in prose.
 - Give pages `title` and `description` front matter and one H1. Use relative
   internal links. Public documentation is written in clear, active English.
 - Pages that should be found before the first release (concepts, comparisons,

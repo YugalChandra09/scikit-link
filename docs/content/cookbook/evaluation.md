@@ -118,7 +118,7 @@ print(f"{search.best_score_:.3f}")
 <!-- output -->
 ```text
 {'max_conditions': 1, 'max_features': 0.5, 'min_samples_leaf': 1}
-0.974
+0.975
 ```
 
 ## Featurizer or relational tree?
@@ -159,5 +159,5 @@ for name, model in candidates.items():
 <!-- output -->
 ```text
 featurizer + boosting  0.991
-relational tree        0.971
+relational tree        0.964
 ```

@@ -272,7 +272,7 @@ that are not in the database, such as the result of a previous model. Set
 | `entity` | `None` | Table the samples belong to |
 | `key` | `None` | Column(s) of `X` with the entity key, by name or position. `None` uses the columns named like the primary key |
 | `time` | `None` | Column of `X` with each sample's cutoff. See [time and cutoffs](./time-and-cutoffs) |
-| `max_relationship_depth` | `3` | Relationships a path may follow |
+| `max_relationship_depth` | `2` | Relationships a path may follow |
 | `primitives` | `"default"` | Aggregations to apply |
 | `conditional` | `False` | Aggregate numeric columns per frequent category |
 | `max_categories` | `10` | Frequent categories per column that get their own features |

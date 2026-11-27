@@ -174,9 +174,9 @@ count(orders[amount > 100.0 & type == 'express'])
 |   |--- mean(orders.amount[amount > 92.92 & type == 'express']) >  100.000
 |   |   |--- truncated branch of depth 2
 |--- count(orders[amount > 99.94 & type == 'express']) >  2.000
-|   |--- count(orders[amount > 100.2 & type == 'express']) <= 5.500
+|   |--- count(orders[amount > 100.1 & type == 'express']) <= 5.500
 |   |   |--- truncated branch of depth 2
-|   |--- count(orders[amount > 100.2 & type == 'express']) >  5.500
+|   |--- count(orders[amount > 100.1 & type == 'express']) >  5.500
 |   |   |--- truncated branch of depth 2
 ```
 

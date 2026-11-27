@@ -38,6 +38,7 @@ activate the environment. All commands work the same on Windows, macOS and Linux
 | `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
+| `uv run nox -s docs_examples` | Run the examples of the README and the docs and compare what they print with the page (`-- --update` rewrites the output blocks) |
 
 While iterating, run only what your change affects:
 
@@ -77,6 +78,9 @@ The site is a [VitePress](https://vitepress.dev/) project in `docs/`:
   published under `/dev/`, `/stable/` and `/X.Y/`.
 - `docs/content/api/` is generated from the docstrings by
   `docs/scripts/build_api.py`. Edit the docstring, not the page.
+- Python blocks of a page run in order by `docs/scripts/check_examples.py`. A
+  `text` block after an `<!-- output -->` line, or titled `[output]` in a code
+  group, holds what the code above prints. `<!-- skip -->` skips the next block.
 
 ```bash
 uv run python docs/scripts/build_api.py

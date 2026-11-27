@@ -41,11 +41,11 @@ print(importances.head(5).round(3))
 
 <!-- output -->
 ```text
-x_root_1                                                         0.222
-proportion(orders[type == 'pickup'])                             0.032
-mean(orders.amount[amount > 103.32 & type == 'express'])         0.013
-mean(orders.amount[amount > 88.84 & type == 'express'])          0.013
-proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])    0.013
+x_root_1                                                    0.216
+proportion(orders[type == 'pickup'])                        0.030
+mean(orders.amount[amount > 103.32 & type == 'express'])    0.013
+mean(orders.amount[amount > 88.84 & type == 'express'])     0.013
+exists(orders[amount > 99.96 & type == 'express'])          0.013
 Name: importance, dtype: float64
 ```
 
@@ -65,11 +65,11 @@ print(sorted(set(expressions["column"].dropna())))
 <!-- output -->
 ```text
 table
-orders         329
+orders         332
 customers        4
 order_items      3
 Name: count, dtype: int64
-['amount', 'noise_child_0', 'noise_child_2', 'noise_root_0', 'noise_root_1', 'quantity', 'x_root_0', 'x_root_1']
+['amount', 'noise_child_0', 'noise_child_2', 'noise_root_0', 'noise_root_1', 'x_root_0', 'x_root_1']
 ```
 
 ## Most important featurizer columns
@@ -130,11 +130,11 @@ print(pd.DataFrame(rows))
 
 <!-- output -->
 ```text
-   customer_id  probability                           main_reason
-0            0        0.967                              x_root_1
-1            1        0.033                              x_root_1
-2            2        1.000  proportion(orders[type == 'pickup'])
-3            3        1.000  proportion(orders[type == 'pickup'])
+   customer_id  probability main_reason
+0            0        0.967    x_root_1
+1            1        0.100    x_root_1
+2            2        1.000    x_root_1
+3            3        1.000    x_root_1
 ```
 
 ## Rules to JSON

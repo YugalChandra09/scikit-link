@@ -62,7 +62,7 @@ print(featurizer.get_feature_names_out()[:6])
 
 <!-- output -->
 ```text
-(24, 40)
+(24, 25)
 ['region' 'segment' 'count(orders)' "count(orders[type == 'express'])"
  "count(orders[type == 'pickup'])" "count(orders[type == 'standard'])"]
 ```

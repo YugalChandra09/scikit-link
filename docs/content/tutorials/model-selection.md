@@ -98,7 +98,7 @@ print(f"ROC AUC {search.best_score_:.3f}")
 <!-- output -->
 ```text
 {'max_conditions': 2, 'max_depth': 4, 'min_samples_leaf': 10}
-ROC AUC 0.969
+ROC AUC 0.971
 ```
 
 For forests, add `max_features` to the grid. `RandomizedSearchCV` and the
@@ -119,7 +119,7 @@ for name in ["test_accuracy", "test_roc_auc"]:
 <!-- output -->
 ```text
 test_accuracy: 0.932
-test_roc_auc: 0.969
+test_roc_auc: 0.971
 ```
 
 ## Choosing the splitter

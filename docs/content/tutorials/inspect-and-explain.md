@@ -113,8 +113,8 @@ for by in ["table", "primitive"]:
 
 <!-- output -->
 ```text
-table {'orders': 0.76, 'customers': 0.24, 'order_items': 0.0}
-primitive {'mean': 0.38, 'attribute': 0.24, 'proportion': 0.22, 'sum': 0.08}
+table {'orders': 0.77, 'customers': 0.23, 'order_items': 0.0}
+primitive {'mean': 0.42, 'attribute': 0.23, 'proportion': 0.22, 'exists': 0.05}
 ```
 
 `normalize=False` returns the raw mean decrease in impurity, weighted by the
@@ -181,8 +181,8 @@ prediction: 1 [0.006, 0.994]
   proportion(orders[noise_child_2 > -1.6165 & type == 'pickup']) = 0.44 -> right
   mean(orders.amount[amount > 82.94 & type == 'express']) = 108.11 -> right
   mean(orders.amount[amount <= 77.66]) = 60.73 -> left
-  0.09 x_root_1 (10 trees)
-  0.06 proportion(orders[type == 'pickup']) (7 trees)
+  0.08 x_root_1 (10 trees)
+  0.05 proportion(orders[type == 'pickup']) (6 trees)
   0.03 proportion(orders[noise_child_2 <= 1.428 & type == 'pickup']) (2 trees)
 ```
 

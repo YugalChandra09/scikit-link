@@ -99,6 +99,12 @@ jobs:
       - name: Generate the API reference
         run: uv run --locked --no-default-groups --group docs python docs/scripts/build_api.py
 
+      # The examples print what the pages show. Release builds keep the output
+      # of their release, so only the development docs are checked.
+      - name: Check the documentation examples
+        if: steps.meta.outputs.release == ''
+        run: uv run --locked --no-default-groups --group docs --all-extras python docs/scripts/check_examples.py
+
       - name: Install site dependencies
         working-directory: docs
         run: npm ci
