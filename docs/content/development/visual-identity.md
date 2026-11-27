@@ -92,6 +92,13 @@ VitePress highlights it and adds the copy button. Keep those lines unindented.
 | `RuleTree` | Landing page | A fitted relational tree drawn as nodes. Splits have an ink outline, the root has a coral ring, the taken branch is a thick coral curve, and the prediction leaf is filled with a light eucalyptus tint. Other leaves are dashed |
 | Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
 | `BlogIndex` | Blog | One row per post between hairlines: the date in coral monospace capitals on the left, the title in Instrument Serif and the summary in the secondary text color |
+| `DocHeader` | Above the H1 of every documentation page | Coral kicker with a short rule (the sidebar group, or `kicker` in the front matter) and, on the right, reading time and last update in monospace |
+| `ApproachDiagram` | Concepts | Three numbered columns, one per approach, each a small pipeline of monospace steps ending in a tinted result, with strength and cost below. Top rule: eucalyptus, coral, ink |
+| `LeakageDiagram` | Concepts | Two panels that contrast a leaking and a safe way to compute features. Test rows are coral and dashed; the safe panel has a eucalyptus tint |
+| `CompareMatrix` | Comparison | Capability matrix with round marks: eucalyptus ✓, coral ◐ for partial, gray – for no, and pills for notes. The scikit-link column is tinted |
+| `RoadmapTimeline` | Roadmap | Vertical dashed line with one card per version. The version in progress has a coral dot with a halo |
+| `BenchmarkBoard` | Benchmarks | One card per dataset and task, built from `benchmarks/results/*.json`. Horizontal bars sorted by score: scikit-link in coral, the best other method in eucalyptus, the rest in gray. Reported results carry a `reported` tag. Without results it shows an empty state, never placeholder numbers |
+| `LinkGrid` | Documentation home | Tiles with a coral tag, a serif title, one line of text and an arrow. Use for navigation, not for lists of benefits |
 | `VersionSwitcher` | Navigation bar and mobile menu of every documentation build | A pill-shaped select in monospace listing `X.Y (stable)`, older versions and `dev (unreleased)` |
 | `VersionBanner` | Every documentation build | Says when the reader is not on the stable version |
 
@@ -120,9 +127,22 @@ The documentation and the indexable pages of the landing site share
   semantic colors for warnings and errors.
 - **Glossaries.** Definition lists, with the term in ink and the definition in
   the secondary text color.
-- **Wide pages.** Comparison pages set `pageClass: wide-page` and
-  `aside: false`. The table gets the full width and the scikit-link column is
-  tinted with the brand color.
+- **Page header.** `DocHeader` is added by the theme; set `kicker` in the
+  front matter when the sidebar group is not the right label.
+- **Lists.** Bullets are small eucalyptus squares; ordered list numbers are
+  coral monospace.
+- **Quotes.** Block quotes are pull quotes in Instrument Serif with a coral rule.
+- **Steps.** Pages that are a sequence (installation) set
+  `pageClass: steps-page`: each H2 gets a numbered circle and its content is
+  indented under it.
+- **Wide pages.** Comparison and benchmark pages set `pageClass: wide-page`
+  and `aside: false` to use the full width.
+- **Figures first.** A page that explains a concept leads each section with a
+  figure (one of the components above, or a new one in the same style) and
+  keeps the text next to it, so the information exists as text for search
+  engines and assistants.
+- **Backdrop.** A faint ink dot grid sits behind the top of each page and fades
+  into the paper.
 - **Navigation.** The top bar is translucent with a blur, and the active
   sidebar item is marked in coral.
 

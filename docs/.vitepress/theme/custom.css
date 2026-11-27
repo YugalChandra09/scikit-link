@@ -166,11 +166,6 @@ html.has-version-banner {
   .wide-page .VPDoc:not(.has-sidebar) .container { max-width: 1040px; }
   .wide-page .VPDoc:not(.has-sidebar) .content { max-width: 1040px; }
 }
-.wide-page .vp-doc table th:nth-child(2),
-.wide-page .vp-doc table td:nth-child(2) {
-  background: var(--vp-c-brand-soft);
-}
-.wide-page .vp-doc table thead th:nth-child(2) { color: var(--vp-c-brand-1); }
 
 /* Sidebar: brand marker on the active item. */
 .VPSidebarItem.is-active > .item > .indicator { background: var(--sl-sample); }
