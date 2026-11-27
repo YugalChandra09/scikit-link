@@ -207,7 +207,9 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         if np.any(weight < 0):
             raise ValueError("Negative values in data passed to sample_weight.")
         if not np.any(weight > 0):
-            raise ValueError("All sample weights are zero; at least one must be positive.")
+            raise ValueError(
+                "All sample weights are zero; at least one must be positive."
+            )
         return weight.copy()
 
     def _grow_params(
@@ -338,42 +340,9 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         """Values of ``expressions_`` for every row of ``X`` (categoricals as codes)."""
         check_is_fitted(self, "tree_")
         validated, database = self._validate_X(X, reset=False)
-        n = validated.n_samples
-        out = np.full((n, len(self.expressions_)), np.nan)
-        sample_matrix, _ = self._sample_matrix(validated)
-        relational: list[tuple[int, Expression]] = []
-        for j, expression in enumerate(self.expressions_):
-            if isinstance(expression, SampleFeature):
-                out[:, j] = sample_matrix[
-                    :, validated.feature_names.index(expression.column)
-                ]
-            else:
-                relational.append((j, expression))
-        if relational:
-            assert database is not None
-            with self._open(database) as session:
-                resolved = self._resolve(session, validated)
-                values, masks, cats = session.evaluate_groups(
-                    [e for _, e in relational], resolved, self.visibility_
-                )
-            index = resolved.sample_to_group
-            for j, expression in relational:
-                name = expression.name
-                column = values[name]
-                if name in self.categories_ and name in cats:
-                    remap = encode_labels(
-                        cats[name],
-                        np.zeros(len(cats[name]), dtype=bool),
-                        self.categories_[name],
-                    )
-                    coded = np.full(len(column), np.nan)
-                    present = ~masks[name]
-                    coded[present] = remap[column[present].astype(np.int64)]
-                    column = coded
-                else:
-                    column = np.where(masks[name], np.nan, column)
-                out[:, j] = column[index]
-        return out
+        return evaluate_expressions(
+            self, validated, database, self.expressions_, self.categories_
+        )
 
     def apply(self, X: Any) -> npt.NDArray[np.int64]:
         """Index of the leaf that each sample ends up in.
@@ -846,6 +815,55 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             Predicted values.
         """
         return self._leaf_values(X)[:, 0]
+
+
+def evaluate_expressions(
+    estimator: RelationalMixin,
+    validated: ValidatedX,
+    database: Database | None,
+    expressions: Sequence[Expression],
+    categories: dict[str, np.ndarray],
+) -> np.ndarray:
+    """Evaluate fitted expressions for validated ``X``, one column each.
+
+    Categorical expressions are coded into the vocabulary learned in ``fit``;
+    labels that were not seen then are missing.
+    """
+    n = validated.n_samples
+    out = np.full((n, len(expressions)), np.nan)
+    sample_matrix, _ = estimator._sample_matrix(validated)
+    relational: list[tuple[int, Expression]] = []
+    for j, expression in enumerate(expressions):
+        if isinstance(expression, SampleFeature):
+            position = validated.feature_names.index(expression.column)
+            out[:, j] = sample_matrix[:, position]
+        else:
+            relational.append((j, expression))
+    if not relational:
+        return out
+    assert database is not None
+    visibility = getattr(estimator, "visibility_", Visibility())
+    with estimator._open(database) as session:
+        resolved = estimator._resolve(session, validated)
+        values, masks, cats = session.evaluate_groups(
+            [e for _, e in relational], resolved, visibility
+        )
+    index = resolved.sample_to_group
+    for j, expression in relational:
+        name = expression.name
+        column = values[name]
+        if name in categories and name in cats:
+            remap = encode_labels(
+                cats[name], np.zeros(len(cats[name]), dtype=bool), categories[name]
+            )
+            coded = np.full(len(column), np.nan)
+            present = ~masks[name]
+            coded[present] = remap[column[present].astype(np.int64)]
+            column = coded
+        else:
+            column = np.where(masks[name], np.nan, column)
+        out[:, j] = column[index]
+    return out
 
 
 def regression_stats(y: np.ndarray, weight: np.ndarray) -> tuple[np.ndarray, float]:

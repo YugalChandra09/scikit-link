@@ -34,6 +34,7 @@ from sklink.tree._splitter import (
     exact_split,
     numeric_histograms,
     score_numeric,
+    score_values,
 )
 
 __all__ = ["GrowParams", "RelationalTree", "grow_tree"]
@@ -41,6 +42,9 @@ __all__ = ["GrowParams", "RelationalTree", "grow_tree"]
 Array = npt.NDArray[np.float64]
 _EPSILON = float(np.finfo(np.float64).eps)
 _CHUNK_ELEMENTS = 1 << 21
+# Below this many samples a node scores conditioned aggregates by sorting their
+# values instead of binning them, which is exact and cheaper.
+_SORT_LIMIT = 96
 TREE_LEAF = -1
 
 
@@ -174,6 +178,27 @@ class GrowParams:
 
 # ------------------------------------------------------------- candidates
 _Cond = tuple[int, str, float]  # condition column index, operator, edge index or value
+
+
+@dataclass(frozen=True)
+class _ColumnSpec:
+    """Codes of one condition column and the conditions scored on them."""
+
+    codes: np.ndarray
+    n_codes: int
+    ops: list[str]
+    conds: list[_Cond]
+
+
+def _column_spec(column: CondColumn, c: int) -> _ColumnSpec:
+    n_codes = column.n_codes
+    if column.categorical:
+        conds: list[_Cond] = [(c, "==", float(k)) for k in range(n_codes)]
+        return _ColumnSpec(column.codes, n_codes, ["=="], conds)
+    n_edges = n_codes - 1
+    conds = [(c, "<=", float(k)) for k in range(n_edges)]
+    conds += [(c, ">", float(k)) for k in range(n_edges)]
+    return _ColumnSpec(column.codes, n_codes, ["<=", ">"], conds)
 
 
 @dataclass
@@ -342,7 +367,8 @@ class _Builder:
                 self.family_candidates(f, family, samples, stats, parent_cost, allowed)
             )
         derived.sort(key=lambda c: -c.gain)
-        for candidate in derived[: p.n_refine]:
+        small = len(samples) <= _SORT_LIMIT
+        for candidate in derived[: 1 if small else p.n_refine]:
             refined = self.refine(candidate, samples, stats, parent_cost)
             if _better(refined, best, tol):
                 best = refined
@@ -515,21 +541,22 @@ class _Builder:
         if not prims or rows.size == 0:
             return []
         best: dict[
-            tuple[str, int | None], tuple[float, tuple[_Cond, ...], int, bool]
+            tuple[str, int | None], tuple[float, tuple[_Cond, ...], float, bool]
         ] = {}
         # Best gain of every first condition and the primitives that reach it.
         first: dict[_Cond, list[tuple[float, tuple[str, int | None]]]] = {}
-        for c, column in enumerate(family.cond):
+        specs = [_column_spec(column, c) for c, column in enumerate(family.cond)]
+        if specs:
             conds, scores = self.scan(
-                family, rows, local, samples, stats, parent_cost, column, c, prims, None
+                family, rows, local, samples, stats, parent_cost, specs, prims
             )
-            for key, (gain, bins, missing_left) in scores.items():
+            for key, (gain, cuts, missing_left) in scores.items():
                 i = int(np.argmax(gain))
                 if np.isfinite(gain[i]) and (key not in best or gain[i] > best[key][0]):
                     best[key] = (
                         float(gain[i]),
                         (conds[i],),
-                        int(bins[i]),
+                        float(cuts[i]),
                         bool(missing_left[i]),
                     )
                 if p.max_conditions >= 2:
@@ -538,7 +565,8 @@ class _Builder:
                             first.setdefault(cond, []).append((float(g), key))
         if p.max_conditions >= 2 and first:
             ranked = sorted(first.items(), key=lambda item: -max(g for g, _ in item[1]))
-            for cond1, scored in ranked[: p.beam_width]:
+            width = 1 if len(samples) <= _SORT_LIMIT else p.beam_width
+            for cond1, scored in ranked[:width]:
                 # The second condition is searched for the primitives that did best
                 # with the first one, plus count (which also gives exists).
                 scored.sort(key=lambda t: -t[0])
@@ -548,7 +576,7 @@ class _Builder:
                 keys = [k for k in keys if k in prims]
                 mask = _condition_mask(family.cond[cond1[0]], cond1, rows)
                 sub_rows, sub_local = rows[mask], local[mask]
-                for c, column in enumerate(family.cond):
+                if specs:
                     conds, scores = self.scan(
                         family,
                         sub_rows,
@@ -556,12 +584,10 @@ class _Builder:
                         samples,
                         stats,
                         parent_cost,
-                        column,
-                        c,
+                        specs,
                         keys,
-                        None,
                     )
-                    for key, (gain, bins, missing_left) in scores.items():
+                    for key, (gain, cuts, missing_left) in scores.items():
                         for i in np.argsort(-gain, kind="stable")[:2]:
                             if not np.isfinite(gain[i]) or conds[i] == cond1:
                                 continue
@@ -570,14 +596,12 @@ class _Builder:
                                 best[key] = (
                                     float(gain[i]),
                                     pair,
-                                    int(bins[i]),
+                                    float(cuts[i]),
                                     bool(missing_left[i]),
                                 )
                             break
         out = []
-        for (prim, agg), (top_gain, top_conds, b, top_missing) in best.items():
-            edges = _outer_edges(family, prim, agg)
-            threshold = float(edges[b]) if b < len(edges) else np.inf
+        for (prim, agg), (top_gain, top_conds, threshold, top_missing) in best.items():
             out.append(
                 self.family_candidate(
                     f,
@@ -658,56 +682,67 @@ class _Builder:
         samples: np.ndarray,
         stats: NodeStats,
         parent_cost: float,
-        column: CondColumn,
-        c: int,
+        columns: Sequence["_ColumnSpec"],
         prims: Sequence[tuple[str, int | None]],
-        codes_override: tuple[np.ndarray, int, str] | None,
     ) -> tuple[
         list[_Cond], dict[tuple[str, int | None], tuple[Array, np.ndarray, np.ndarray]]
     ]:
-        """Score every condition on one column for every primitive.
+        """Score every condition on several columns for every primitive at once.
 
-        ``codes_override`` replaces the column's codes by ``(codes, n_codes, op)``
-        for refinement: only conditions ``op`` on these codes are scored.
+        The condition codes of all columns share one per-sample histogram, so a
+        node costs one ``bincount`` per aggregated quantity, not one per column.
         """
         p = self.params
-        if codes_override is None:
-            codes_all, n_codes = column.codes, column.n_codes
-            if column.categorical:
-                conds: list[_Cond] = [(c, "==", float(k)) for k in range(n_codes)]
-                ops = ["=="]
-            else:
-                n_edges = n_codes - 1
-                conds = [(c, "<=", float(k)) for k in range(n_edges)] + [
-                    (c, ">", float(k)) for k in range(n_edges)
-                ]
-                ops = ["<=", ">"]
-        else:
-            codes_all, n_codes, op = codes_override
-            n_edges = n_codes - 1
-            conds = [(c, op, float(k)) for k in range(n_edges)]
-            ops = [op]
+        conds: list[_Cond] = [cond for spec in columns for cond in spec.conds]
         m = len(samples)
         q = len(conds)
         if q == 0:
             return conds, {}
-        width = n_codes + 1
-        step = max(1, _CHUNK_ELEMENTS // max(width, q * 2))
+        widths = np.asarray([spec.n_codes + 1 for spec in columns], dtype=np.int64)
+        offsets = np.concatenate(([0], np.cumsum(widths)[:-1]))
+        total_width = int(widths.sum())
+        n_columns = len(columns)
+        step = max(1, _CHUNK_ELEMENTS // max(total_width, q * 2))
         hists: dict[tuple[str, int | None], tuple[Array, Array]] = {}
+        sorted_scores: dict[
+            tuple[str, int | None], tuple[Array, Array, np.ndarray]
+        ] = {}
         edges_of = {key: _outer_edges(family, *key) for key in prims}
+        if m <= _SORT_LIMIT:
+            step = m
+
+        def matrix_of(hist: Array) -> Array:
+            parts = [
+                _condition_matrix(
+                    hist[:, int(o) : int(o) + int(w)], spec.n_codes, spec.ops
+                )
+                for spec, o, w in zip(columns, offsets, widths, strict=True)
+            ]
+            return parts[0] if n_columns == 1 else np.hstack(parts)
+
         for lo in range(0, m, step):
             hi = min(m, lo + step)
             r0, r1 = np.searchsorted(local, [lo, hi])
             chunk_rows = rows[r0:r1]
-            index = (local[r0:r1] - lo) * width + codes_all[chunk_rows].astype(np.int64)
-            size = (hi - lo) * width
-            count = _condition_matrix(
-                np.bincount(index, minlength=size)
-                .reshape(hi - lo, width)
-                .astype(np.float64),
-                n_codes,
-                ops,
+            codes_stack = np.column_stack(
+                [spec.codes[chunk_rows].astype(np.int64) for spec in columns]
             )
+            index = (
+                (local[r0:r1] - lo)[:, None] * total_width
+                + offsets[None, :]
+                + codes_stack
+            ).ravel()
+
+            def histogram(
+                weights: np.ndarray | None,
+                index: np.ndarray = index,
+                shape: tuple[int, int] = (hi - lo, total_width),
+            ) -> Array:
+                w = None if weights is None else np.repeat(weights, n_columns)
+                flat = np.bincount(index, weights=w, minlength=shape[0] * shape[1])
+                return flat.reshape(shape).astype(np.float64)
+
+            count = matrix_of(histogram(None))
             part = samples[lo:hi]
             node = self.node_stats(part)
             matrices: dict[tuple[str, int | None], Array] = {}
@@ -724,26 +759,12 @@ class _Builder:
                 else:
                     assert agg is not None
                     column_agg = family.aggs[agg]
-                    sums = _condition_matrix(
-                        np.bincount(
-                            index, weights=column_agg.values[chunk_rows], minlength=size
-                        ).reshape(hi - lo, width),
-                        n_codes,
-                        ops,
-                    )
+                    sums = matrix_of(histogram(column_agg.values[chunk_rows]))
                     if prim == "sum":
                         matrices[key] = sums
                     else:
-                        present = _condition_matrix(
-                            np.bincount(
-                                index,
-                                weights=column_agg.present[chunk_rows].astype(
-                                    np.float64
-                                ),
-                                minlength=size,
-                            ).reshape(hi - lo, width),
-                            n_codes,
-                            ops,
+                        present = matrix_of(
+                            histogram(column_agg.present[chunk_rows].astype(np.float64))
                         )
                         with np.errstate(invalid="ignore", divide="ignore"):
                             matrices[key] = np.where(
@@ -751,6 +772,17 @@ class _Builder:
                                 sums / np.where(present > 0, present, 1.0),
                                 np.nan,
                             )
+            if m <= _SORT_LIMIT:
+                for key, matrix in matrices.items():
+                    sorted_scores[key] = score_values(
+                        matrix,
+                        node,
+                        p.criterion,
+                        parent_cost,
+                        min_samples_leaf=p.min_samples_leaf,
+                        min_weight_leaf=p.min_weight_leaf,
+                    )
+                continue
             for key, matrix in matrices.items():
                 edges = edges_of[key]
                 if key[0] == "count":
@@ -769,9 +801,12 @@ class _Builder:
                     hists[key] = (hists[key][0] + h, hists[key][1] + cnt)
                 else:
                     hists[key] = (h, cnt)
+        if m <= _SORT_LIMIT:
+            return conds, sorted_scores
         scores = {}
         for key, (h, cnt) in hists.items():
-            missing_codes = np.full(q, len(edges_of[key]) + 1, dtype=np.int64)
+            edges = edges_of[key]
+            missing_codes = np.full(q, len(edges) + 1, dtype=np.int64)
             gain, bins, missing_left, _, _ = score_numeric(
                 h,
                 cnt,
@@ -781,7 +816,9 @@ class _Builder:
                 min_samples_leaf=p.min_samples_leaf,
                 min_weight_leaf=p.min_weight_leaf,
             )
-            scores[key] = (gain, bins, missing_left)
+            padded = np.append(edges, np.inf)
+            threshold = padded[np.minimum(bins, len(edges))]
+            scores[key] = (gain, threshold, missing_left)
         return conds, scores
 
     def refine(
@@ -825,8 +862,13 @@ class _Builder:
             fine = fine[(fine > lo) & (fine < hi)]
             if fine.size <= 1:
                 continue
-            codes = np.searchsorted(fine, column.values, side="left").astype(np.uint16)
-            codes[np.isnan(column.values)] = len(fine) + 1
+            codes = np.full(len(column.values), len(fine) + 1, dtype=np.uint16)
+            sub_values = column.values[sub_rows]
+            codes[sub_rows] = np.where(
+                np.isnan(sub_values),
+                len(fine) + 1,
+                np.searchsorted(fine, sub_values, side="left"),
+            )
             _, scores = self.scan(
                 family,
                 sub_rows,
@@ -834,10 +876,15 @@ class _Builder:
                 samples,
                 stats,
                 parent_cost,
-                column,
-                c,
+                [
+                    _ColumnSpec(
+                        codes,
+                        len(fine) + 1,
+                        [op],
+                        [(c, op, float(k)) for k in range(len(fine))],
+                    )
+                ],
                 [key],
-                (codes, len(fine) + 1, op),
             )
             fine_gain = scores[key][0]
             j = int(np.argmax(fine_gain))

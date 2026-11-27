@@ -22,6 +22,7 @@ __all__ = [
     "exact_split",
     "numeric_histograms",
     "score_numeric",
+    "score_values",
 ]
 
 Array = npt.NDArray[np.float64]
@@ -204,6 +205,83 @@ def best_numeric_splits(
         min_samples_leaf=min_samples_leaf,
         min_weight_leaf=min_weight_leaf,
     )
+
+
+def score_values(
+    values: Array,
+    node: NodeStats,
+    criterion: Criterion,
+    parent_cost: float,
+    *,
+    min_samples_leaf: float,
+    min_weight_leaf: float,
+) -> tuple[Array, Array, np.ndarray]:
+    """Exact best threshold of every column of a small value matrix.
+
+    Sorting is cheaper than histograms when the node has fewer samples than
+    bins. Missing values (NaN) are tried on both sides.
+
+    Parameters
+    ----------
+    values : ndarray of shape (n_node, n_columns)
+        Values of each candidate column for the node's samples.
+
+    Returns
+    -------
+    gain, threshold, missing_left : ndarrays of shape (n_columns,)
+        ``threshold`` is a midpoint between consecutive distinct values, or
+        ``inf`` for "present versus missing"; ``gain`` is ``-inf`` where no
+        valid split exists.
+    """
+    m, q = values.shape
+    if m < 2:
+        return np.full(q, -np.inf), np.full(q, np.inf), np.zeros(q, dtype=bool)
+    missing = np.isnan(values)
+    filled = np.where(missing, np.inf, values)
+    order = np.argsort(filled, axis=0, kind="stable")
+    sorted_values = np.take_along_axis(filled, order, axis=0)
+    stats = node.stats[order]  # (m, q, C)
+    counts = node.counts[order]  # (m, q)
+    left = np.cumsum(stats, axis=0)[:-1]
+    left_n = np.cumsum(counts, axis=0)[:-1]
+    total = stats.sum(axis=0)[None]
+    total_n = counts.sum(axis=0)[None]
+    miss_mask = np.take_along_axis(missing, order, axis=0)
+    miss = (stats * miss_mask[:, :, None]).sum(axis=0)[None]
+    miss_n = (counts * miss_mask).sum(axis=0)[None]
+    cut = sorted_values[1:] > sorted_values[:-1]
+    cut &= np.isfinite(sorted_values[:-1])
+    gains = np.full((2, m - 1, q), -np.inf)
+    right = total - left
+    right_n = total_n - left_n
+    ok = cut & _valid(
+        criterion, left, right, left_n, right_n, min_samples_leaf, min_weight_leaf
+    )
+    gains[0] = np.where(
+        ok, parent_cost - _children_cost(criterion, left, right), -np.inf
+    )
+    if np.any(miss_n > 0):
+        # Missing values join the left side; cuts at the missing boundary are
+        # the same split as above.
+        l2, n2 = left + miss, left_n + miss_n
+        r2, rn2 = total - l2, total_n - n2
+        ok2 = cut & np.isfinite(sorted_values[1:]) & (miss_n > 0)
+        ok2 &= _valid(criterion, l2, r2, n2, rn2, min_samples_leaf, min_weight_leaf)
+        gains[1] = np.where(
+            ok2, parent_cost - _children_cost(criterion, l2, r2), -np.inf
+        )
+    flat = gains.transpose(2, 0, 1).reshape(q, -1)
+    best = np.argmax(flat, axis=1)
+    columns = np.arange(q)
+    gain = flat[columns, best]
+    side = best // (m - 1)
+    position = best % (m - 1)
+    lo = sorted_values[position, columns]
+    hi = sorted_values[position + 1, columns]
+    with np.errstate(invalid="ignore"):
+        threshold = np.where(np.isfinite(hi), lo + (hi - lo) / 2.0, np.inf)
+        threshold = np.where(np.isfinite(hi) & (threshold >= hi), lo, threshold)
+    return gain, threshold, side == 1
 
 
 def best_categorical_split(
