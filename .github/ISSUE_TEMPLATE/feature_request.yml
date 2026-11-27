@@ -1,0 +1,20 @@
+name: Feature request
+description: Propose new behavior or an API change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and why it is hard or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How it could look from the user's side. Example code helps.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

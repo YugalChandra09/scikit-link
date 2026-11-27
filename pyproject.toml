@@ -58,7 +58,7 @@ Changelog = "https://scikit-link.rodrigo-arenas.com/stable/release-notes"
 
 [dependency-groups]
 test = ["pytest>=9.0.1", "pytest-cov>=7", "pytest-xdist>=3.8", "hypothesis>=6.150"]
-lint = ["ruff>=0.17", "codespell>=2.4"]
+lint = ["ruff>=0.17", "codespell>=2.4", "zizmor>=1.33"]
 types = ["mypy>=2.4"]
 # The site is built with Node (see docs/). Only what Python needs to feed it goes here.
 docs = ["griffe2md>=1.5"]
@@ -118,7 +118,8 @@ convention = "numpy"
 ban-relative-imports = "all"
 
 [tool.codespell]
-skip = "uv.lock,docs/package-lock.json,docs/node_modules,docs/.vitepress/dist,docs/.vitepress/cache"
+# Hidden folders (.venv, .nox, docs/.vitepress) are skipped by default.
+skip = "uv.lock,*/package-lock.json,node_modules,dist"
 
 # --- Types -----------------------------------------------------------------
 
