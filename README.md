@@ -16,6 +16,7 @@ cross-validation free of leakage between folds.
 [Website](https://scikit-link.rodrigo-arenas.com/) ·
 [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning) ·
 [Comparison with Featuretools, getML and skrub](https://scikit-link.rodrigo-arenas.com/compare/) ·
+[Benchmarks](https://scikit-link.rodrigo-arenas.com/benchmarks) ·
 [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap)
 
 > [!NOTE]

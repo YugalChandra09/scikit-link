@@ -156,6 +156,7 @@ print(export_text(tree))
   <ul>
     <li><a :href="withBase('/relational-machine-learning')"><span>What is relational machine learning?</span><small>Why one flat table is not enough, the three main approaches, and the leakage pitfalls of multi-table data.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/compare/')"><span>Compared with other tools</span><small>Featuretools, getML, skrub and relational deep learning, and when to use each one.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
+    <li><a :href="withBase('/benchmarks')"><span>Benchmarks</span><small>Against the best known flattened pipelines on Home Credit, Elo and RelBench, with the same tuning budget.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>Version 0.1: a relational featurizer, and relational decision trees and random forests.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/blog/introducing-scikit-link')"><span>Introducing scikit-link</span><small>Why the project exists and what comes first.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
   </ul>
