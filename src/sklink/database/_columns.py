@@ -103,8 +103,13 @@ def _read_parquet(path: str | os.PathLike[str]) -> dict[str, RawColumn]:
 
     relation = duckdb.read_parquet(str(Path(path)))
     arrays = relation.fetchnumpy()
+    # DuckDB returns masked arrays for columns with nulls; np.asarray would drop
+    # the mask and turn every null into an arbitrary value.
     return {
-        name: _raw_from_array(name, np.asarray(arr)) for name, arr in arrays.items()
+        name: _raw_from_array(
+            name, arr if isinstance(arr, np.ma.MaskedArray) else np.asarray(arr)
+        )
+        for name, arr in arrays.items()
     }
 
 
@@ -269,9 +274,19 @@ def encode_column(name: str, raw: RawColumn, semantic_type: str | None) -> Colum
     """Encode a raw column with its semantic type (inferred when ``None``)."""
     values, missing = raw.values, raw.missing
     hint = raw.hint
+    physical = str(values.dtype) if hint != "categorical" else "string"
     if hint == "object":
         hint = _object_kind(name, values, missing)
-    physical = str(values.dtype) if hint != "categorical" else "string"
+        # NumPy needs object arrays for nullable values; name the type the
+        # values have, as Arrow-backed inputs of the same data do.
+        if hint == "boolean":
+            physical = "bool"
+        elif hint == "categorical":
+            physical = "string"
+        elif hint == "numeric":
+            present = values[~missing].tolist()
+            integral = all(isinstance(v, int | np.integer) for v in present)
+            physical = "int64" if integral and not missing.any() else "float64"
     target = semantic_type or hint
     if target == "id":
         keys = normalize_key_values(name, raw)

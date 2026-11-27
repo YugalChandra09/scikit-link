@@ -117,9 +117,10 @@ class RelationalMixin:
             X,
             reset=reset,
             database=database,
-            entity=self.entity if database is not None else None,
-            key=self.key if database is not None else None,
-            time=self.time if database is not None else None,
+            # In flat mode these must be None; check_relational_X says so.
+            entity=self.entity,
+            key=self.key,
+            time=self.time,
         )
         if not reset and database is not None and self.schema_ is not None:
             missing = self.schema_.missing_from(database.schema)
@@ -345,7 +346,9 @@ class RelationalMixin:
                         )
                     )
             catalog += windowed
-        return catalog
+        # FE-05: attributes and aggregates by path depth, then canonical name;
+        # conditions and windows must not end up after deeper expressions.
+        return sorted(catalog, key=lambda e: (e.path.depth, e.name))
 
     @staticmethod
     def _filter_catalog(

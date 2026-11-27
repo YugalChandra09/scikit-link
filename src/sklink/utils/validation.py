@@ -111,7 +111,7 @@ def _read_columns(X: Any) -> tuple[list[str] | None, list[RawColumn], int]:
         frame = nw.from_native(X, eager_only=True)
         names = [str(c) for c in frame.columns]
         columns = _read_frame(X, "X")
-        return names, [columns[n] for n in names], int(frame.shape[0])
+        return names, list(columns.values()), int(frame.shape[0])
     array = np.asarray(X)
     if array.ndim == 0:
         raise ValueError(
@@ -232,8 +232,13 @@ def check_relational_X(
             f"Found array with 0 sample(s) (shape=({n_samples}, {len(columns)})) "
             "while a minimum of 1 is required."
         )
-    fitted_names = getattr(estimator, "feature_names_in_", None)
     n_columns = len(columns)
+    if n_columns < 1:
+        raise ValueError(
+            f"Found array with 0 feature(s) (shape=({n_samples}, 0)) while a "
+            "minimum of 1 is required."
+        )
+    fitted_names = getattr(estimator, "feature_names_in_", None)
     key_positions: list[int] = []
     time_position: int | None = None
     keys: list[np.ndarray] | None = None

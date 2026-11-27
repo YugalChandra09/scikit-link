@@ -1,0 +1,53 @@
+"""A-CMP-2: importing sklink loads no optional table library.
+
+Checked in a fresh process, because this one already has them loaded.
+"""
+
+import subprocess
+import sys
+
+import pytest
+
+TABLE_LIBRARIES = ["pandas", "polars", "pyarrow"]
+
+
+def loaded_after_import(modules, candidates):
+    code = (
+        "import importlib, sys\n"
+        f"for name in {modules!r}:\n"
+        "    importlib.import_module(name)\n"
+        f"print(sorted(set({candidates!r}) & set(sys.modules)))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "sklink",
+        "sklink.database",
+        "sklink.engine",
+        "sklink.expressions",
+        "sklink.primitives",
+    ],
+)
+def test_core_imports_load_no_table_library(module):
+    """A-CMP-2 (DB-21, API-05): the package and its sklearn-free core import
+    neither pandas, Polars nor PyArrow."""
+    assert loaded_after_import([module], TABLE_LIBRARIES) == "[]"
+
+
+def test_featurizer_and_checks_load_no_polars_and_no_test_framework():
+    """A-CMP-2: the featurizer and ``sklink.utils.estimator_checks`` import no
+    Polars and no pytest or Hypothesis. pandas and PyArrow are not checked
+    here: ``sklearn.utils.fixes`` imports pandas whenever it is installed."""
+    modules = [
+        "sklink.feature_extraction",
+        "sklink.utils.validation",
+        "sklink.utils.estimator_checks",
+    ]
+    candidates = ["polars", "pytest", "hypothesis"]
+    assert loaded_after_import(modules, candidates) == "[]"

@@ -74,6 +74,9 @@ def _schemas_used(obj: Any, out: list[Schema], seen: set[int]) -> None:
     if id(obj) in seen:
         return
     seen.add(id(obj))
+    if isinstance(obj, Database | DetachedDatabase):
+        # A detached placeholder raises on any attribute access, hasattr included.
+        return
     if isinstance(obj, dict):
         for value in obj.values():
             _schemas_used(value, out, seen)

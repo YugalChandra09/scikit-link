@@ -75,7 +75,11 @@ def format_duration(duration: dt.timedelta) -> str:
     for unit, size in (("d", 86_400), ("h", 3_600), ("m", 60)):
         if seconds % size == 0:
             return f"{int(seconds // size)}{unit}"
-    return f"{int(seconds)}s" if seconds == int(seconds) else f"{seconds!r}s"
+    if seconds == int(seconds):
+        return f"{int(seconds)}s"
+    # Fixed-point, never ``1e-05s``: the grammar has no exponents in durations.
+    whole, micro = divmod(duration // dt.timedelta(microseconds=1), 1_000_000)
+    return f"{whole}.{micro:06d}".rstrip("0") + "s"
 
 
 def _format_segment(hop: Hop, self_link: bool) -> str:
@@ -429,5 +433,8 @@ def parse(name: str, schema: Schema, *, entity: str) -> Expression:
 
     schema.table(entity)
     expression = _Parser(name, schema, entity).parse()
-    validate_expression(expression, schema, entity)
+    # A name only refers to the schema; whether an estimator runs in temporal
+    # mode is checked by the estimator. Windows and time primitives still need a
+    # time column on the table they read.
+    validate_expression(expression, schema, entity, temporal=True)
     return expression

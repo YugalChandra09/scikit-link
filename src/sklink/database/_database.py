@@ -565,6 +565,9 @@ def _decode(data: ColumnData) -> np.ndarray:
     """Turn canonical storage back into user-facing values (used by with_tables)."""
     if data.semantic_type == "categorical":
         assert data.categories is not None
+        if not data.has_missing and data.categories.dtype.kind in "biu":
+            # Integer or boolean labels keep their physical type.
+            return np.asarray(data.categories[data.values])
         out = np.empty(len(data.values), dtype=object)
         present = ~data.missing
         out[present] = data.categories[data.values[present]]
@@ -572,14 +575,27 @@ def _decode(data: ColumnData) -> np.ndarray:
         return out
     if data.semantic_type == "datetime":
         out_dt = data.values.view("datetime64[ns]").copy()
-        out_dt[data.missing] = np.datetime64("NaT")
+        out_dt[data.missing] = np.datetime64("NaT", "ns")
         return out_dt
     if data.semantic_type in {"id", "text"} and data.has_missing:
         out = np.asarray(data.values, dtype=object).copy()
         out[data.missing] = None
         return out
-    if data.semantic_type == "boolean" and not data.has_missing:
-        return data.values.astype(bool)
+    if data.semantic_type == "boolean":
+        if not data.has_missing:
+            return data.values.astype(bool)
+        # Missing booleans must stay booleans, not become a float column.
+        out = np.empty(len(data.values), dtype=object)
+        out[~data.missing] = data.values[~data.missing] > 0
+        out[data.missing] = None
+        return out
+    if data.semantic_type == "numeric" and not data.has_missing:
+        try:
+            physical = np.dtype(data.physical_type)
+        except TypeError:
+            return data.values
+        if physical.kind in "iu":
+            return data.values.astype(physical)
     return data.values
 
 
