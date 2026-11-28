@@ -60,6 +60,12 @@ def normalize(output: str) -> str:
     return "\n".join(line.rstrip() for line in output.strip("\n").splitlines())
 
 
+def normalize_figure(svg: str) -> str:
+    """Drop what changes between two drawings, or under the pre-commit fixers."""
+    lines = RANDOM_ID.sub("", svg).splitlines()
+    return "\n".join(line.rstrip() for line in lines).strip()
+
+
 def check_figures(page: Path, text: str, directory: Path, update: bool) -> list[str]:
     """Compare the figures the examples saved with those the page shows."""
     failures: list[str] = []
@@ -69,13 +75,11 @@ def check_figures(page: Path, text: str, directory: Path, update: bool) -> list[
             continue  # a figure drawn by hand, not by the examples
         drawn = saved.read_text(encoding="utf-8")
         current = shown.read_text(encoding="utf-8") if shown.exists() else None
-        if current is not None and RANDOM_ID.sub("", current) == RANDOM_ID.sub(
-            "", drawn
-        ):
+        if current is not None and normalize_figure(current) == normalize_figure(drawn):
             continue
         if update:
             shown.parent.mkdir(exist_ok=True)
-            shown.write_text(drawn, encoding="utf-8", newline="\n")
+            shown.write_text(drawn.rstrip() + "\n", encoding="utf-8", newline="\n")
         else:
             failures.append(
                 f"{page.name}: figures/{name} differs from what the examples draw"
