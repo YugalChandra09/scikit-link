@@ -32,7 +32,10 @@ from sklearn.tree import export_text as sklearn_export_text
 from sklink import __version__, detach
 from sklink.datasets import make_relational_classification
 from sklink.engine import Population, get_backend
-from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalRandomForestClassifier,
+)
 from sklink.exceptions import DetachedDatabaseError
 from sklink.expressions import SampleFeature, parse
 from sklink.feature_extraction import RelationalFeaturizer
@@ -703,6 +706,10 @@ def test_errors(conditional):
         explain(unfitted, X)
     with pytest.raises(TypeError, match="export_text accepts"):
         export_text(RelationalRandomForestClassifier(db, **RELATIONAL))
+    # A boosting model is refused where a single tree or forest is walked, with
+    # the functions that do accept it.
+    with pytest.raises(TypeError, match="Gradient boosting models work with"):
+        explain(RelationalGradientBoostingClassifier(db, **RELATIONAL), X)
     with pytest.raises(ValueError, match="class_names"):
         export_text(tree, class_names=["only one"])
     detached = detach(tree)

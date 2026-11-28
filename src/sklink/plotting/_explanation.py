@@ -143,6 +143,12 @@ class ExplanationDisplay(Display):
         from sklink.inspection._common import FORESTS, MODELS, resolve
 
         model, _ = resolve(estimator, MODELS, "ExplanationDisplay")
+        if hasattr(model, "leaf_to_cluster_"):
+            raise TypeError(
+                "ExplanationDisplay does not draw clustering trees yet. Print "
+                "the definition of each cluster with "
+                "sklink.inspection.export_text(model)."
+            )
         n = X.shape[0] if hasattr(X, "shape") else len(X)
         given: Any = sample  # NumPy integers are accepted too.
         if (

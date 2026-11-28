@@ -65,6 +65,8 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Features for a pipeline', link: '/tutorials/relational-features' },
       { text: 'Relational decision trees', link: '/tutorials/relational-decision-trees' },
       { text: 'Relational random forests', link: '/tutorials/relational-random-forests' },
+      { text: 'Relational gradient boosting', link: '/tutorials/relational-gradient-boosting' },
+      { text: 'Cluster entities', link: '/tutorials/clustering' },
     ],
   },
   {

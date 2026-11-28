@@ -250,11 +250,11 @@ fitted Python estimator again, follow [Save and deploy](./save-and-deploy).
 
 | Function | Works with | Returns |
 | --- | --- | --- |
-| `describe_expressions` | Featurizer, tree, forest | What each expression reads |
-| `export_text` | Tree | Rules as text, like `sklearn.tree.export_text` |
-| `aggregate_importances` | Tree, forest | Importances grouped by table, column, relationship or primitive |
+| `describe_expressions` | Featurizer, tree, forest, boosting | What each expression reads |
+| `export_text` | Tree, clustering tree | Rules as text, like `sklearn.tree.export_text` |
+| `aggregate_importances` | Tree, forest, boosting | Importances grouped by table, column, relationship or primitive |
 | `explain` | Tree, forest | Decision path or contributions per sample |
-| `export_dict`, `export_json` | Tree, forest | A JSON description of the fitted model |
+| `export_dict`, `export_json` | Tree, forest, boosting | A JSON description of the fitted model |
 
 You can also pass a `Pipeline` that ends with a supported model or a fitted
 search whose `best_estimator_` is a supported model.

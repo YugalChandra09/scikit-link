@@ -273,6 +273,10 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         """
         self._check_params()
         validated, database = self._validate_X(X, reset=True)
+        return self._fit_validated(validated, database)
+
+    def _fit_validated(self, validated: ValidatedX, database: Database | None) -> Self:
+        """Fit on an ``X`` already validated by :meth:`_validate_X`."""
         self._fit_sample_features(validated)
         sample: list[Expression] = (
             [SampleFeature(n) for n in validated.feature_names]

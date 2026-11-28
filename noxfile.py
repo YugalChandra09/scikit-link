@@ -30,7 +30,8 @@ NIGHTLY_WHEELS = "https://pypi.anaconda.org/scientific-python-nightly-wheels/sim
 FREE_THREADED_PYTHON = "3.14t"
 GIL_CHECK = """
 import sys
-import sklink.ensemble, sklink.feature_extraction, sklink.inspection, sklink.tree
+import sklink.cluster, sklink.ensemble, sklink.feature_extraction
+import sklink.inspection, sklink.tree
 sys.exit("The GIL is enabled." if sys._is_gil_enabled() else None)
 """
 NO_EXTRAS_CHECK = """

@@ -15,13 +15,17 @@ import functools
 import numpy as np
 import pytest
 import sklearn
+from sklearn.base import is_classifier, is_regressor
 from sklearn.model_selection import KFold, cross_validate
 from sklearn.utils.estimator_checks import (
     check_sample_weight_equivalence_on_dense_data,
     parametrize_with_checks,
 )
 
+from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalGradientBoostingRegressor,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
@@ -38,6 +42,12 @@ FLAT_ESTIMATORS = [
     RelationalDecisionTreeRegressor(random_state=0),
     RelationalRandomForestClassifier(n_estimators=5, random_state=0),
     RelationalRandomForestRegressor(n_estimators=5, random_state=0),
+    RelationalGradientBoostingClassifier(n_estimators=5, random_state=0),
+    RelationalGradientBoostingRegressor(n_estimators=10, random_state=0),
+    # Two clusters, as scikit-learn's own checks configure KMeans: the check
+    # data has duplicate points and three clusters would warn.
+    RelationalKMeans(n_clusters=2, random_state=0),
+    RelationalClusteringTree(n_clusters=3, random_state=0),
 ]
 
 # {estimator class: {check name: reason}}. Only for checks that genuinely do not
@@ -50,6 +60,13 @@ _BOOTSTRAP = (
     "its forests. Without bootstrap the check passes (see below)."
 )
 EXPECTED_FAILED_CHECKS: dict[type, dict[str, str]] = {
+    RelationalKMeans: {
+        "check_sample_weight_equivalence_on_dense_data": (
+            "The k-means++ initialization draws the same seeds differently from "
+            "the weighted and the repeated data; scikit-learn declares the same "
+            "for KMeans."
+        ),
+    },
     RelationalRandomForestClassifier: {
         "check_sample_weight_equivalence_on_dense_data": _BOOTSTRAP,
     },
@@ -92,7 +109,9 @@ def test_sklearn_weight_checks_with_metadata_routing(estimator, check):
 
 
 @pytest.mark.parametrize(
-    "estimator", FLAT_ESTIMATORS[1:], ids=lambda e: type(e).__name__
+    "estimator",
+    [e for e in FLAT_ESTIMATORS if is_classifier(e) or is_regressor(e)],
+    ids=lambda e: type(e).__name__,
 )
 def test_meta_estimator_routes_sample_weight_to_a_requesting_estimator(estimator):
     """SK-09: with routing on, ``cross_validate`` passes ``sample_weight`` to an

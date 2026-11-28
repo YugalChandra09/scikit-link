@@ -1,0 +1,186 @@
+---
+title: Cluster entities with related tables in Python
+description: "Unsupervised segmentation of customers by their orders: relational k-means and clustering trees whose clusters read as rules on the related tables."
+---
+
+# Cluster entities with related tables
+
+**To group customers by what they do, cluster them on their related rows:
+how many orders they place, how much they spend, which categories they buy.
+`RelationalKMeans` runs k-means on those aggregates.
+`RelationalClusteringTree` finds clusters that each have a short definition,
+such as `count(orders) > 2.5`.** Neither needs a label.
+
+## Customers without labels
+
+The generator below also returns a label, which this tutorial ignores. Each
+row of `X` is one customer; their orders and order items are in `db`.
+
+```python
+from sklink.datasets import make_relational_classification
+
+db, X, _ = make_relational_classification(
+    n_entities=600, signal="mixed", random_state=0
+)
+print(X.columns.tolist())
+```
+
+<!-- output -->
+```text
+['customer_id']
+```
+
+## K-means on relational features
+
+`RelationalKMeans` describes each customer with the features of
+[`RelationalFeaturizer`](./relational-features), standardizes them (a
+category becomes one indicator per value, and a missing value, such as the
+mean amount of a customer without orders, the average) and runs
+scikit-learn's `KMeans` on the result.
+
+```python
+import numpy as np
+from sklink.cluster import RelationalKMeans
+
+kmeans = RelationalKMeans(
+    db, entity="customers", key="customer_id", n_clusters=4, n_init=5, random_state=0
+).fit(X)
+print("sizes:", np.bincount(kmeans.labels_).tolist())
+print(len(kmeans.embedding_feature_names_), "standardized features")
+```
+
+<!-- output -->
+```text
+sizes: [248, 100, 218, 34]
+67 standardized features
+```
+
+`cluster_centers_` holds the centers in that standardized space, one column
+per name of `embedding_feature_names_`. A large positive value means the
+cluster is above average on that feature:
+
+```python
+center = kmeans.cluster_centers_[0]
+for i in np.argsort(-np.abs(center))[:3]:
+    print(f"{center[i]:+.2f}  {kmeans.embedding_feature_names_[i]}")
+```
+
+<!-- output -->
+```text
++1.02  count(orders)
++1.01  count(orders.order_items)
++1.00  sum(orders.order_items.quantity)
+```
+
+`predict` assigns new customers to the closest center and `transform` gives
+their distance to every center, which other models can use as features.
+
+Every standardized feature has the same weight. A table with many columns
+therefore has more say than a table with few. Select features with `include`
+or `exclude`, or set `n_components` to cluster on the principal components
+that explain a given share of the variance, which merges redundant
+aggregates of the same rows.
+
+## Clusters with a definition
+
+`RelationalClusteringTree` is a decision tree for clustering. It asks the
+questions of a [relational tree](./relational-decision-trees), but chooses
+each one to reduce the spread of the customers' features (the k-means
+objective) instead of a prediction error. It stops at `n_clusters` leaves,
+and each leaf is a cluster.
+
+```python
+from sklink.cluster import RelationalClusteringTree
+from sklink.inspection import export_text
+
+tree = RelationalClusteringTree(
+    db, entity="customers", key="customer_id", n_clusters=4, min_samples_leaf=30
+).fit(X)
+print(export_text(tree, decimals=1))
+```
+
+<!-- output -->
+```text
+|--- count(orders.order_items[products.price > 6.6]) <= 19.5
+|   |--- count(orders) <= 0.5
+|   |   |--- cluster: 0
+|   |--- count(orders) >  0.5
+|   |   |--- cluster: 1
+|--- count(orders.order_items[products.price > 6.6]) >  19.5
+|   |--- proportion(orders[type == 'pickup']) <= 0.2
+|   |   |--- cluster: 2
+|   |--- proportion(orders[type == 'pickup']) >  0.2
+|   |   |--- cluster: 3
+```
+
+The path from the root to a leaf defines its cluster. Clusters are numbered
+in the order of the printout, and `labels_`, `predict` and
+`cluster_centers_` use those numbers. `min_samples_leaf` keeps a single
+unusual customer from becoming a cluster of its own.
+
+## Which one to use
+
+```python
+print(f"k-means inertia {kmeans.inertia_:,.0f}")
+print(f"tree inertia    {tree.inertia_:,.0f}")
+```
+
+<!-- output -->
+```text
+k-means inertia 28,774
+tree inertia    29,012
+```
+
+Both inertias are measured in the same standardized space, because no column
+here has more categories than either model's `max_categories`. K-means is free
+to draw any boundary, so its clusters are usually tighter; here the tree's
+four rules come within 1% of it. The tree draws
+boundaries that are questions about the database, which you can read, share
+and turn into a SQL filter. A common workflow is to explore with
+`RelationalKMeans`, then check whether a tree with the same number of
+clusters gets close.
+
+## Choose the number of clusters
+
+The inertia always falls when clusters are added; look for the number after
+which it falls much more slowly (the "elbow").
+
+```python
+for k in (2, 3, 4, 6, 8):
+    model = RelationalKMeans(
+        db,
+        entity="customers",
+        key="customer_id",
+        n_clusters=k,
+        n_init=5,
+        random_state=0,
+    ).fit(X)
+    print(k, f"{model.inertia_:,.0f}")
+```
+
+<!-- output -->
+```text
+2 32,023
+3 30,214
+4 28,774
+6 26,902
+8 25,634
+```
+
+The models are scikit-learn clusterers, so tools such as
+`sklearn.metrics.adjusted_rand_score` compare two clusterings, and
+`fit_predict` works in a `Pipeline`.
+
+## Parameters at a glance
+
+| Parameter | Default | What it does |
+| --- | --- | --- |
+| `n_clusters` | `8` | Number of clusters (maximum number of leaves for the tree) |
+| `n_components` | `None` | Principal components to keep; a float keeps that share of the variance |
+| `max_relationship_depth` | `2` | Relationships followed from the entity table |
+| `min_samples_leaf` | `1` | Smallest cluster of the tree |
+| `n_init`, `init`, `max_iter`, `tol` | as `KMeans` | K-means runs (`RelationalKMeans`) |
+| `include`, `exclude` | `None` | Patterns that select the features (`RelationalKMeans`) |
+
+With a `time` column, each customer is described only by the rows before
+their cutoff, as in [Time and cutoffs](./time-and-cutoffs).

@@ -23,6 +23,8 @@ happens next. Then choose the example that matches your model.
 | Add a customer's order history to a model you already use | [Relational features](./relational-features) builds a transformer and puts it in a pipeline. |
 | Learn which orders count toward a split | [Relational decision trees](./relational-decision-trees) fits a tree and reads its rule in terms of orders, amounts and categories. |
 | Combine predictions from several relational trees | [Relational random forests](./relational-random-forests) trains a forest and examines its out-of-bag score. |
+| Add shallow trees that correct each other, with early stopping or quantiles | [Relational gradient boosting](./relational-gradient-boosting) fits a boosted model and watches its loss tree by tree. |
+| Group customers by what they do, without a label | [Cluster entities](./clustering) runs relational k-means and a clustering tree whose clusters read as rules. |
 
 ## Evaluate and interpret {#real-projects}
 

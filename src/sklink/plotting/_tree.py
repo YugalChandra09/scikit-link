@@ -260,6 +260,11 @@ class TreeDisplay(Display):
         from sklink.inspection._common import FORESTS, TREES, resolve
 
         model, _ = resolve(estimator, (*TREES, *FORESTS), "TreeDisplay")
+        if hasattr(model, "leaf_to_cluster_"):
+            raise TypeError(
+                "TreeDisplay does not draw clustering trees yet. Print the definition "
+                "of each cluster with sklink.inspection.export_text(model)."
+            )
         if isinstance(model, FORESTS):
             raise TypeError(
                 "TreeDisplay draws one tree. Pass one tree of the forest, such as "

@@ -1,4 +1,4 @@
-"""Text and dictionary exports of fitted relational trees and forests."""
+"""Text and dictionary exports of relational trees, forests and boosting models."""
 
 import json
 import math
@@ -8,10 +8,11 @@ from io import StringIO
 from typing import Any
 
 import numpy as np
-from sklearn.base import is_classifier
+from sklearn.base import is_classifier, is_clusterer
 
 from sklink._metadata import __version__
 from sklink.inspection._common import (
+    BOOSTINGS,
     FORESTS,
     MODELS,
     TREES,
@@ -54,9 +55,13 @@ def export_text(
 
     Parameters
     ----------
-    estimator : RelationalDecisionTreeClassifier or RelationalDecisionTreeRegressor
-        Fitted tree, a :class:`~sklearn.pipeline.Pipeline` ending with one, or
-        a fitted search whose ``best_estimator_`` is one.
+    estimator : relational decision tree or RelationalClusteringTree
+        Fitted :class:`~sklink.tree.RelationalDecisionTreeClassifier`,
+        :class:`~sklink.tree.RelationalDecisionTreeRegressor` or
+        :class:`~sklink.cluster.RelationalClusteringTree`, a
+        :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted search
+        whose ``best_estimator_`` is one. The leaves of a clustering tree read
+        ``cluster: k``.
     max_depth : int, default=None
         Number of levels of questions shown; deeper branches are summarized as
         ``truncated branch of depth d``, as in scikit-learn. ``None`` shows the
@@ -64,8 +69,8 @@ def export_text(
     decimals : int, default=3
         Decimals of thresholds and of leaf values.
     show_weights : bool, default=False
-        Classifiers only: also show the weighted number of training samples
-        of each class in the leaves.
+        Also show, in the leaves, the weighted number of training samples of
+        each class (classifiers) or of the cluster (clustering trees).
     class_names : sequence of str, default=None
         Names of the classes, in the order of ``classes_``. ``None`` uses
         ``classes_``.
@@ -106,6 +111,7 @@ def export_text(
         raise ValueError("decimals must be an int >= 0, got None.")
     check_int(decimals, "decimals", 0)
     classifier = is_classifier(tree)
+    clusterer = is_clusterer(tree)
     names: list[str] = []
     if classifier:
         if class_names is None:
@@ -133,6 +139,11 @@ def export_text(
                 text = "weights: [" + ", ".join(number(v * weight) for v in value)
                 text += "] "
             text += "class: " + names[int(np.argmax(value))]
+        elif clusterer:
+            text = f"cluster: {int(tree.leaf_to_cluster_[node])}"
+            if show_weights:
+                weight = structure.weighted_n_node_samples[node]
+                text = f"weight: {number(weight)} " + text
         else:
             text = "value: [" + ", ".join(number(v) for v in value) + "]"
         report.write(f"{indent} {text}\n")
@@ -207,7 +218,7 @@ def _branch_texts(tree: Any, node: int, number: Any) -> tuple[str, str]:
 
 # ------------------------------------------------------------ dictionary
 def export_dict(estimator: Any) -> dict[str, Any]:
-    """Describe a fitted relational tree or forest with JSON types only.
+    """Describe a fitted relational tree, forest or boosting model with JSON types.
 
     The description is complete enough to reimplement ``predict`` outside
     Python, and holds no training data beyond thresholds, category labels and
@@ -230,7 +241,15 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     A leaf's ``"value"`` holds the class fractions (in the order of
     ``"classes"``) or the mean target. A forest averages the leaf values of
     its ``"estimators"``; a classifier predicts the class with the largest
-    average.
+    average. A gradient boosting model (``"aggregation": "sum"``) lists its
+    iterations in ``"estimators"``, each a list of trees: one, or one per
+    class for more than two classes. Its raw prediction for output ``k`` is
+    ``baseline[k] + learning_rate * sum`` of the leaf values of tree ``k`` of
+    every iteration; a classifier turns it into probabilities with the
+    logistic function (two classes, probability of the second) or the softmax.
+    A clustering tree (``"task": "clustering"``) stores the centroid of each
+    node in the embedding space as its ``"value"``, and each leaf has a
+    ``"cluster"``.
 
     When the trees were grown with ``record_candidates > 0``, every split node
     also has ``"candidates"``: the best questions scored there, the one the
@@ -249,11 +268,14 @@ def export_dict(estimator: Any) -> dict[str, Any]:
 
     Parameters
     ----------
-    estimator : relational tree or forest
+    estimator : relational tree, forest or boosting model
         A fitted :class:`~sklink.tree.RelationalDecisionTreeClassifier`,
         :class:`~sklink.tree.RelationalDecisionTreeRegressor`,
-        :class:`~sklink.ensemble.RelationalRandomForestClassifier` or
-        :class:`~sklink.ensemble.RelationalRandomForestRegressor`, a
+        :class:`~sklink.cluster.RelationalClusteringTree`,
+        :class:`~sklink.ensemble.RelationalRandomForestClassifier`,
+        :class:`~sklink.ensemble.RelationalRandomForestRegressor`,
+        :class:`~sklink.ensemble.RelationalGradientBoostingClassifier` or
+        :class:`~sklink.ensemble.RelationalGradientBoostingRegressor`, a
         :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted search
         whose ``best_estimator_`` is one. A detached model works.
 
@@ -263,14 +285,16 @@ def export_dict(estimator: Any) -> dict[str, Any]:
         With keys ``format_version``, ``sklink_version``, ``estimator``,
         ``task``, ``params``, ``entity``, ``schema``, ``visibility``,
         ``expressions``, ``classes`` (classifiers only) and either ``nodes``
-        (trees) or ``estimators`` (forests, each with its ``nodes``).
+        (trees) or ``estimators`` (forests, each with its ``nodes``; boosting
+        models, a list of trees per iteration, with ``learning_rate`` and
+        ``baseline``).
         ``params`` describe non-JSON values instead of storing them: the
         database becomes the names of its tables.
 
     Raises
     ------
     TypeError
-        If ``estimator`` is not a relational tree or forest.
+        If ``estimator`` is not a relational tree, forest or boosting model.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
@@ -287,8 +311,15 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     >>> root["expression_name"], root["split"], root["threshold"]
     ('count(orders)', 'numeric', 2.5)
     """
-    model, _ = resolve(estimator, MODELS, "export_dict")
+    model, _ = resolve(estimator, (*MODELS, *BOOSTINGS), "export_dict")
     classifier = is_classifier(model)
+    task = (
+        "classification"
+        if classifier
+        else "clustering"
+        if is_clusterer(model)
+        else "regression"
+    )
     expressions = []
     for expression in model.expressions_:
         kind = expression_type(model, expression)
@@ -310,7 +341,7 @@ def export_dict(estimator: Any) -> dict[str, Any]:
         "format_version": FORMAT_VERSION,
         "sklink_version": __version__,
         "estimator": type(model).__name__,
-        "task": "classification" if classifier else "regression",
+        "task": task,
         "params": {
             k: jsonable(v) for k, v in sorted(model.get_params(deep=False).items())
         },
@@ -331,8 +362,24 @@ def export_dict(estimator: Any) -> dict[str, Any]:
             {"nodes": _nodes(tree, model.expressions_, columns)}
             for tree, columns in zip(model.estimators_, model._columns, strict=True)
         ]
+    elif isinstance(model, BOOSTINGS):
+        out["aggregation"] = "sum"
+        out["learning_rate"] = float(model.learning_rate)
+        out["baseline"] = [float(v) for v in model._baseline]
+        trees = iter(zip(model.estimators_.ravel(), model._columns, strict=True))
+        out["estimators"] = [
+            [
+                {"nodes": _nodes(tree, model.expressions_, columns)}
+                for tree, columns in (next(trees) for _ in range(len(stage)))
+            ]
+            for stage in model.estimators_
+        ]
     else:
         out["nodes"] = _nodes(model, model.expressions_, None)
+        if is_clusterer(model):
+            for entry in out["nodes"]:
+                if entry["leaf"]:
+                    entry["cluster"] = int(model.leaf_to_cluster_[entry["id"]])
     return out
 
 
@@ -418,7 +465,7 @@ def export_json(
 
     Parameters
     ----------
-    estimator : relational tree or forest
+    estimator : relational tree, forest or boosting model
         Same as in :func:`export_dict`.
     path : str or path-like, default=None
         File to write, in UTF-8. ``None`` returns the text instead.

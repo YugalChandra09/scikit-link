@@ -4,7 +4,9 @@ A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot, and a
 rule on a parent of the aggregated rows through a lookup),
 A-TREE-2 (flat mode reproduces scikit-learn's CART), A-TREE-8 (missing
 related rows) and A-ENS-1 (the forest improves on the tree and on featurizer
-pipelines when the signal is conditional). Margins are fixed and every
+pipelines when the signal is conditional), and the same for gradient
+boosting: flat mode reproduces scikit-learn's gradient boosting, and the
+relational model beats a featurizer pipeline. Margins are fixed and every
 component is seeded.
 """
 
@@ -12,15 +14,29 @@ import re
 
 import numpy as np
 import pytest
-from sklearn.datasets import load_diabetes, make_regression
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.datasets import (
+    load_diabetes,
+    load_iris,
+    make_classification,
+    make_regression,
+)
+from sklearn.ensemble import (
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from sklink import Database
 from sklink.datasets import make_relational_classification
-from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalGradientBoostingRegressor,
+    RelationalRandomForestClassifier,
+)
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
@@ -165,3 +181,100 @@ def test_forest_beats_tree_and_featurizer_pipeline_on_conditional_signal():
     score = forest.score(X_test, y_test)
     assert score > tree.score(X_test, y_test)
     assert score > pipeline.score(X_test, y_test) + 0.1
+
+
+@pytest.mark.parametrize("task", ["regression", "binary", "multiclass"])
+def test_flat_boosting_matches_scikit_learn(task):
+    """In flat mode the boosting models are scikit-learn's gradient boosting:
+    the same trees on the negative gradient and the same leaf steps (mean,
+    Newton, Newton scaled by (K - 1) / K), so the same predictions after
+    every iteration."""
+    if task == "regression":
+        X, y = load_diabetes(return_X_y=True)
+        ours = RelationalGradientBoostingRegressor(n_estimators=30, max_bins=1000)
+        reference = GradientBoostingRegressor(n_estimators=30, random_state=0)
+    else:
+        X, y = (
+            make_classification(300, 5, random_state=0)
+            if task == "binary"
+            else load_iris(return_X_y=True)
+        )
+        ours = RelationalGradientBoostingClassifier(n_estimators=30, max_bins=1000)
+        reference = GradientBoostingClassifier(n_estimators=30, random_state=0)
+    X = X.astype(np.float32).astype(np.float64)
+    ours.fit(X, y)
+    reference.fit(X, y)
+    method = "predict" if task == "regression" else "predict_proba"
+    for a, b in zip(
+        getattr(ours, f"staged_{method}")(X),
+        getattr(reference, f"staged_{method}")(X),
+        strict=True,
+    ):
+        np.testing.assert_allclose(a, b, rtol=1e-9, atol=1e-12)
+    np.testing.assert_array_equal(a, getattr(ours, method)(X))
+    assert ours.apply(X).shape == reference.apply(X).shape
+    # Only the leaves hold the loss's step; a split node keeps the mean
+    # negative gradient of the rows through it, as in scikit-learn.
+    targets = (
+        y[:, None]
+        if task == "regression"
+        else (y[:, None] == np.unique(y)).astype(float)
+    )
+    targets = targets[:, -ours.estimators_.shape[1] :]
+    for k, tree in enumerate(ours.estimators_[0]):
+        residual = targets[:, k] - targets[:, k].mean()
+        path = tree.decision_path(X).toarray().astype(bool)
+        split = np.flatnonzero(tree.tree_.children_left != -1)
+        assert split.size > 1
+        means = [residual[path[:, node]].mean() for node in split]
+        np.testing.assert_allclose(tree.tree_.value[split, 0, 0], means, atol=1e-9)
+    if task != "regression":
+        # Like scikit-learn, classes that only have rows of weight zero do
+        # not count: one class of positive weight is an error.
+        weight = (y == y[0]).astype(float)
+        for model in (ours, reference):
+            with pytest.raises(ValueError, match="1 class"):
+                model.fit(X, y, sample_weight=weight)
+
+
+@pytest.mark.parametrize("loss", ["absolute_error", "huber", "quantile"])
+def test_flat_boosting_robust_losses_match_scikit_learn_closely(loss):
+    """The median, Huber and quantile losses fit the same model as
+    scikit-learn's up to the convention for a median between two values, so
+    the training loss and, for ``"quantile"``, the share of targets below the
+    prediction stay within fixed margins of scikit-learn's."""
+    X, y = load_diabetes(return_X_y=True)
+    X = X.astype(np.float32).astype(np.float64)
+    params = {"loss": loss, "n_estimators": 30, "alpha": 0.8}
+    ours = RelationalGradientBoostingRegressor(max_bins=1000, **params).fit(X, y)
+    reference = GradientBoostingRegressor(random_state=0, **params).fit(X, y)
+    assert ours.train_score_.shape == (30,)
+    assert ours.train_score_[-1] < 0.7 * ours.train_score_[0]
+    assert ours.train_score_[-1] == pytest.approx(reference.train_score_[-1], rel=0.05)
+    assert np.corrcoef(ours.predict(X), reference.predict(X))[0, 1] > 0.98
+    if loss == "quantile":
+        assert np.mean(y <= ours.predict(X)) == pytest.approx(0.8, abs=0.03)
+
+
+def test_boosting_stops_early_and_beats_featurizer_pipeline_on_conditional_signal():
+    """With label noise, boosting stops on its validation split long before
+    ``n_estimators`` and learns the conditional rule that the default catalog
+    in front of scikit-learn's gradient boosting cannot express."""
+    database, X_train, X_test, y_train, y_test = split(
+        400, "conditional", flip_y=0.1, seed=1
+    )
+    boosting = RelationalGradientBoostingClassifier(
+        database,
+        n_estimators=200,
+        max_conditions=2,
+        n_iter_no_change=5,
+        random_state=0,
+        **ENTITY,
+    ).fit(X_train, y_train)
+    assert boosting.n_estimators_ < 100
+    assert boosting.validation_score_.shape == (boosting.n_estimators_,)
+    pipeline = make_pipeline(
+        RelationalFeaturizer(database, **ENTITY),
+        HistGradientBoostingClassifier(random_state=0),
+    ).fit(X_train, y_train)
+    assert boosting.score(X_test, y_test) > pipeline.score(X_test, y_test) + 0.2

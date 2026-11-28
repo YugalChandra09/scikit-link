@@ -122,7 +122,7 @@ different threshold.
 
 ## Two ways to learn from related tables
 
-| | `RelationalFeaturizer` | Relational trees and forests |
+| | `RelationalFeaturizer` | Relational trees, forests and boosting |
 | --- | --- | --- |
 | What it is | A transformer | Classifiers and regressors |
 | During `fit` | Builds a feature catalog using the schema and rows reachable from training samples | Searches for a split at each node using the training labels |

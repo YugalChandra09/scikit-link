@@ -12,13 +12,16 @@ from sklearn.utils.validation import check_is_fitted
 
 from sklink.database import Database, DetachedDatabase, Schema
 from sklink.ensemble._forest import BaseRelationalForest
+from sklink.ensemble._gb import BaseRelationalGradientBoosting
 from sklink.expressions import Aggregate, Expression, SampleFeature, output_type
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.primitives import get_primitive
 from sklink.tree._classes import BaseRelationalTree
 
 __all__ = [
+    "BOOSTINGS",
     "FORESTS",
+    "IMPORTANCE_MODELS",
     "MODELS",
     "TREES",
     "check_int",
@@ -32,16 +35,25 @@ __all__ = [
 TREES = (BaseRelationalTree,)
 FORESTS = (BaseRelationalForest,)
 MODELS = (BaseRelationalTree, BaseRelationalForest)
+BOOSTINGS = (BaseRelationalGradientBoosting,)
+# Models whose importances and expressions are read by name; boosting is not
+# in MODELS because explain and the tree figures walk forests or single trees.
+IMPORTANCE_MODELS = (*MODELS, *BOOSTINGS)
 _SEARCHES = (GridSearchCV, RandomizedSearchCV)
 
 _NAMES = {
     BaseRelationalTree: (
         "RelationalDecisionTreeClassifier",
         "RelationalDecisionTreeRegressor",
+        "RelationalClusteringTree",
     ),
     BaseRelationalForest: (
         "RelationalRandomForestClassifier",
         "RelationalRandomForestRegressor",
+    ),
+    BaseRelationalGradientBoosting: (
+        "RelationalGradientBoostingClassifier",
+        "RelationalGradientBoostingRegressor",
     ),
     RelationalFeaturizer: ("RelationalFeaturizer",),
 }
@@ -86,10 +98,23 @@ def resolve(
         raise TypeError(
             f"{function} accepts {', '.join(names)}, a Pipeline whose last step is "
             "one of them, or a fitted GridSearchCV or RandomizedSearchCV over them; "
-            f"got {type(current).__name__}."
+            f"got {type(current).__name__}." + _boosting_hint(current, accepted)
         )
     check_is_fitted(current)
     return current, before
+
+
+def _boosting_hint(model: Any, accepted: tuple[type, ...]) -> str:
+    """Where a gradient boosting model is accepted, when ``accepted`` excludes it."""
+    if not isinstance(model, BOOSTINGS) or any(
+        issubclass(cls, BOOSTINGS) for cls in accepted
+    ):
+        return ""
+    return (
+        " Gradient boosting models work with aggregate_importances, "
+        "describe_expressions, export_dict, export_json and ImportanceDisplay; "
+        "each entry of their estimators_ is a RelationalDecisionTreeRegressor."
+    )
 
 
 def check_int(value: Any, name: str, minimum: int) -> None:

@@ -62,8 +62,13 @@ TOPICS = [
     ),
     (
         "Models",
-        "Trees and forests that read the related tables.",
+        "Trees, forests and gradient boosting that read the related tables.",
         ["sklink.tree", "sklink.ensemble"],
+    ),
+    (
+        "Clustering",
+        "Group entities by their related rows, without labels.",
+        ["sklink.cluster"],
     ),
     ("Evaluation", "Validation for temporal data.", ["sklink.model_selection"]),
     ("Inspection", "Read, explain and export fitted models.", ["sklink.inspection"]),

@@ -117,7 +117,11 @@ def _decoded(model: Any, values: np.ndarray, index: int) -> Any:
     return value
 
 
-def _prediction(model: Any, leaf_value: np.ndarray) -> Any:
+def _prediction(model: Any, leaf_value: np.ndarray, leaf: int | None = None) -> Any:
+    if leaf is not None and hasattr(model, "leaf_to_cluster_"):
+        # A clustering tree predicts the cluster of the leaf; its value is the
+        # centroid of the leaf in the embedding space.
+        return int(model.leaf_to_cluster_[leaf])
     if is_classifier(model):
         return label(model.classes_[int(np.argmax(leaf_value))])
     return float(leaf_value[0])
@@ -167,7 +171,7 @@ def _explain_tree(model: Any, values: np.ndarray) -> list[dict[str, Any]]:
         out.append(
             {
                 "sample": i,
-                "prediction": _prediction(model, leaf_value),
+                "prediction": _prediction(model, leaf_value, node),
                 "value": [float(v) for v in leaf_value],
                 "leaf": node,
                 "path": path,

@@ -192,7 +192,7 @@ class LiveFit(Display):
     # -- callback protocol ------------------------------------------------------
     def setup(self, estimator: Any, context: Any) -> None:
         """Start recording a fit; called by scikit-learn before ``fit`` runs."""
-        from sklink.inspection._common import MODELS
+        from sklink.inspection._common import BOOSTINGS, MODELS
 
         name = type(estimator).__name__
         if not isinstance(estimator, MODELS):
@@ -202,6 +202,11 @@ class LiveFit(Display):
                 f"LiveFit follows relational trees and forests, not {name}: set "
                 "it on the tree or forest itself."
             )
+            if isinstance(estimator, BOOSTINGS):
+                message = (
+                    f"LiveFit follows relational trees and forests, not {name} "
+                    "yet; its train_score_ holds the loss after each iteration."
+                )
             warnings.warn(message, UserWarning, stacklevel=2)
             with self._lock:
                 if self._owner is None:

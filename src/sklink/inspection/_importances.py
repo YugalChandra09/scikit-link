@@ -7,8 +7,9 @@ import numpy as np
 from sklink.expressions import Aggregate, Expression, SampleFeature
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection._common import (
+    BOOSTINGS,
     FORESTS,
-    MODELS,
+    IMPORTANCE_MODELS,
     expression_type,
     jsonable,
     requires_time,
@@ -32,7 +33,7 @@ def aggregate_importances(
     ),
     normalize: bool = True,
 ) -> dict[str, float]:
-    """Group the impurity-based importances of a tree or forest.
+    """Group the impurity-based importances of a tree, forest or boosting model.
 
     The importance of each expression is shared among its parts, so that the
     total is the same whatever ``by`` is:
@@ -61,8 +62,8 @@ def aggregate_importances(
 
     Parameters
     ----------
-    estimator : relational tree or forest
-        A fitted relational tree or forest, a
+    estimator : relational tree, forest or boosting model
+        A fitted relational tree, forest or gradient boosting model, a
         :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted search
         whose ``best_estimator_`` is one. A detached model works.
     by : {"expression", "column", "table", "relationship", "primitive"}, \
@@ -71,7 +72,8 @@ default="expression"
     normalize : bool, default=True
         ``True`` starts from ``expression_importances_``, which sum to 1.
         ``False`` uses the mean decrease in impurity weighted by the fraction
-        of samples of each node (averaged over the trees of a forest), as
+        of samples of each node (averaged over the trees of a forest or of a
+        boosting model), as
         scikit-learn does before normalizing.
 
     Returns
@@ -84,7 +86,7 @@ default="expression"
     ValueError
         If ``by`` is unknown.
     TypeError
-        If ``estimator`` is not a relational tree or forest.
+        If ``estimator`` is not a relational tree, forest or boosting model.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
@@ -102,12 +104,17 @@ default="expression"
     """
     if by not in _BY:
         raise ValueError(f"by must be one of {list(_BY)}, got {by!r}.")
-    model, _ = resolve(estimator, MODELS, "aggregate_importances")
+    model, _ = resolve(estimator, IMPORTANCE_MODELS, "aggregate_importances")
     expressions = {e.name: e for e in model.expressions_}
     if normalize:
         per_expression = dict(model.expression_importances_)
     else:
-        trees = model.estimators_ if isinstance(model, FORESTS) else [model]
+        if isinstance(model, FORESTS):
+            trees = list(model.estimators_)
+        elif isinstance(model, BOOSTINGS):
+            trees = list(model.estimators_.ravel())
+        else:
+            trees = [model]
         per_expression = {}
         for tree in trees:
             for name, value in _raw_importances(tree).items():
@@ -167,11 +174,11 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
     """List what each expression of a fitted model reads from the database.
 
     Use it to audit which tables, relationships and columns a featurizer, a
-    tree or a forest depends on.
+    tree, a forest or a boosting model depends on.
 
     Parameters
     ----------
-    estimator : RelationalFeaturizer, relational tree or forest
+    estimator : RelationalFeaturizer, relational tree, forest or boosting model
         A fitted estimator, a :class:`~sklearn.pipeline.Pipeline` ending with
         one, or a fitted search whose ``best_estimator_`` is one. A detached
         model works.
@@ -194,7 +201,7 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
     Raises
     ------
     TypeError
-        If ``estimator`` is not a featurizer, tree or forest.
+        If ``estimator`` is not a featurizer, tree, forest or boosting model.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
@@ -212,7 +219,7 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
     ('count(orders)', 'orders', ['orders.customer_id->customers'])
     """
     model, _ = resolve(
-        estimator, (RelationalFeaturizer, *MODELS), "describe_expressions"
+        estimator, (RelationalFeaturizer, *IMPORTANCE_MODELS), "describe_expressions"
     )
     entity = model.entity
     out = []

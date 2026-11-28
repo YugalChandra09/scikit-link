@@ -24,6 +24,7 @@ from sklearn.pipeline import Pipeline
 
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
@@ -642,6 +643,16 @@ def test_live_fit_set_on_a_pipeline_warns_and_records_nothing(data):
     assert live.record_["status"] is None
     assert live.record_["done"] == 0
     assert "set it on the tree or forest itself" in live.record_["error"]
+    # A boosting model is not followed yet; the warning points to the loss
+    # it records itself.
+    live = LiveFit(output="none")
+    boosting = RelationalGradientBoostingClassifier(
+        db, **RELATIONAL, n_estimators=2, max_depth=1, random_state=0
+    ).set_callbacks(live)
+    with pytest.warns(UserWarning, match="its train_score_ holds the loss"):
+        boosting.fit(X, y)
+    assert live.record_["done"] == 0
+    assert boosting.train_score_.shape == (2,)
 
 
 def test_live_fit_before_any_fit_and_its_errors():

@@ -129,20 +129,20 @@ class ImportanceDisplay(Display):
     def from_estimator(
         cls, estimator: Any, *, normalize: bool = True, top: int = 10
     ) -> "ImportanceDisplay":
-        """Draw the impurity-based importances of a fitted tree or forest.
+        """Draw the impurity-based importances of a fitted relational model.
 
         Parameters
         ----------
-        estimator : relational tree or forest
-            A fitted relational tree or forest, a
+        estimator : relational tree, forest or boosting model
+            A fitted relational tree, forest or gradient boosting model, a
             :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted
             search whose ``best_estimator_`` is one. A detached model works.
         normalize : bool, default=True
             Passed to :func:`~sklink.inspection.aggregate_importances`.
             ``True`` starts from ``expression_importances_``; ``False`` from
             the mean decrease in impurity before normalization, which gives
-            other shares for a forest. The figure shows shares of the total
-            either way.
+            other shares for a forest or a boosting model. The figure shows
+            shares of the total either way.
         top : int, default=10
             Number of columns drawn; the others are drawn together as
             ``other columns``.
@@ -154,14 +154,14 @@ class ImportanceDisplay(Display):
         Raises
         ------
         TypeError
-            If ``estimator`` is not a relational tree or forest.
+            If ``estimator`` is not a relational tree, forest or boosting model.
         sklearn.exceptions.NotFittedError
             If it is not fitted.
         """
         from sklink.inspection import aggregate_importances, describe_expressions
-        from sklink.inspection._common import MODELS, resolve
+        from sklink.inspection._common import IMPORTANCE_MODELS, resolve
 
-        model, _ = resolve(estimator, MODELS, "ImportanceDisplay")
+        model, _ = resolve(estimator, IMPORTANCE_MODELS, "ImportanceDisplay")
         return cls(
             aggregate_importances(model, by="expression", normalize=normalize),
             describe_expressions(model),

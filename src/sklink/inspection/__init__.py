@@ -5,8 +5,8 @@ Every output names expressions by their canonical name, such as
 
 - :func:`export_text` prints the rules of a tree, as
   :func:`sklearn.tree.export_text` does.
-- :func:`export_dict` and :func:`export_json` describe a tree or a forest
-  completely enough to reimplement ``predict`` elsewhere.
+- :func:`export_dict` and :func:`export_json` describe a tree, a forest or a
+  boosting model completely enough to reimplement ``predict`` elsewhere.
 - :func:`explain` gives the decision path of individual samples.
 - :func:`aggregate_importances` groups importances by table, column,
   relationship or primitive.

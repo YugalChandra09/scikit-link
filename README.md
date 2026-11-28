@@ -22,7 +22,7 @@ features for each customer.
 | Task | How it works |
 |---|---|
 | Add order history to a scikit-learn pipeline | `RelationalFeaturizer` turns related rows into features such as order count and mean purchase amount, one row per customer. |
-| Fit a classifier or regressor on related tables | Relational trees and random forests learn which rows to count. A split can ask whether a customer placed any express order over a learned amount. |
+| Fit a classifier or regressor on related tables | Relational trees, random forests and gradient boosting learn which rows to count. A split can ask whether a customer placed any express order over a learned amount. |
 | Validate on held-out customers or later dates | Each fold learns its categories and thresholds from records linked to training customers. For dated records, set a cutoff per sample and use `TemporalCutoffSplit` to test on later dates. |
 | Explain a prediction | `sklink.inspection` traces a customer's decision path, groups feature importances by table or column, and exports fitted rules as text or JSON. |
 

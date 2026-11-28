@@ -23,8 +23,11 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
 from sklink import Database
+from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.engine import Population, Visibility, get_backend
 from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalGradientBoostingRegressor,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
@@ -77,6 +80,26 @@ RELATIONAL_ESTIMATORS = [
         n_estimators=3,
         max_depth=3,
         random_state=0,
+    ),
+    # Boosting and clustering: the same half fraction over static/temporal,
+    # with time before and after key.
+    RelationalGradientBoostingClassifier(
+        TEMPORAL,
+        entity="customers",
+        key=0,
+        time=1,
+        n_estimators=3,
+        max_conditions=2,
+        random_state=0,
+    ),
+    RelationalGradientBoostingRegressor(
+        SHOP, entity="customers", key=0, n_estimators=3, subsample=0.8, random_state=0
+    ),
+    RelationalKMeans(
+        TEMPORAL, entity="customers", key=1, time=0, n_clusters=2, random_state=0
+    ),
+    RelationalClusteringTree(
+        TEMPORAL, entity="customers", key=1, time=0, n_clusters=3, random_state=0
     ),
 ]
 # Key and time columns by name: the checks build X as a DataFrame, which needs

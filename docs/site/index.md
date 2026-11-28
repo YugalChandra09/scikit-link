@@ -48,7 +48,7 @@ pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
   <h2 id="api-title">Compute features or fit a relational tree</h2>
   <ol class="atlas-paths">
     <li><b>Relational features.</b> <code>RelationalFeaturizer</code> computes one feature row per sample. Use it in a <code>Pipeline</code> with a tabular estimator such as gradient boosting.</li>
-    <li><b>Relational trees and forests.</b> A split can learn which related rows to count and how many are enough to take a branch.</li>
+    <li><b>Relational trees, forests and gradient boosting.</b> A split can learn which related rows to count and how many are enough to take a branch.</li>
   </ol>
   <p class="atlas-note">Run <code>data.py</code> first, then paste either example into the same session. <code>db</code> holds the related tables, <code>X</code> has one row per customer, and <code>y</code> holds the labels.</p>
 </div>
