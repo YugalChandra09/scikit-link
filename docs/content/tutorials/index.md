@@ -25,6 +25,7 @@ happens next. Then choose the example that matches your model.
 | Combine predictions from several relational trees | [Relational random forests](./relational-random-forests) trains a forest and examines its out-of-bag score. |
 | Add shallow trees that correct each other, with early stopping or quantiles | [Relational gradient boosting](./relational-gradient-boosting) fits a boosted model and watches its loss tree by tree. |
 | Group customers by what they do, without a label | [Cluster entities](./clustering) runs relational k-means and a clustering tree whose clusters read as rules. |
+| Find customers whose orders look unlike anyone else's | [Find unusual entities](./anomaly-detection) ranks them with a relational isolation forest. |
 
 ## Evaluate and interpret {#real-projects}
 

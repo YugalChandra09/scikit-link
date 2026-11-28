@@ -28,6 +28,7 @@ from sklink.engine import Population, Visibility, get_backend
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
     RelationalGradientBoostingRegressor,
+    RelationalIsolationForest,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
@@ -100,6 +101,11 @@ RELATIONAL_ESTIMATORS = [
     ),
     RelationalClusteringTree(
         TEMPORAL, entity="customers", key=1, time=0, n_clusters=3, random_state=0
+    ),
+    # Temporal, so that check_future_rows_ignored runs; check_static_database
+    # covers the static mode.
+    RelationalIsolationForest(
+        TEMPORAL, entity="customers", key=0, time=1, n_estimators=10, random_state=0
     ),
 ]
 # Key and time columns by name: the checks build X as a DataFrame, which needs

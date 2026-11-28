@@ -104,6 +104,10 @@ rows, and `RelationalClusteringTree` finds clusters that each have a short
 definition on the related tables, such as `count(orders) > 2.5`, which you
 can turn into a SQL filter. See
 [cluster entities](https://scikit-link.rodrigo-arenas.com/dev/tutorials/clustering).
+To find unusual customers instead, such as those whose orders are much
+larger than everyone else's, `RelationalIsolationForest` runs an isolation
+forest on the same aggregates. See
+[find unusual entities](https://scikit-link.rodrigo-arenas.com/dev/tutorials/anomaly-detection).
 
 ## How do I install it?
 

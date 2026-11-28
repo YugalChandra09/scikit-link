@@ -11,6 +11,7 @@ const milestones = [
       'Relational random forests, classification and regression',
       'Relational gradient boosting, with early stopping and quantile loss',
       'Relational k-means and clustering trees',
+      'Relational isolation forest for unusual entities',
       'Leakage-safe fitting, optional dates and TemporalCutoffSplit',
       'Text and JSON export, per-sample explanations',
       'Figures of schemas, trees, forests and predictions',

@@ -67,6 +67,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Relational random forests', link: '/tutorials/relational-random-forests' },
       { text: 'Relational gradient boosting', link: '/tutorials/relational-gradient-boosting' },
       { text: 'Cluster entities', link: '/tutorials/clustering' },
+      { text: 'Find unusual entities', link: '/tutorials/anomaly-detection' },
     ],
   },
   {
@@ -136,7 +137,7 @@ const LLMS_DETAILS = [
   'RelationalDecisionTreeClassifier/Regressor, RelationalRandomForestClassifier/Regressor and',
   'RelationalGradientBoostingClassifier/Regressor learn aggregates and conditions on the related rows while they',
   'fit, such as count(orders[type == "express"]). RelationalKMeans and RelationalClusteringTree group entities',
-  'without labels. Per-sample cutoff',
+  'without labels, and RelationalIsolationForest finds unusual ones. Per-sample cutoff',
   'dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or',
   'a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation.',
   latestRelease()

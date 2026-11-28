@@ -62,7 +62,7 @@ TOPICS = [
     ),
     (
         "Models",
-        "Trees, forests and gradient boosting that read the related tables.",
+        "Trees, forests, gradient boosting and isolation forests on related tables.",
         ["sklink.tree", "sklink.ensemble"],
     ),
     (

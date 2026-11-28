@@ -1,4 +1,4 @@
-"""Ensembles of relational decision trees: random forests and gradient boosting."""
+"""Ensembles of relational models: forests, gradient boosting, isolation forests."""
 
 from sklink.ensemble._forest import (
     RelationalRandomForestClassifier,
@@ -8,10 +8,12 @@ from sklink.ensemble._gb import (
     RelationalGradientBoostingClassifier,
     RelationalGradientBoostingRegressor,
 )
+from sklink.ensemble._iforest import RelationalIsolationForest
 
 __all__ = [
     "RelationalGradientBoostingClassifier",
     "RelationalGradientBoostingRegressor",
+    "RelationalIsolationForest",
     "RelationalRandomForestClassifier",
     "RelationalRandomForestRegressor",
 ]

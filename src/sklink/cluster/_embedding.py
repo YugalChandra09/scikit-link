@@ -150,8 +150,8 @@ def fit_embedding(
                 out_names.append(name)
     if not source:
         raise ValueError(
-            "Every feature is constant over the training samples: there is "
-            "nothing to cluster on."
+            "Every feature is constant over the training samples: none of them "
+            "tells the samples apart."
         )
     embedding = Embedding(
         source=np.asarray(source, dtype=np.int64),

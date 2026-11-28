@@ -26,6 +26,7 @@ from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
     RelationalGradientBoostingRegressor,
+    RelationalIsolationForest,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
@@ -48,6 +49,7 @@ FLAT_ESTIMATORS = [
     # data has duplicate points and three clusters would warn.
     RelationalKMeans(n_clusters=2, random_state=0),
     RelationalClusteringTree(n_clusters=3, random_state=0),
+    RelationalIsolationForest(n_estimators=10, random_state=0),
 ]
 
 # {estimator class: {check name: reason}}. Only for checks that genuinely do not
@@ -65,6 +67,14 @@ EXPECTED_FAILED_CHECKS: dict[type, dict[str, str]] = {
             "The k-means++ initialization draws the same seeds differently from "
             "the weighted and the repeated data; scikit-learn declares the same "
             "for KMeans."
+        ),
+    },
+    RelationalIsolationForest: {
+        "check_sample_weight_equivalence_on_dense_data": (
+            "Without bootstrap, each tree draws distinct rows with probabilities "
+            "set by the weights, which is not equivalent to repeated rows (a "
+            "repeated row can be drawn twice), and max_samples='auto' depends on "
+            "the number of rows; scikit-learn declares the same for IsolationForest."
         ),
     },
     RelationalRandomForestClassifier: {
