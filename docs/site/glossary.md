@@ -119,7 +119,9 @@ averaged.
 Shallow relational decision trees added one after another, each fitted to
 correct the errors the previous trees left on the training samples. In
 scikit-link, `RelationalGradientBoostingClassifier` and `Regressor`, which
-follow scikit-learn's `GradientBoosting*`.
+take the parameters and losses of scikit-learn's `GradientBoosting*` and by
+default grow Newton trees, which use the gradient and the Hessian of the loss
+as XGBoost and LightGBM do.
 
 ### Relational clustering {#relational-clustering}
 
