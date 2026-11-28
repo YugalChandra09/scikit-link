@@ -102,6 +102,15 @@ def share_text(share: float) -> str:
     return f"{math.floor(share * 1000) / 10:g}%"
 
 
+def _tree_outputs(model: Any, X: Any) -> list[np.ndarray]:
+    """Output of every tree of a forest for every row of ``X``.
+
+    The expressions are evaluated a chunk of rows at a time, as in ``predict``.
+    """
+    stacked = model._chunked(X, lambda v: np.stack(model._tree_outputs(v), axis=1))
+    return list(np.moveaxis(stacked, 1, 0))
+
+
 def forest_scores(
     model: Any, X: Any = None, y: Any = None, X_test: Any = None, y_test: Any = None
 ) -> dict[str, Any] | None:
@@ -138,7 +147,7 @@ def forest_scores(
         "coverage": None,
     }
     if X is not None and y is not None and model.bootstrap:
-        outputs = model._tree_outputs(model._values(X))
+        outputs = _tree_outputs(model, X)
         n = outputs[0].shape[0]
         drawn = model.estimators_samples_
         if any(len(d) and int(np.max(d)) >= n for d in drawn):
@@ -160,7 +169,7 @@ def forest_scores(
             coverage.append(float(voted.mean()))
         out["oob"], out["coverage"] = oob, coverage
     if X_test is not None and y_test is not None:
-        outputs = model._tree_outputs(model._values(X_test))
+        outputs = _tree_outputs(model, X_test)
         total = np.zeros_like(outputs[0], dtype=float)
         everyone = np.ones(outputs[0].shape[0], dtype=bool)
         test = []

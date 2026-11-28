@@ -38,9 +38,12 @@ from sklink.datasets import (
     make_relational_regression,
 )
 from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalGradientBoostingRegressor,
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
+from sklink.exceptions import UnknownEntityError
 from sklink.inspection import export_text
 from sklink.utils._testing import assert_no_table_copies  # noqa: PLC2701
 
@@ -481,3 +484,73 @@ def test_trees_from_workers_share_the_category_labels_of_their_candidates():
     assert all(len(ids) == 1 for ids in labels.values())
     sizes = {k: len(pickle.dumps(f)) for k, f in forests.items()}
     assert sizes[2] < 1.1 * sizes[1]
+
+
+@pytest.mark.parametrize("chunk_rows", [1, 7])
+def test_ensembles_predict_the_same_in_chunks_of_rows(chunk_rows):
+    """Forests and gradient boosting (``predict``, ``predict_proba``,
+    ``decision_function``, ``apply``, the OOB score) evaluate the
+    expressions a chunk of rows at a time, so that thousands of expressions
+    over many rows fit in memory. With chunks of one row, or of 7 rows with a
+    last chunk of one, temporal ensembles that also read numeric and
+    categorical columns of ``X`` give exactly the same output; unknown keys
+    are counted over all the rows."""
+    database, X, y = make_relational_regression(
+        60, with_time=True, n_cutoffs=2, random_state=0
+    )
+    assert len(X) % 7 == 1
+    rng = np.random.default_rng(0)
+    X = X.assign(
+        score=rng.normal(size=len(X)), tier=rng.choice(["a", "b", "c"], len(X))
+    )
+    labels = (y > np.median(y)).astype(int) + (y > np.quantile(y, 0.8))
+    entities = {"entity": "customers", "key": "customer_id", "time": "cutoff"}
+    params = {
+        **entities,
+        "n_estimators": 20,
+        "oob_score": True,
+        "random_state": 0,
+    }
+
+    def run():
+        regressor = RelationalRandomForestRegressor(database, **params).fit(X, y)
+        classifier = RelationalRandomForestClassifier(database, **params).fit(X, labels)
+        return (
+            regressor.predict(X),
+            regressor.apply(X),
+            regressor.oob_prediction_,
+            classifier.predict_proba(X),
+            classifier.apply(X),
+            classifier.oob_decision_function_,
+            *boosting(),
+        )
+
+    def boosting():
+        boosted = {"n_estimators": 10, "max_depth": 2, "random_state": 0}
+        regressor = RelationalGradientBoostingRegressor(
+            database, **entities, **boosted
+        ).fit(X, y)
+        classifier = RelationalGradientBoostingClassifier(
+            database, **entities, **boosted
+        ).fit(X, labels)
+        return (
+            regressor.predict(X),
+            regressor.apply(X),
+            classifier.predict_proba(X),
+            classifier.decision_function(X),
+            classifier.apply(X),
+        )
+
+    expected = run()
+    with sklink.config_context(chunk_rows=chunk_rows):
+        chunked = run()
+    for got, want in zip(chunked, expected, strict=True):
+        np.testing.assert_array_equal(got, want)
+
+    forest = RelationalRandomForestClassifier(database, **params).fit(X, labels)
+    unknown = X.assign(customer_id=X["customer_id"].where(np.arange(len(X)) % 3 > 0))
+    unknown["customer_id"] = unknown["customer_id"].fillna(10**9)
+    n_unknown = int((np.arange(len(X)) % 3 == 0).sum())
+    expected_error = pytest.raises(UnknownEntityError, match=f"^{n_unknown} ")
+    with sklink.config_context(chunk_rows=chunk_rows), expected_error:
+        forest.predict(unknown)

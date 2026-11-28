@@ -1,7 +1,7 @@
 """Relational decision tree estimators."""
 
 import numbers
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, Self
 
 import numpy as np
@@ -19,6 +19,7 @@ from sklearn.utils.validation import (
 
 from sklink._base import RelationalMixin, encode_labels
 from sklink._compat import CallbackSupportMixin, with_callbacks
+from sklink._config import get_config
 from sklink._numba import use_numba
 from sklink.database import Database
 from sklink.engine import ResolvedPopulation, Session, Visibility
@@ -1074,6 +1075,57 @@ def end_fit_task(
         metadata=metadata,
         reconstruction_attributes={},
     )
+
+
+# Bytes of expression values held at once by ``predict`` and friends: the
+# rows of ``X`` are evaluated in chunks so that a forest with thousands of
+# expressions does not hold them for every row at once.
+_PREDICT_BYTES = 256 * 2**20
+
+
+def expression_chunks(n_samples: int, n_expressions: int) -> list[slice]:
+    """Row slices of at most ``chunk_rows`` rows and about 256 MB of values.
+
+    The engine holds the values twice (per group and per sample), hence 16
+    bytes per value.
+    """
+    rows = min(
+        get_config()["chunk_rows"], _PREDICT_BYTES // (16 * max(1, n_expressions))
+    )
+    rows = max(1, rows)
+    return [slice(s, min(s + rows, n_samples)) for s in range(0, n_samples, rows)]
+
+
+def predict_in_chunks(
+    estimator: Any, X: Any, compute: Callable[[np.ndarray], np.ndarray]
+) -> np.ndarray:
+    """``compute(values)`` on chunks of the rows of ``X``, concatenated.
+
+    ``values`` holds the values of ``estimator.expressions_`` for a chunk of
+    rows (see :func:`expression_chunks`), which bounds memory and gives the
+    same result as one call: ``compute`` must work row by row.
+    """
+    validated, database = estimator._validate_X(X, reset=False)
+    expressions = estimator.expressions_
+
+    def values(rows: ValidatedX) -> np.ndarray:
+        return evaluate_expressions(
+            estimator, rows, database, expressions, estimator.categories_
+        )
+
+    chunks = expression_chunks(validated.n_samples, len(expressions))
+    if len(chunks) <= 1:
+        return compute(values(validated))
+    if (
+        database is not None
+        and estimator.handle_unknown_entity == "error"
+        and any(not isinstance(e, SampleFeature) for e in expressions)
+    ):
+        # Unknown keys raise before any chunk is evaluated, with the count
+        # over all the rows of X rather than those of one chunk.
+        with estimator._open(database) as session:
+            estimator._resolve(session, validated)
+    return np.concatenate([compute(values(validated.take(rows))) for rows in chunks])
 
 
 def evaluate_expressions(

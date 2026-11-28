@@ -45,6 +45,8 @@ from sklink.tree._classes import (
     begin_fit_task,
     end_fit_task,
     evaluate_expressions,
+    expression_chunks,
+    predict_in_chunks,
     ranking_target,
     regression_stats,
 )
@@ -422,6 +424,13 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
             self, validated, database, self.expressions_, self.categories_
         )
 
+    def _chunked(
+        self, X: Any, compute: Callable[[np.ndarray], np.ndarray]
+    ) -> np.ndarray:
+        """``compute(values)`` on chunks of the rows of ``X``, concatenated."""
+        check_is_fitted(self, "estimators_")
+        return predict_in_chunks(self, X, compute)
+
     def _tree_outputs(self, values: np.ndarray) -> list[np.ndarray]:
         """Leaf values of every tree for every sample, shape (n, n_values)."""
 
@@ -444,17 +453,27 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         X_leaves : ndarray of shape (n_samples, n_estimators)
             Leaf of each sample in each tree.
         """
-        values = self._values(X)
-        return np.column_stack(
-            [
-                t.tree_.apply(values[:, c])
-                for t, c in zip(self.estimators_, self._columns, strict=True)
-            ]
-        )
+
+        def leaves(values: np.ndarray) -> np.ndarray:
+            return np.column_stack(
+                [
+                    t.tree_.apply(values[:, c])
+                    for t, c in zip(self.estimators_, self._columns, strict=True)
+                ]
+            )
+
+        return self._chunked(X, leaves)
 
     def _mean_output(self, values: np.ndarray) -> np.ndarray:
+        # Summed tree by tree, as np.mean does for more than one row: np.mean
+        # sums the outputs of a single row pairwise, which rounds differently,
+        # and would make a chunk of one row predict differently from the
+        # same row in a larger chunk.
         outputs = self._tree_outputs(values)
-        return np.mean(outputs, axis=0)
+        total = outputs[0].astype(np.float64)
+        for out in outputs[1:]:
+            total += out
+        return total / len(outputs)
 
     def _compute_oob(
         self,
@@ -463,23 +482,28 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         y: np.ndarray,
         samples_per_tree: list[np.ndarray],
     ) -> None:
-        values = self._values_validated(validated, database)
         n = validated.n_samples
         total: np.ndarray | None = None
         n_pred = np.zeros(n)
-        for tree, columns, inside in zip(
-            self.estimators_, self._columns, samples_per_tree, strict=True
-        ):
+        oob_masks = []
+        for inside in samples_per_tree:
             oob = np.ones(n, dtype=bool)
             oob[inside] = False
-            if not oob.any():
-                continue
-            leaves = tree.tree_.apply(values[oob][:, columns])
-            out = tree.tree_.value[leaves, 0, :]
-            if total is None:
-                total = np.zeros((n, out.shape[1]))
-            total[oob] += out
-            n_pred[oob] += 1
+            oob_masks.append(oob)
+        for rows in expression_chunks(n, len(self.expressions_)):
+            values = self._values_validated(validated.take(rows), database)
+            for tree, columns, oob_all in zip(
+                self.estimators_, self._columns, oob_masks, strict=True
+            ):
+                oob = oob_all[rows]
+                if not oob.any():
+                    continue
+                leaves = tree.tree_.apply(values[oob][:, columns])
+                out = tree.tree_.value[leaves, 0, :]
+                if total is None:
+                    total = np.zeros((n, out.shape[1]))
+                total[rows][oob] += out
+                n_pred[rows][oob] += 1
         if total is None or np.any(n_pred == 0):
             _warn(
                 "Some inputs do not have OOB scores. This probably means too few "
@@ -906,7 +930,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         proba : ndarray of shape (n_samples, n_classes)
             Columns in the order of ``classes_``.
         """
-        return self._mean_output(self._values(X))
+        return self._chunked(X, self._mean_output)
 
     def predict_log_proba(self, X: Any) -> np.ndarray:
         """Logarithm of :meth:`predict_proba`.
@@ -1190,4 +1214,4 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         y_pred : ndarray of shape (n_samples,)
             Predicted values.
         """
-        return self._mean_output(self._values(X))[:, 0]
+        return self._chunked(X, lambda values: self._mean_output(values)[:, 0])

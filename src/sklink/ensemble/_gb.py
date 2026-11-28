@@ -47,6 +47,7 @@ from sklink.tree._classes import (
     begin_fit_task,
     end_fit_task,
     evaluate_expressions,
+    predict_in_chunks,
     regression_stats,
 )
 from sklink.tree._criteria import RegularizedSquaredError
@@ -821,7 +822,9 @@ class BaseRelationalGradientBoosting(
         )
 
     def _staged_raw(self, X: Any) -> Iterator[np.ndarray]:
-        values = self._values(X)
+        yield from self._staged_raw_values(self._values(X))
+
+    def _staged_raw_values(self, values: np.ndarray) -> Iterator[np.ndarray]:
         raw = np.tile(self._baseline, (values.shape[0], 1))
         trees = iter(zip(self.estimators_.ravel(), self._columns, strict=True))
         rate = float(self.learning_rate)
@@ -833,11 +836,16 @@ class BaseRelationalGradientBoosting(
             yield raw.copy()
 
     def _raw(self, X: Any) -> np.ndarray:
-        raw = None
-        for raw in self._staged_raw(X):  # noqa: B007
-            pass
-        assert raw is not None
-        return raw
+        check_is_fitted(self, "estimators_")
+
+        def last(values: np.ndarray) -> np.ndarray:
+            raw = None
+            for raw in self._staged_raw_values(values):  # noqa: B007
+                pass
+            assert raw is not None
+            return raw
+
+        return predict_in_chunks(self, X, last)
 
     def apply(self, X: Any) -> npt.NDArray[np.int64]:
         """Leaf index of every sample in every tree.
@@ -853,14 +861,18 @@ class BaseRelationalGradientBoosting(
             Leaf of each sample in each tree; the last axis has one entry per
             class for more than two classes, and one otherwise.
         """
-        values = self._values(X)
-        leaves = [
-            t.tree_.apply(values[:, c])
-            for t, c in zip(self.estimators_.ravel(), self._columns, strict=True)
-        ]
-        return np.stack(leaves, axis=1).reshape(
-            values.shape[0], *self.estimators_.shape
-        )
+        check_is_fitted(self, "estimators_")
+
+        def leaves(values: np.ndarray) -> np.ndarray:
+            per_tree = [
+                t.tree_.apply(values[:, c])
+                for t, c in zip(self.estimators_.ravel(), self._columns, strict=True)
+            ]
+            return np.stack(per_tree, axis=1).reshape(
+                values.shape[0], *self.estimators_.shape
+            )
+
+        return predict_in_chunks(self, X, leaves)
 
 
 def _raw_scale(tree: RelationalDecisionTreeRegressor) -> float:

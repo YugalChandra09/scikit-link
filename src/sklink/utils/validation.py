@@ -6,7 +6,7 @@ feature columns and records ``n_features_in_`` and ``feature_names_in_``.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -60,6 +60,21 @@ class ValidatedX:
     feature_names: list[str]
     feature_positions: list[int]
     features: list[RawColumn]
+
+    def take(self, rows: slice) -> "ValidatedX":
+        """Return the rows ``rows`` of ``X``, validated like the whole."""
+        n = len(range(*rows.indices(self.n_samples)))
+        return replace(
+            self,
+            n_samples=n,
+            keys=None if self.keys is None else [k[rows] for k in self.keys],
+            key_missing=None if self.key_missing is None else self.key_missing[rows],
+            cutoff=None if self.cutoff is None else self.cutoff[rows],
+            features=[
+                replace(f, values=f.values[rows], missing=f.missing[rows])
+                for f in self.features
+            ],
+        )
 
 
 def check_database(database: Any, *, entity: str | None = None) -> Database:
