@@ -17,26 +17,31 @@ the best cut between the neighbouring grid points, and the outer threshold is
 the exact CART threshold of the resulting per-sample values.
 """
 
+import contextlib
 import functools
 import heapq
 import json
+import math
 import zlib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
+from sklink._numba import use_numba
 from sklink.expressions import Aggregate, Condition, Expression, SampleFeature
 from sklink.tree._binning import make_edges, short_threshold, short_threshold_sorted
 from sklink.tree._criteria import Criterion
 from sklink.tree._data import CondColumn, Family, TrainingData
 from sklink.tree._splitter import (
     NodeStats,
+    NumericBlock,
     best_categorical_split,
+    best_numeric_blocks,
     exact_split,
-    numeric_histograms,
+    numba_criterion,
     score_numeric,
     score_values,
 )
@@ -47,6 +52,7 @@ __all__ = [
     "RelationalTree",
     "SplitCandidates",
     "grow_tree",
+    "grow_trees",
 ]
 
 Array = npt.NDArray[np.float64]
@@ -69,6 +75,22 @@ _HELD_HISTOGRAM_BYTES = 64 << 20
 # more while it is built) bins them directly (same result).
 _PROPORTION_TABLE_ENTRIES = 1 << 18
 TREE_LEAF = -1
+# ``categories_left`` of the nodes without categories: one shared, read-only
+# array, which a pickle of the tree (from a worker, or saved) stores once
+# instead of once per node.
+_NO_CATEGORIES = np.empty(0, dtype=np.int64)
+_NO_CATEGORIES.flags.writeable = False
+
+_T = TypeVar("_T")
+# The search of a node is a generator: it yields the numeric base columns of
+# each node it scores, receives their best splits (see ``best_numeric_blocks``)
+# and returns its result. The driver of a growth (``_drive``) can then score
+# the nodes of several trees in one batch.
+_Search = Generator[
+    NumericBlock,
+    tuple[npt.NDArray[np.float64], npt.NDArray[np.int64], npt.NDArray[np.bool_]],
+    _T,
+]
 
 
 # --------------------------------------------------------------------- tree
@@ -315,6 +337,27 @@ class RelationalTree:
         leaves : ndarray of shape (n_samples,)
             Node id of the leaf of each sample.
         """
+        if use_numba():
+            from sklink.tree import _numba_kernels as kernels
+
+            nodes = np.flatnonzero(self.is_categorical)
+            sizes = np.zeros(self.node_count + 1, dtype=np.int64)
+            sizes[nodes + 1] = [len(self.categories_left[i]) for i in nodes]
+            codes = [np.sort(np.asarray(self.categories_left[i])) for i in nodes]
+            return kernels.descend(
+                np.asarray(values, dtype=np.float64),
+                np.arange(values.shape[1], dtype=np.int64),
+                self.children_left,
+                self.children_right,
+                self.expression,
+                self.threshold,
+                self.missing_go_to_left,
+                self.is_categorical,
+                np.cumsum(sizes),
+                np.concatenate(codes).astype(np.int64)
+                if codes
+                else np.empty(0, dtype=np.int64),
+            )
         leaf, _ = self._descend(values, record=False)
         return leaf
 
@@ -341,21 +384,28 @@ class RelationalTree:
     ) -> tuple[
         npt.NDArray[np.int64], tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]
     ]:
+        # All samples move down one level at a time, whatever node they are
+        # at: the work per level is a few array operations over the samples
+        # still moving, not one Python step per split node. Each sample takes
+        # the same comparison as :meth:`go_left`, so the leaves are the same.
         n = values.shape[0]
         node = np.zeros(n, dtype=np.int64)
         samples: list[np.ndarray] = [np.arange(n)] if record else []
         nodes: list[np.ndarray] = [node.copy()] if record else []
         active = np.flatnonzero(self.children_left[node] != TREE_LEAF)
+        membership = _CategoryMembership(self) if active.size else None
         while active.size:
             current = node[active]
-            next_node = np.empty_like(current)
-            for split in np.unique(current):
-                at = current == split
-                rows = active[at]
-                left = self.go_left(int(split), values[rows, self.expression[split]])
-                next_node[at] = np.where(
-                    left, self.children_left[split], self.children_right[split]
-                )
+            x = values[active, self.expression[current]]
+            missing = np.isnan(x)
+            with np.errstate(invalid="ignore"):
+                left = x <= self.threshold[current]
+            assert membership is not None
+            membership.apply(current, x, missing, left)
+            np.copyto(left, self.missing_go_to_left[current], where=missing)
+            next_node = np.where(
+                left, self.children_left[current], self.children_right[current]
+            )
             node[active] = next_node
             if record:
                 samples.append(active)
@@ -367,6 +417,54 @@ class RelationalTree:
             order = np.lexsort((v, s))
             return node, (s[order], v[order])
         return node, (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
+
+
+class _CategoryMembership:
+    """Left categories of every categorical node of a tree, as one sorted table.
+
+    :meth:`RelationalTree.go_left` tests one node at a time with ``np.isin``.
+    To send the samples of many nodes down at once, every pair (node, left
+    code) becomes one integer key, and a sample goes left when the key of its
+    node and code is in the table.
+    """
+
+    def __init__(self, tree: "RelationalTree") -> None:
+        nodes = np.flatnonzero(tree.is_categorical)
+        self.any = nodes.size > 0
+        if not self.any:
+            return
+        codes = [np.asarray(tree.categories_left[i], dtype=np.int64) for i in nodes]
+        sizes = np.asarray([c.size for c in codes], dtype=np.int64)
+        flat = np.concatenate(codes) if codes else np.empty(0, dtype=np.int64)
+        # Codes are at least 0; ``stride - 1`` stands for any code that is in
+        # no table, so that keys of different nodes never collide.
+        self.stride = int(flat.max(initial=-1)) + 2
+        keys = np.repeat(nodes, sizes) * self.stride + flat
+        self.keys = np.sort(keys)
+        self.is_categorical = tree.is_categorical
+
+    def apply(
+        self,
+        nodes: np.ndarray,
+        values: Array,
+        missing: npt.NDArray[np.bool_],
+        left: npt.NDArray[np.bool_],
+    ) -> None:
+        """Set ``left`` for the samples at categorical nodes (missing ones aside)."""
+        if not self.any:
+            return
+        at = np.flatnonzero(self.is_categorical[nodes])
+        if at.size == 0:
+            return
+        # As in ``go_left``: the code of a value is its integer part.
+        codes = np.where(missing[at], -1, values[at]).astype(np.int64)
+        outside = (codes < 0) | (codes >= self.stride - 1)
+        codes[outside] = self.stride - 1
+        keys = nodes[at] * self.stride + codes
+        position = np.searchsorted(self.keys, keys)
+        found = position < self.keys.size
+        found[found] = self.keys[position[found]] == keys[found]
+        left[at] = found
 
 
 # ------------------------------------------------------------- parameters
@@ -390,6 +488,8 @@ class GrowParams:
     n_refine: int = 3
     refine_bins: int = 64
     record_candidates: int = 0
+    # Score nodes with the Numba kernels (same results; see sklink._numba).
+    numba: bool = False
 
 
 class NodeObserver(Protocol):
@@ -486,6 +586,9 @@ class _Split:
     values: Array
     left: npt.NDArray[np.bool_]
     ranked: list[_Record] | None = None
+    # Statistics of the two children, summed once for the missing side and
+    # reused when the children are created.
+    sums: tuple[Array, Array] | None = None
 
 
 @dataclass(eq=False)  # compared by identity: keys of the histogram store
@@ -497,6 +600,7 @@ class _Node:
     weight: float
     impurity: float
     sums: Array
+    cost: float  # weight times impurity, as the criterion scores a split
     split: _Split | None = None
     improvement: float = 0.0
     id: int = -1
@@ -694,14 +798,22 @@ class _Builder:
     stopped: bool = False
     # recorded candidates of the split nodes, by node id
     recorded: dict[int, list[_Record]] = field(default_factory=dict)
+    _small: tuple[np.ndarray, bool] | None = None
+    _groups: list[tuple[Any, ...]] | None = None
+    _categorical: list[bool] | None = None
 
     # ------------------------------------------------------------ helpers
     def is_small(self, samples: np.ndarray) -> bool:
         """Whether a node is scored exactly by sorting (see ``_SORT_LIMIT``)."""
-        return (
-            len(samples) <= _SORT_LIMIT
-            and float(self.sizes[samples].sum()) <= _SORT_LIMIT
-        )
+        if len(samples) > _SORT_LIMIT:
+            return False
+        # Asked several times per node: the answer for the last node is kept.
+        last = self._small
+        if last is not None and last[0] is samples:
+            return last[1]
+        small = float(self.sizes[samples].sum()) <= _SORT_LIMIT
+        self._small = (samples, small)
+        return small
 
     def node_stats(self, samples: np.ndarray) -> NodeStats:
         return NodeStats(
@@ -718,7 +830,29 @@ class _Builder:
         crit = self.params.criterion
         weight = float(crit.weight(sums[None, :])[0])
         impurity = float(crit.impurity(sums[None, :])[0])
-        return _Node(samples, depth, parent, is_left, weight, impurity, sums)
+        cost = float(crit.cost(sums[None, :])[0])
+        return _Node(samples, depth, parent, is_left, weight, impurity, sums, cost)
+
+    def make_children(
+        self, node: _Node, left: npt.NDArray[np.bool_], sums: tuple[Array, Array]
+    ) -> tuple[_Node, _Node]:
+        """Both children of a split, with the statistics already summed.
+
+        The criterion works row by row, so scoring both children in one call
+        gives each the value it would get on its own, in half the calls.
+        """
+        crit = self.params.criterion
+        both = np.stack(sums)
+        w = crit.weight(both).tolist()
+        impurity = crit.impurity(both).tolist()
+        cost = crit.cost(both).tolist()
+        depth, i = node.depth + 1, node.id
+        right = np.logical_not(left)
+        samples = node.samples
+        return (
+            _Node(samples[left], depth, i, True, w[0], impurity[0], sums[0], cost[0]),
+            _Node(samples[right], depth, i, False, w[1], impurity[1], sums[1], cost[1]),
+        )
 
     def add_node(self, node: _Node) -> int:
         node_id = len(self.left)
@@ -733,12 +867,13 @@ class _Builder:
         self.feature.append(-2)
         self.threshold.append(-2.0)
         self.categorical.append(False)
-        self.categories_left.append(np.empty(0, dtype=np.int64))
+        self.categories_left.append(_NO_CATEGORIES)
         self.missing_left.append(False)
         self.impurity.append(node.impurity)
-        self.n_samples.append(int(self.counts[node.samples].sum()))
+        # Every sample of a node has positive weight: it counts 1.
+        self.n_samples.append(len(node.samples))
         self.weighted.append(node.weight)
-        self.value.append(self.params.criterion.leaf_value(node.sums))
+        self.value.append(node.sums)  # turned into leaf values in ``tree``
         self.improvement.append(0.0)
         return node_id
 
@@ -759,7 +894,7 @@ class _Builder:
 
     def is_leaf(self, node: _Node) -> bool:
         p = self.params
-        n = float(self.counts[node.samples].sum())
+        n = float(len(node.samples))  # each sample of a node counts 1
         return (
             node.depth >= p.max_depth
             or n < p.min_samples_split
@@ -769,19 +904,19 @@ class _Builder:
         )
 
     # ------------------------------------------------------------- search
-    def find_split(self, node: _Node) -> None:
+    def find_split(self, node: _Node) -> "_Search[None]":
         try:
-            self._find_split(node)
+            yield from self._find_split(node)
         finally:
             self.histograms.searched(node)
 
-    def _find_split(self, node: _Node) -> None:
+    def _find_split(self, node: _Node) -> "_Search[None]":
         if self.stopped or self.is_leaf(node):
             return
         p = self.params
         samples = node.samples
         stats = self.node_stats(samples)
-        parent_cost = float(p.criterion.cost(node.sums[None, :])[0])
+        parent_cost = node.cost
         tol = 1e-12 * max(1.0, abs(parent_cost))
         best: _Candidate | None = None
         pool: list[_Candidate] | None = [] if p.record_candidates else None
@@ -790,7 +925,9 @@ class _Builder:
         for groups in self.group_batches():
             if pool is not None:
                 pool.clear()
-            best = self.best_candidate(node, stats, parent_cost, tol, groups, pool)
+            best = yield from self.best_candidate(
+                node, stats, parent_cost, tol, groups, pool
+            )
             if best is not None:
                 break
         if best is None:
@@ -800,22 +937,19 @@ class _Builder:
             return
         values = best.compute()
         left = self._go_left(best, values)
-        n_left = float(self.counts[samples[left]].sum())
-        n_right = float(self.counts[samples[~left]].sum())
-        if n_left == 0 or n_right == 0:
+        n_left = int(np.count_nonzero(left))  # each sample counts 1
+        if n_left == 0 or n_left == len(samples):
             return
+        sums = (
+            self.stats[samples[left]].sum(axis=0),
+            self.stats[samples[~left]].sum(axis=0),
+        )
         if not np.isnan(values).any():
             # No missing values here during training: send them to the heavier side.
-            crit = p.criterion
-            w_left = float(
-                crit.weight(self.stats[samples[left]].sum(axis=0)[None, :])[0]
-            )
-            w_right = float(
-                crit.weight(self.stats[samples[~left]].sum(axis=0)[None, :])[0]
-            )
+            w_left, w_right = p.criterion.weight(np.stack(sums)).tolist()
             best.missing_left = w_left > w_right
         ranked = None if pool is None else self.rank(best, pool)
-        node.split = _Split(best, values, left, ranked)
+        node.split = _Split(best, values, left, ranked, sums)
         node.improvement = improvement
 
     def rank(self, best: _Candidate, pool: list[_Candidate]) -> list[_Record]:
@@ -853,7 +987,7 @@ class _Builder:
         tol: float,
         groups: dict[tuple[Any, ...], set[Any] | None],
         pool: list[_Candidate] | None = None,
-    ) -> _Candidate | None:
+    ) -> "_Search[_Candidate | None]":
         """Best valid question among the candidate groups (empty: all groups).
 
         ``pool``, when given, receives every scored question: the refined
@@ -862,7 +996,7 @@ class _Builder:
         p = self.params
         samples = node.samples
         best: _Candidate | None = None
-        folded, extra = self.base_candidates(
+        folded, extra = yield from self.base_candidates(
             samples,
             stats,
             parent_cost,
@@ -916,12 +1050,13 @@ class _Builder:
         the remaining groups in random order. An empty batch means all groups.
         """
         p = self.params
-        groups: list[tuple[Any, ...]] = [
-            ("base", j) for j in range(len(self.data.base))
-        ]
-        for f, family in enumerate(self.data.families):
-            groups.append(("family", f, "rows"))
-            groups.extend(("family", f, a) for a in range(len(family.aggs)))
+        groups = self._groups
+        if groups is None:
+            groups = [("base", j) for j in range(len(self.data.base))]
+            for f, family in enumerate(self.data.families):
+                groups.append(("family", f, "rows"))
+                groups.extend(("family", f, a) for a in range(len(family.aggs)))
+            self._groups = groups
         k = p.max_features
         if k is None or k >= len(groups):
             yield {}
@@ -941,7 +1076,7 @@ class _Builder:
         groups: dict[tuple[Any, ...], set[Any] | None],
         tol: float,
         n_extra: int,
-    ) -> tuple[list[_Candidate], list[_Candidate]]:
+    ) -> "_Search[tuple[list[_Candidate], list[_Candidate]]]":
         """Base-feature questions of a node.
 
         Returns the questions to fold with ``_better``, in column order, and
@@ -953,65 +1088,47 @@ class _Builder:
         p = self.params
         data = self.data
         extra: list[_Candidate] = []
-        columns = [
-            j for j in range(len(data.base)) if not groups or ("base", j) in groups
-        ]
-        numeric = [j for j in columns if not data.base[j].categorical]
+        if self._categorical is None:
+            self._categorical = [f.categorical for f in data.base]
+        categorical = self._categorical
+        # The keys of a batch are in group order: base columns in their order.
+        columns = (
+            [g[1] for g in groups if g[0] == "base"]
+            if groups
+            else range(len(data.base))
+        )
+        numeric = [j for j in columns if not categorical[j]]
         out: list[_Candidate] = []
         if numeric:
-            missing_codes = data.missing_codes[numeric]
-            n_bins = int(missing_codes.max()) + 1
-            if 2 * len(samples) < n_bins:
-                # Few samples: histograms over the node's own distinct codes
-                # hold the same sums, in the same order, as the full ones.
-                hist, counts, missing_codes, code_of = _node_histograms(
-                    data.codes[np.ix_(samples, numeric)],
-                    missing_codes,
-                    self.node_stats(samples),
-                )
-            else:
-                code_of = None
-                hist = None
-                counts = None
-                step = max(1, _CHUNK_ELEMENTS // len(numeric))
-                for lo in range(0, len(samples), step):
-                    part = samples[lo : lo + step]
-                    h, c = numeric_histograms(
-                        data.codes[np.ix_(part, numeric)],
-                        missing_codes,
-                        n_bins,
-                        self.node_stats(part),
-                    )
-                    hist = h if hist is None else hist + h
-                    counts = c if counts is None else counts + c
-            assert hist is not None
-            assert counts is not None
-            gain, bins, missing_left, _, _ = score_numeric(
-                hist,
-                counts,
-                missing_codes,
-                p.criterion,
+            # Scored by the driver of the growth, possibly with other nodes.
+            gain, bins, missing_left = yield NumericBlock(
+                data.codes[np.ix_(samples, numeric)],
+                data.missing_codes[numeric],
+                stats,
                 parent_cost,
-                min_samples_leaf=p.min_samples_leaf,
-                min_weight_leaf=p.min_weight_leaf,
+                float(p.min_samples_leaf),
+                p.min_weight_leaf,
             )
             orders = self._base_orders()
+            # The same fold as ``_better``, on Python floats: cheaper than
+            # indexing the arrays element by element.
+            gains = gain.tolist()
             win = -1
-            for i, j in enumerate(numeric):
-                g = float(gain[i])
-                if not np.isfinite(g):
+            wg = -math.inf
+            for i, g in enumerate(gains):
+                if not math.isfinite(g):
                     continue
-                if win < 0:
-                    win = i
-                    continue
-                wg = float(gain[win])
-                if g > wg + tol or (g >= wg - tol and orders[j] < orders[numeric[win]]):
-                    win = i
+                if (
+                    win < 0
+                    or g > wg + tol
+                    or (g >= wg - tol and orders[numeric[i]] < orders[numeric[win]])
+                ):
+                    win, wg = i, g
 
             def numeric_candidate(i: int) -> _Candidate:
                 j = numeric[i]
                 feature = data.base[j]
-                b = int(bins[i]) if code_of is None else int(code_of[i][int(bins[i])])
+                b = int(bins[i])
                 column = data.values[samples, j]
                 if b >= len(feature.edges):
                     threshold = np.inf
@@ -1039,9 +1156,9 @@ class _Builder:
                     rest.sort(key=lambda i: (-float(gain[i]), orders[numeric[i]]))
                     extra = [numeric_candidate(i) for i in rest[:n_extra]]
         for j in columns:
-            feature = data.base[j]
-            if not feature.categorical:
+            if not categorical[j]:
                 continue
+            feature = data.base[j]
             column = data.values[samples, j]
             codes = data.codes[samples, j]
             result = best_categorical_split(
@@ -1286,7 +1403,25 @@ class _Builder:
             family, rows, local, samples, columns, prims, small=True
         ):
             node = self.node_stats(part)
+            code = (
+                numba_criterion(p.criterion, p.n_channels, [node.stats])
+                if p.numba
+                else -1
+            )
             for key, matrix in matrices.items():
+                if code >= 0:
+                    from sklink.tree import _numba_kernels as kernels
+
+                    scores[key] = kernels.score_values(
+                        np.ascontiguousarray(matrix, dtype=np.float64),
+                        np.ascontiguousarray(node.stats),
+                        np.ascontiguousarray(node.counts),
+                        parent_cost,
+                        float(p.min_samples_leaf),
+                        p.min_weight_leaf,
+                        code,
+                    )
+                    continue
                 scores[key] = score_values(
                     matrix,
                     node,
@@ -1313,10 +1448,22 @@ class _Builder:
         for part, matrices in self._condition_matrices(
             family, rows, local, samples, columns, prims, small=False
         ):
-            hist_weights = _HistWeights(self.node_stats(part), q, unit)
+            node = self.node_stats(part)
+            hist_weights = _HistWeights(node, q, unit)
             for key, matrix in matrices.items():
                 edges = _outer_edges(family, *key)
                 n_out = len(edges) + 2
+                if self.params.numba:
+                    h, cnt = _numba_outer_histograms(
+                        self, family, key, edges, matrix, node, part
+                    )
+                    if key in hists:
+                        total_h, total_cnt = hists[key]
+                        total_h += h
+                        total_cnt += cnt
+                    else:
+                        hists[key] = (h, cnt)
+                    continue
                 if key[0] == "count":
                     lut = np.searchsorted(
                         edges, np.arange(int(matrix.max(initial=0)) + 1), side="left"
@@ -1336,7 +1483,7 @@ class _Builder:
                     total_cnt += cnt
                 else:
                     hists[key] = (h, cnt)
-            del matrices, matrix, codes  # free this chunk before the next one
+            del matrices  # free this chunk before the next one
         return hists
 
     def _binned_scores(
@@ -1348,6 +1495,23 @@ class _Builder:
         for key, (h, cnt) in hists.items():
             edges = _outer_edges(family, *key)
             missing_codes = np.full(len(h), len(edges) + 1, dtype=np.int64)
+            code = numba_criterion(p.criterion, p.n_channels, [h]) if p.numba else -1
+            if code >= 0:
+                from sklink.tree import _numba_kernels as kernels
+
+                gain, bins, missing_left = kernels.score_histograms(
+                    np.ascontiguousarray(h),
+                    np.ascontiguousarray(cnt),
+                    missing_codes,
+                    parent_cost,
+                    float(p.min_samples_leaf),
+                    p.min_weight_leaf,
+                    code,
+                )
+                padded = np.append(edges, np.inf)
+                threshold = padded[np.minimum(bins, len(edges))]
+                scores[key] = (gain, threshold, missing_left)
+                continue
             gain, bins, missing_left, _, _ = score_numeric(
                 h,
                 cnt,
@@ -1640,18 +1804,21 @@ class _Builder:
         self.feature[i] = index
         self.threshold[i] = candidate.threshold
         self.categorical[i] = candidate.categorical
-        self.categories_left[i] = np.asarray(candidate.left_categories, dtype=np.int64)
+        if candidate.categorical:
+            self.categories_left[i] = np.asarray(
+                candidate.left_categories, dtype=np.int64
+            )
         self.missing_left[i] = bool(candidate.missing_left)
         self.improvement[i] = node.improvement * self.params.total_weight
         if split.ranked is not None:
             self.recorded[i] = split.ranked
-        left = self.make_node(node.samples[split.left], node.depth + 1, i, True)
-        right = self.make_node(node.samples[~split.left], node.depth + 1, i, False)
+        assert split.sums is not None
+        left, right = self.make_children(node, split.left, split.sums)
         self.histograms.split(node, left, right)
         node.split = None
         return left, right
 
-    def open(self, node: _Node) -> None:
+    def open(self, node: _Node) -> "_Search[None]":
         """Add ``node`` and search its split, unless the growth was stopped.
 
         After a stop the node is added as a leaf, without reporting it.
@@ -1660,7 +1827,7 @@ class _Builder:
             self.observer.begin()
             node.reported = True
         self.add_node(node)
-        self.find_split(node)
+        yield from self.find_split(node)
 
     def end(self, node: _Node) -> None:
         """Report a node whose fate is decided: split, or a leaf for good.
@@ -1674,13 +1841,13 @@ class _Builder:
         if self.observer.end(node.id):
             self.stopped = True
 
-    def grow(self, samples: np.ndarray) -> None:
+    def grow(self, samples: np.ndarray) -> "_Search[None]":
         root = self.make_node(samples, 0, -1, True)
         if self.params.max_leaf_nodes is None:
             stack = [root]
             while stack:
                 node = stack.pop()
-                self.open(node)
+                yield from self.open(node)
                 if node.split is not None:
                     left, right = self.apply_split(node)
                     self.histograms.hold_pair(left, right)
@@ -1688,7 +1855,7 @@ class _Builder:
                     stack.append(left)
                 self.end(node)
             return
-        self.open(root)
+        yield from self.open(root)
         heap: list[tuple[float, int, _Node]] = []
 
         def push(node: _Node) -> None:
@@ -1706,7 +1873,7 @@ class _Builder:
             self.end(node)
             leaves += 1
             for child in (left, right):
-                self.open(child)
+                yield from self.open(child)
                 if child.split is not None:
                     push(child)
                 else:
@@ -1728,7 +1895,9 @@ class _Builder:
             impurity=np.asarray(self.impurity, dtype=np.float64),
             n_node_samples=np.asarray(self.n_samples, dtype=np.int64),
             weighted_n_node_samples=np.asarray(self.weighted, dtype=np.float64),
-            value=np.asarray(self.value, dtype=np.float64)[:, None, :],
+            value=self.params.criterion.leaf_values(
+                np.asarray(self.value, dtype=np.float64).reshape(len(self.value), -1)
+            )[:, None, :],
             improvement=np.asarray(self.improvement, dtype=np.float64),
             candidates=self.candidates() if self.params.record_candidates else None,
         )
@@ -1784,6 +1953,68 @@ def grow_tree(
     tree of repeated rows. ``observer``, when given, follows the growth node by
     node and can stop it (see :class:`NodeObserver`).
     """
+    builder, samples = _builder(
+        data, stats, labels, params, rng, samples, sizes, _HELD_HISTOGRAM_BYTES
+    )
+    builder.observer = observer
+    _drive([builder.grow(samples)], params.criterion, numba=params.numba)
+    # Leaves keep the placeholder feature index -2, as in scikit-learn.
+    return builder.tree(), builder.expression_list
+
+
+def grow_trees(
+    data: TrainingData,
+    trees: Sequence[
+        tuple[Array, npt.NDArray[np.int64] | None, GrowParams, int, Array | None]
+    ],
+) -> list[tuple[RelationalTree, list[Expression]]]:
+    """Grow several trees on the same data at once.
+
+    Each tree is ``(stats, labels, params, seed, sizes)`` as for
+    :func:`grow_tree`, with ``np.random.RandomState(seed)``. The trees grow
+    side by side: at every step each one searches its next node, and the
+    numeric base columns of all these nodes are scored in one batch (see
+    :func:`~sklink.tree._splitter.best_numeric_blocks`). Each tree takes the
+    same steps, and draws the same random numbers, as on its own, so it is
+    the tree :func:`grow_tree` grows. The trees share the budget of the
+    histograms held for sibling subtraction.
+    """
+    if not trees:
+        return []
+    criterion = trees[0][2].criterion
+    budget = _HELD_HISTOGRAM_BYTES // len(trees)
+    builders = []
+    growths = []
+    for stats, labels, params, seed, sizes in trees:
+        if params.criterion is not criterion:
+            raise ValueError("Trees grown together share their criterion.")
+        builder, samples = _builder(
+            data,
+            stats,
+            labels,
+            params,
+            np.random.RandomState(seed),
+            None,
+            sizes,
+            budget,
+        )
+        builders.append(builder)
+        growths.append(builder.grow(samples))
+    _drive(growths, criterion, numba=trees[0][2].numba)
+    return [(b.tree(), b.expression_list) for b in builders]
+
+
+def _builder(
+    data: TrainingData,
+    stats: Array,
+    labels: npt.NDArray[np.int64] | None,
+    params: GrowParams,
+    rng: np.random.Generator | np.random.RandomState,
+    samples: np.ndarray | None,
+    sizes: Array | None,
+    budget: int,
+) -> tuple["_Builder", npt.NDArray[np.int64]]:
+    """Make the builder of one tree; return it with the samples of its root."""
     weight = params.criterion.weight(stats)
     counts = (weight > 0).astype(np.float64)
     if samples is None:
@@ -1809,13 +2040,28 @@ def grow_tree(
         rng,
         data.entity,
         weight if sizes is None else np.asarray(sizes, dtype=np.float64),
-        _HistogramStore(subtract, _HELD_HISTOGRAM_BYTES),
-        observer=observer,
+        _HistogramStore(subtract, budget),
     )
-    builder.grow(samples)
-    tree = builder.tree()
-    # Leaves keep the placeholder feature index -2, as in scikit-learn.
-    return tree, builder.expression_list
+    return builder, samples
+
+
+def _drive(
+    growths: list["_Search[None]"], criterion: Criterion, *, numba: bool
+) -> None:
+    """Run growths to their end, scoring the nodes they wait on in batches."""
+    waiting: list[tuple[_Search[None], NumericBlock]] = []
+    for growth in growths:
+        with contextlib.suppress(StopIteration):  # a growth that needs nothing
+            waiting.append((growth, next(growth)))
+    while waiting:
+        results = best_numeric_blocks(
+            [block for _, block in waiting], criterion, numba=numba
+        )
+        still: list[tuple[_Search[None], NumericBlock]] = []
+        for (growth, _), result in zip(waiting, results, strict=True):
+            with contextlib.suppress(StopIteration):  # this growth is done
+                still.append((growth, growth.send(result)))
+        waiting = still
 
 
 def _histograms_nbytes(hists: dict[int, _Hists]) -> int:
@@ -1874,6 +2120,51 @@ class _HistWeights:
                 flat, weights=self._weights[c], minlength=size
             ).reshape(q, n_bins)
         return hist, counts.reshape(q, n_bins)
+
+
+def _numba_outer_histograms(
+    builder: "_Builder",
+    family: Family,
+    key: _Key,
+    edges: np.ndarray,
+    matrix: Array,
+    node: NodeStats,
+    part: np.ndarray,
+) -> tuple[Array, Array]:
+    """``outer_hists`` of one primitive with the Numba kernel (same sums).
+
+    Sums and means are binned inside the kernel; counts and proportions go
+    through their tables first, as in the NumPy path.
+    """
+    from sklink.tree import _numba_kernels as kernels
+
+    n_out = len(edges) + 2
+    codes = np.empty((0, 0), dtype=np.int64)
+    if key[0] == "count":
+        lut = np.searchsorted(
+            edges, np.arange(int(matrix.max(initial=0)) + 1), side="left"
+        )
+        codes = lut[matrix.astype(np.int64)]
+    elif key[0] == "proportion":
+        total = family.total_rows[part]
+        codes = builder._proportion_codes(family, edges, matrix, total)
+    if node.labels is not None:
+        labels = node.class_labels()
+        stats = node.label_weights()[:, None]
+    else:
+        labels = np.empty(0, dtype=np.int64)
+        stats = node.stats
+    # The values are read only when they are not binned already.
+    values = matrix if codes.shape[0] == 0 else np.empty((0, 0))
+    return kernels.outer_histograms(
+        np.ascontiguousarray(values, dtype=np.float64),
+        np.ascontiguousarray(edges, dtype=np.float64),
+        np.ascontiguousarray(codes, dtype=np.int64),
+        np.ascontiguousarray(labels, dtype=np.int64),
+        np.ascontiguousarray(stats, dtype=np.float64),
+        n_out,
+        node.n_channels,
+    )
 
 
 def _chunk_histogram(
@@ -1966,37 +2257,6 @@ def _group_batch(
         else:
             out.setdefault(("family", g[1]), set()).add(g[2])  # type: ignore[union-attr]
     return out
-
-
-def _node_histograms(
-    block: np.ndarray, missing_codes: np.ndarray, node: NodeStats
-) -> tuple[Array, Array, np.ndarray, list[np.ndarray]]:
-    """Histograms of a small block over each column's distinct codes.
-
-    Returns the histograms, the per-column missing bin (number of distinct
-    present codes) and, per column, the original code of each compressed bin.
-    """
-    m, n_columns = block.shape
-    codes = block.astype(np.int64)
-    order = np.argsort(codes, axis=0, kind="stable")
-    ordered = np.take_along_axis(codes, order, axis=0)
-    new = np.ones((m, n_columns), dtype=bool)
-    new[1:] = ordered[1:] != ordered[:-1]
-    rank_sorted = np.cumsum(new, axis=0) - 1
-    ranks = np.empty_like(rank_sorted)
-    np.put_along_axis(ranks, order, rank_sorted, axis=0)
-    missing = codes == missing_codes[None, :]
-    present_ranks = np.where(missing, -1, ranks).max(axis=0, initial=-1) + 1
-    n_bins = int(present_ranks.max(initial=0)) + 2
-    ranks[missing] = n_bins - 1
-    code_of = []
-    for j in range(n_columns):
-        firsts = ordered[new[:, j], j]
-        code_of.append(firsts[: int(present_ranks[j])])
-    hist, counts = numeric_histograms(
-        ranks, np.full(n_columns, n_bins - 1), n_bins, node
-    )
-    return hist, counts, present_ranks.astype(np.int64), code_of
 
 
 def _constant(values: Array) -> Callable[[], Array]:

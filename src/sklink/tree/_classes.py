@@ -19,6 +19,7 @@ from sklearn.utils.validation import (
 
 from sklink._base import RelationalMixin, encode_labels
 from sklink._compat import CallbackSupportMixin, with_callbacks
+from sklink._numba import use_numba
 from sklink.database import Database
 from sklink.engine import ResolvedPopulation, Session, Visibility
 from sklink.expressions import Expression, SampleFeature
@@ -272,6 +273,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
             total_weight=total if total > 0 else 1.0,
             max_conditions=int(self.max_conditions),
             record_candidates=int(self.record_candidates),
+            numba=use_numba(),
         )
 
     def _n_groups(self, n: int) -> int | None:

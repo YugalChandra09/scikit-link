@@ -35,6 +35,13 @@ class Criterion(Protocol):
         value (class fractions, or the mean target).
         """
 
+    def leaf_values(self, sums: Array) -> Array:
+        """:meth:`leaf_value` of every row of ``sums``, shape ``(n_nodes, n_values)``.
+
+        Each row gets exactly the value :meth:`leaf_value` gives it alone, so
+        that a tree can compute the values of all its nodes at the end.
+        """
+
 
 class _Classification:
     def weight(self, stats: Array) -> Array:
@@ -43,6 +50,10 @@ class _Classification:
     def leaf_value(self, sums: Array) -> Array:
         total = sums.sum()
         return sums / total if total > 0 else sums
+
+    def leaf_values(self, sums: Array) -> Array:
+        total = sums.sum(axis=-1, keepdims=True)
+        return np.divide(sums, total, out=sums.copy(), where=total > 0)
 
     def _fractions(self, stats: Array) -> Array:
         total = stats.sum(axis=-1, keepdims=True)
@@ -91,6 +102,11 @@ class SquaredError:
     def leaf_value(self, sums: Array) -> Array:
         w = sums[0]
         return np.array([sums[1] / w if w > 0 else 0.0])
+
+    def leaf_values(self, sums: Array) -> Array:
+        w = sums[:, 0]
+        mean = np.divide(sums[:, 1], w, out=np.zeros(len(w)), where=w > 0)
+        return mean[:, None]
 
     def impurity(self, stats: Array) -> Array:
         w = stats[..., 0]

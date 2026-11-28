@@ -5,7 +5,7 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 
 _REQUIRED = ("scikit-link", "scikit-learn", "numpy", "scipy", "narwhals", "duckdb")
-_OPTIONAL = ("pandas", "polars", "pyarrow")
+_OPTIONAL = ("pandas", "polars", "pyarrow", "numba")
 
 
 def _installed_version(distribution: str) -> str | None:

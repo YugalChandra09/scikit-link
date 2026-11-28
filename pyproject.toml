@@ -57,6 +57,11 @@ dependencies = [
 pandas = ["pandas>=2.2"]
 polars = ["polars>=1.30"]
 pyarrow = ["pyarrow>=18"]
+# Compiles the inner loops of relational trees and forests (same models, faster).
+# Imported only when trees are fitted or predict, and never on free-threaded builds.
+# Numba publishes no wheels for Intel macOS since 0.63: there the extra installs
+# nothing and the NumPy kernels are used.
+numba = ["numba>=0.61; sys_platform != 'darwin' or platform_machine == 'arm64'"]
 
 [project.urls]
 Homepage = "https://scikit-link.rodrigo-arenas.com/"
@@ -393,7 +398,7 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 # Untyped dependencies. Their public API is still the only one used.
-module = ["sklearn.*", "scipy.*", "joblib.*", "pandas.*", "pyarrow.*"]
+module = ["sklearn.*", "scipy.*", "joblib.*", "pandas.*", "pyarrow.*", "numba.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

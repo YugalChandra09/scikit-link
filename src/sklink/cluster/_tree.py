@@ -61,6 +61,11 @@ class MultiTargetSquaredError:
         w = sums[0]
         return sums[1:-1] / w if w > 0 else np.zeros(len(sums) - 2)
 
+    def leaf_values(self, sums: Array) -> Array:
+        w = sums[:, :1]
+        linear = sums[:, 1:-1]
+        return np.divide(linear, w, out=np.zeros_like(linear), where=w > 0)
+
     def cost(self, stats: Array) -> Array:
         w = stats[..., 0]
         linear = stats[..., 1:-1]

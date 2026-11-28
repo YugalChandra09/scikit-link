@@ -21,6 +21,7 @@ import joblib
 import numpy as np
 import pytest
 import sklearn
+from sklearn.base import clone
 from sklearn.datasets import (
     load_breast_cancer,
     load_iris,
@@ -100,7 +101,12 @@ def test_workers_give_the_same_forest_under_any_configuration():
         ).fit(X, y)
 
     reference = fit(1).predict_proba(X)
-    configuration = {"cache_bytes": 0, "chunk_rows": 7, "engine_threads": 1}
+    configuration = {
+        "cache_bytes": 0,
+        "chunk_rows": 7,
+        "engine_threads": 1,
+        "tree_kernels": "numpy",
+    }
     with sklink.config_context(**configuration), assert_no_table_copies():
         forest = fit(4)
         proba = forest.predict_proba(X)
@@ -109,6 +115,118 @@ def test_workers_give_the_same_forest_under_any_configuration():
     # A joblib backend that cannot return a generator grows the same forest.
     with joblib.parallel_backend("multiprocessing"):
         np.testing.assert_array_equal(fit(2).predict_proba(X), reference)
+
+
+def _learned(model, X):
+    """Everything a fitted forest or tree learned, and what it predicts."""
+    trees = getattr(model, "estimators_", [model])
+    out = [model.apply(X)]
+    out += [model.predict_proba(X) if hasattr(model, "classes_") else model.predict(X)]
+    for tree in trees:
+        t = tree.tree_
+        out += [t.children_left, t.children_right, t.expression, t.threshold]
+        out += [t.missing_go_to_left, t.value, t.impurity, t.improvement]
+        out += [t.weighted_n_node_samples, *t.categories_left]
+        out += [[e.name for e in tree.expressions_]]
+    return out
+
+
+def _flat_with_categories(n, n_classes):
+    rng = np.random.default_rng(1)
+    X, y = make_classification(
+        n, 8, n_informative=5, n_classes=n_classes, random_state=1
+    )
+    X[rng.random(X.shape) < 0.05] = np.nan
+    X = X.astype(object)
+    X[:, 0] = np.asarray(["a", "b", "c", "d"], dtype=object)[rng.integers(0, 4, n)]
+    return None, X, y
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "relational-weights",
+        "relational-3-classes",
+        "relational-regression",
+        "flat-categories",
+        "flat-entropy",
+        "flat-regression",
+    ],
+)
+def test_tree_kernels_never_change_what_is_learned(case):
+    """CFG-01 for ``tree_kernels``: the Numba kernels (used by ``"auto"``
+    when Numba is installed) and the NumPy code learn bit for bit the same
+    forests, trees and predictions, for every criterion, with weights,
+    fractional class weights, missing values, categories and several workers.
+    Without Numba both runs take the NumPy path."""
+    forest = RelationalRandomForestClassifier
+    params = {"n_estimators": 3, "random_state": 0}
+    fit_params = {}
+    if case.startswith("relational"):
+        maker = (
+            make_relational_regression
+            if case.endswith("regression")
+            else make_relational_classification
+        )
+        extra = {} if case.endswith("regression") else {"missing_rate": 0.1}
+        signal = "mixed"
+        if case.endswith("3-classes"):
+            extra["n_classes"] = 3
+            signal = "child_numeric"
+        database, X, y = maker(300, signal=signal, random_state=0, **extra)
+        params.update(database=database, max_conditions=2, **ENTITY)
+    else:
+        database, X, y = _flat_with_categories(500, 3)
+        if case.endswith("regression"):
+            y = X[:, 1].astype(float) * 2 + np.random.default_rng(0).normal(size=len(y))
+            y[np.isnan(y)] = 0.0
+    if case.endswith("regression"):
+        forest = RelationalRandomForestRegressor
+    if case == "relational-weights":
+        fit_params["sample_weight"] = np.random.default_rng(2).integers(0, 3, len(y))
+        params.update(class_weight={0: 0.7, 1: 1.6}, max_features=None, n_jobs=2)
+    if case == "relational-3-classes":
+        params.update(class_weight="balanced_subsample", min_weight_fraction_leaf=0.01)
+    if case == "flat-entropy":
+        params.update(criterion="entropy", max_samples=0.5)
+    models = []
+    for kernels in ("numpy", "auto"):
+        with sklink.config_context(tree_kernels=kernels):
+            model = forest(**params).fit(X, y, **fit_params)
+            tree = model.estimators_[0]
+            single = type(tree)(**tree.get_params()).fit(X, y)
+            models.append([*_learned(model, X), *_learned(single, X)])
+    for numpy_part, auto_part in zip(*models, strict=True):
+        if isinstance(numpy_part, list):
+            assert numpy_part == auto_part
+        else:
+            np.testing.assert_array_equal(numpy_part, auto_part)
+
+
+def test_trees_grown_in_one_group_are_the_trees_grown_alone():
+    """A-ENS-3: each task grows a group of trees side by side and scores their
+    nodes in shared batches. Without ``n_jobs`` the forest follows joblib's
+    ``parallel_config``, whose workers then grow smaller groups, and the
+    forest stays the same: also with many classes (larger histograms per
+    batch), sample weights and a minimum leaf weight."""
+    X, y = make_classification(
+        600, 10, n_informative=8, n_classes=12, n_clusters_per_class=1, random_state=0
+    )
+    weight = np.random.default_rng(0).integers(1, 4, len(y)).astype(float)
+    forest = RelationalRandomForestClassifier(
+        n_estimators=6,
+        max_features=0.5,
+        min_weight_fraction_leaf=0.01,
+        random_state=0,
+    )
+    together = clone(forest).fit(X, y, sample_weight=weight)
+    with joblib.parallel_config(backend="threading", n_jobs=6):
+        alone = clone(forest).fit(X, y, sample_weight=weight)
+    for one, other in zip(_learned(together, X), _learned(alone, X), strict=True):
+        if isinstance(one, list):
+            assert one == other
+        else:
+            np.testing.assert_array_equal(one, other)
 
 
 def test_a_failing_parallel_call_raises_once():

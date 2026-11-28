@@ -131,6 +131,7 @@ current thread. Environment variables with the `SKLINK_` prefix, such as
 | `engine_threads` | Requested thread count for backends that support it. The NumPy backend ignores this setting. |
 | `backend` | Evaluation backend; `"numpy"` is the in-memory reference |
 | `warn_pickle_bytes` | Size above which pickling an in-memory database warns |
+| `tree_kernels` | `"auto"` compiles the inner loops of relational trees and forests with Numba when it is installed (`pip install scikit-link[numba]`), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
 
 ```python
 with sklink.config_context(chunk_rows=10_000, cache_bytes=0):

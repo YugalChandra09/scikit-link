@@ -7,19 +7,24 @@ columns hold category codes. Every candidate threshold of every column is
 scored at once from histograms of the node statistics.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from sklink.tree._criteria import Criterion
+from sklink.tree._criteria import Criterion, Gini, SquaredError
 
 __all__ = [
     "NodeStats",
+    "NumericBlock",
     "SplitResult",
     "best_categorical_split",
+    "best_numeric_blocks",
     "best_numeric_splits",
     "exact_split",
+    "numba_criterion",
     "numeric_histograms",
     "score_numeric",
     "score_values",
@@ -40,6 +45,16 @@ class NodeStats:
     counts: Array
     labels: np.ndarray | None  # class code per sample (classification) or None
     n_channels: int
+
+    def class_labels(self) -> npt.NDArray[np.int64]:
+        """Class code of each sample (classification only)."""
+        assert self.labels is not None
+        return np.asarray(self.labels, dtype=np.int64)
+
+    def label_weights(self) -> Array:
+        """Weight of each sample: its statistic in the channel of its class."""
+        labels = self.class_labels()
+        return self.stats[np.arange(len(labels)), labels]
 
 
 @dataclass(frozen=True)
@@ -87,7 +102,7 @@ def _children_cost(criterion: Criterion, left: Array, right: Array) -> Array:
 
 
 def _set_gains(
-    out: Array, ok: npt.NDArray[np.bool_], parent_cost: float, cost: Array
+    out: Array, ok: npt.NDArray[np.bool_], parent_cost: float | Array, cost: Array
 ) -> None:
     """``out[ok] = parent_cost - cost[ok]``; ``out`` holds ``-inf`` elsewhere."""
     np.subtract(parent_cost, cost, out=cost)
@@ -100,12 +115,24 @@ def _valid(
     right: Array,
     n_left: Array,
     n_right: Array,
-    min_samples_leaf: float,
-    min_weight_leaf: float,
+    min_samples_leaf: float | Array,
+    min_weight_leaf: float | Array,
 ) -> npt.NDArray[np.bool_]:
+    """Mark the splits whose children both reach the minimum size and weight.
+
+    The limits may be arrays that broadcast against the counts (one row per
+    column of a batch); a row whose weight limit is 0 is not checked for
+    weight, as when it is scored alone.
+    """
     ok = (n_left >= min_samples_leaf) & (n_right >= min_samples_leaf)
     ok &= (n_left > 0) & (n_right > 0)
-    if min_weight_leaf > 0:
+    if isinstance(min_weight_leaf, np.ndarray):
+        if np.any(min_weight_leaf > 0):
+            heavy = (criterion.weight(left) >= min_weight_leaf) & (
+                criterion.weight(right) >= min_weight_leaf
+            )
+            ok &= heavy | (min_weight_leaf <= 0)
+    elif min_weight_leaf > 0:
         ok &= (criterion.weight(left) >= min_weight_leaf) & (
             criterion.weight(right) >= min_weight_leaf
         )
@@ -130,12 +157,17 @@ def score_numeric(
     counts: Array,
     missing_codes: np.ndarray,
     criterion: Criterion,
-    parent_cost: float,
+    parent_cost: float | Array,
     *,
-    min_samples_leaf: float,
-    min_weight_leaf: float,
+    min_samples_leaf: float | Array,
+    min_weight_leaf: float | Array,
 ) -> tuple[Array, np.ndarray, np.ndarray, Array, Array]:
     """Best threshold of every column from its histogram.
+
+    ``parent_cost`` and the two limits are numbers, or arrays of shape
+    ``(n_columns, 1)`` when the columns come from different nodes (see
+    :func:`best_numeric_blocks`). Every column is scored on its own, so a
+    column gets the same result alone or in a batch.
 
     Returns
     -------
@@ -171,9 +203,19 @@ def score_numeric(
         r2 = right[rows]
         nl2 = left_n[rows] + miss_n[rows]
         nr2 = right_n[rows]
-        ok2 = _valid(criterion, l2, r2, nl2, nr2, min_samples_leaf, min_weight_leaf)
+        ok2 = _valid(
+            criterion,
+            l2,
+            r2,
+            nl2,
+            nr2,
+            _rows(min_samples_leaf, rows),
+            _rows(min_weight_leaf, rows),
+        )
         sub = gains[1] if every else np.full((l2.shape[0], n_bins - 1), -np.inf)
-        _set_gains(sub, ok2, parent_cost, _children_cost(criterion, l2, r2))
+        _set_gains(
+            sub, ok2, _rows(parent_cost, rows), _children_cost(criterion, l2, r2)
+        )
         if not every:
             gains[1][rows] = sub
     # Restrict thresholds to the column's own bins.
@@ -190,6 +232,333 @@ def score_numeric(
     n_left = np.where(side == 0, chosen_left, chosen_left + missing_counts)
     n_right = np.where(side == 0, chosen_right + missing_counts, chosen_right)
     return best_gain, bins, side == 1, n_left, n_right
+
+
+def _rows(value: float | Array, rows: slice | np.ndarray) -> float | Array:
+    """Take the rows ``rows`` of a per-column parameter; a number applies to all."""
+    return value[rows] if isinstance(value, np.ndarray) else value
+
+
+@dataclass(frozen=True)
+class NumericBlock:
+    """Numeric base columns of one node, to be scored by :func:`best_numeric_blocks`.
+
+    ``codes`` has one row per sample of the node and one column per feature;
+    ``missing_codes`` is the code of the missing values of each column (also
+    its number of present bins). The other fields are those of
+    :func:`score_numeric`.
+    """
+
+    codes: np.ndarray
+    missing_codes: npt.NDArray[np.int64]
+    node: NodeStats
+    parent_cost: float
+    min_samples_leaf: float
+    min_weight_leaf: float
+
+
+# A batch of blocks is binned at once while it holds at most this many codes
+# and histogram entries, so that its index arrays and the histograms scored
+# from them (a few arrays of the histogram's size) stay a few tens of
+# megabytes, whatever the number of classes.
+_BATCH_ELEMENTS = 1 << 21
+
+
+def best_numeric_blocks(
+    blocks: Sequence[NumericBlock], criterion: Criterion, *, numba: bool = False
+) -> list[tuple[Array, npt.NDArray[np.int64], npt.NDArray[np.bool_]]]:
+    """Best threshold of every column of several nodes, nodes batched together.
+
+    Returns, per block, the ``gain``, the bin code and the missing side of
+    the best split of each column, as :func:`score_numeric` gives them for
+    the block alone: left is ``code <= bin``.
+
+    A node costs a few dozen NumPy calls whatever its size, which dominates
+    the growth of small nodes; scoring the nodes of many trees together (see
+    :func:`~sklink.tree._builder.grow_trees`) pays these calls once per
+    batch. Every bin of a batched histogram receives the samples of one
+    column of one node, in the order of the node alone, so its sums are the
+    same, and every column is scored on its own. A node with fewer samples
+    than half its bins is binned over its own distinct codes, which gives the
+    same splits on far fewer bins; a node too large for one batch is binned
+    in chunks, as on its own.
+
+    With ``numba=True`` the batches are scored by a compiled kernel that gives
+    the same results, when the criterion allows it (see :func:`numba_criterion`).
+    """
+    results: list[Any] = [None] * len(blocks)
+    code = -1
+    if numba and blocks:
+        code = numba_criterion(
+            criterion, blocks[0].node.n_channels, [b.node.stats for b in blocks]
+        )
+    small: list[int] = []
+    full: list[int] = []
+    for i, block in enumerate(blocks):
+        m, n_columns = block.codes.shape
+        n_bins = int(block.missing_codes.max()) + 1
+        if 2 * m < n_bins:
+            small.append(i)
+        elif m > max(1, _BATCH_ELEMENTS // n_columns):
+            results[i] = _score_chunked(block, criterion)
+        else:
+            full.append(i)
+    if code >= 0:
+        # The kernel bins each node on its own; the batches only bound the
+        # memory of the codes and statistics gathered for it.
+        compressed_blocks = set(small)
+        group: list[int] = []
+        group_size = 0
+        for i in small + full:
+            elements = _batch_elements(blocks[i], i in compressed_blocks)
+            if group and group_size + elements > _BATCH_ELEMENTS:
+                _score_batch_numba(blocks, code, results, group)
+                group, group_size = [], 0
+            group.append(i)
+            group_size += elements
+        if group:
+            _score_batch_numba(blocks, code, results, group)
+        return results
+    for members in (small, full):
+        compressed = members is small
+        batch: list[int] = []
+        size = 0
+        for i in members:
+            elements = _batch_elements(blocks[i], compressed)
+            if batch and size + elements > _BATCH_ELEMENTS:
+                _score_batch(blocks, batch, criterion, compressed, results)
+                batch, size = [], 0
+            batch.append(i)
+            size += elements
+        if batch:
+            _score_batch(blocks, batch, criterion, compressed, results)
+    return results
+
+
+def _batch_elements(block: NumericBlock, compressed: bool) -> int:
+    """Count what a block adds to a batch: its codes, or its histogram if larger.
+
+    Counting codes alone, a batch of the nodes of many trees with many
+    classes would hold histograms many times as large as one node's.
+    """
+    m, n_columns = block.codes.shape
+    n_bins = int(block.missing_codes.max()) + 1
+    if compressed:  # bins over the node's own codes, missing last
+        n_bins = min(n_bins, m + 2)
+    return int(max(block.codes.size, n_columns * n_bins * block.node.n_channels))
+
+
+def numba_criterion(
+    criterion: Criterion, n_channels: int, weights: Sequence[Array]
+) -> int:
+    """Code of ``criterion`` for the Numba kernels, or -1 to stay with NumPy.
+
+    The kernels add the channels of a row in one fixed order. NumPy sums two
+    channels in the only possible order, and regression costs read single
+    channels, so these always give the same bits. The Gini cost of three or
+    more classes goes through ``np.einsum``, whose order of additions depends
+    on the CPU; any order gives the same bits when the class ``weights`` of
+    the samples are integers small enough to be added exactly. ``weights``
+    holds the statistics of each node (or histogram) scored on its own.
+    Entropy uses NumPy's own logarithm and always stays with NumPy.
+    """
+    from sklink.tree import _numba_kernels as kernels
+
+    if isinstance(criterion, SquaredError):
+        return kernels.SQUARED_ERROR
+    if not isinstance(criterion, Gini):
+        return -1
+    if n_channels <= 2:
+        return kernels.GINI
+    exact = all(
+        bool(np.all(w == np.floor(w))) and float(w.sum()) < 2.0**26 for w in weights
+    )
+    return kernels.GINI if exact else -1
+
+
+def _score_batch_numba(
+    blocks: Sequence[NumericBlock], code: int, results: list[Any], indices: list[int]
+) -> None:
+    """Score the blocks ``indices`` with the Numba kernel."""
+    from sklink.tree import _numba_kernels as kernels
+
+    chosen = [blocks[i] for i in indices]
+    n_rows = np.asarray([b.codes.shape[0] for b in chosen], dtype=np.int64)
+    n_columns = np.asarray([b.codes.shape[1] for b in chosen], dtype=np.int64)
+    sizes = n_rows * n_columns
+    code_start = np.concatenate(([0], np.cumsum(sizes)[:-1])).astype(np.int64)
+    sample_start = np.concatenate(([0], np.cumsum(n_rows)[:-1])).astype(np.int64)
+    slot_start = np.concatenate(([0], np.cumsum(n_columns))).astype(np.int64)
+    # Kept in their own (small unsigned) dtype: the kernel reads any integers.
+    codes = np.concatenate([b.codes.ravel() for b in chosen])
+    missing_codes = np.concatenate([b.missing_codes for b in chosen]).astype(np.int64)
+    compressed = np.asarray(
+        [2 * b.codes.shape[0] < int(b.missing_codes.max()) + 1 for b in chosen]
+    )
+    first = chosen[0].node
+    if first.labels is not None:
+        labels = np.concatenate([b.node.class_labels() for b in chosen])
+        stats = np.concatenate([b.node.label_weights() for b in chosen])[:, None]
+    else:
+        labels = np.empty(0, dtype=np.int64)
+        stats = np.ascontiguousarray(np.concatenate([b.node.stats for b in chosen]))
+    gain, bins, missing_left = kernels.score_blocks(
+        codes,
+        code_start,
+        n_rows,
+        n_columns,
+        sample_start,
+        slot_start,
+        missing_codes,
+        compressed,
+        labels,
+        np.ascontiguousarray(stats, dtype=np.float64),
+        np.asarray([b.parent_cost for b in chosen], dtype=np.float64),
+        np.asarray([b.min_samples_leaf for b in chosen], dtype=np.float64),
+        np.asarray([b.min_weight_leaf for b in chosen], dtype=np.float64),
+        code,
+        first.n_channels,
+    )
+    for k, i in enumerate(indices):
+        lo, hi = slot_start[k], slot_start[k + 1]
+        results[i] = (gain[lo:hi], bins[lo:hi], missing_left[lo:hi])
+
+
+def _score_chunked(
+    block: NumericBlock, criterion: Criterion
+) -> tuple[Array, npt.NDArray[np.int64], npt.NDArray[np.bool_]]:
+    """Score a large node from histograms of chunks of its samples, added up."""
+    m, n_columns = block.codes.shape
+    n_bins = int(block.missing_codes.max()) + 1
+    step = max(1, _BATCH_ELEMENTS // n_columns)
+    node = block.node
+    hist: Array | None = None
+    counts: Array | None = None
+    for lo in range(0, m, step):
+        part = slice(lo, lo + step)
+        h, c = numeric_histograms(
+            block.codes[part],
+            block.missing_codes,
+            n_bins,
+            NodeStats(
+                node.stats[part],
+                node.counts[part],
+                None if node.labels is None else node.labels[part],
+                node.n_channels,
+            ),
+        )
+        hist = h if hist is None else hist + h
+        counts = c if counts is None else counts + c
+    assert hist is not None
+    assert counts is not None
+    gain, bins, missing_left, _, _ = score_numeric(
+        hist,
+        counts,
+        block.missing_codes,
+        criterion,
+        block.parent_cost,
+        min_samples_leaf=block.min_samples_leaf,
+        min_weight_leaf=block.min_weight_leaf,
+    )
+    return gain, bins.astype(np.int64), missing_left
+
+
+def _score_batch(
+    blocks: Sequence[NumericBlock],
+    members: list[int],
+    criterion: Criterion,
+    compressed: bool,
+    results: list[Any],
+) -> None:
+    """Score the blocks ``members`` with one histogram and one scoring pass.
+
+    Every column of every block is one row (a *slot*) of the batch.
+    """
+    chosen = [blocks[i] for i in members]
+    widths = np.asarray([b.codes.shape[1] for b in chosen], dtype=np.int64)
+    first_slot = np.concatenate(([0], np.cumsum(widths)))
+    n_slots = int(first_slot[-1])
+    missing_codes = np.concatenate([b.missing_codes for b in chosen])
+    stride = int(missing_codes.max()) + 1
+    # Slot of every code, in the row-major order of each block.
+    slot = np.concatenate(
+        [
+            np.broadcast_to(
+                np.arange(first_slot[k], first_slot[k + 1]), b.codes.shape
+            ).ravel()
+            for k, b in enumerate(chosen)
+        ]
+    )
+    codes = np.concatenate([b.codes.ravel() for b in chosen]).astype(np.int64)
+    uniq = start = None
+    if compressed:
+        # Rank of every code among the distinct codes of its slot; the
+        # missing code is the largest of its column, so it ranks last.
+        keys = slot * stride + codes
+        uniq, inverse = np.unique(keys, return_inverse=True)
+        start = np.searchsorted(uniq // stride, np.arange(n_slots))
+        n_distinct = np.diff(np.append(start, uniq.size))
+        last = uniq[np.maximum(start + n_distinct - 1, 0)] % stride
+        has_missing = (n_distinct > 0) & (last == missing_codes)
+        present = n_distinct - has_missing
+        n_bins = int(present.max(initial=0)) + 2
+        missing = codes == missing_codes[slot]
+        codes = inverse.reshape(-1) - start[slot]
+        codes[missing] = n_bins - 1
+        limits = present.astype(np.int64)
+    else:
+        n_bins = stride
+        codes[codes == missing_codes[slot]] = n_bins - 1
+        limits = missing_codes
+    flat = slot * n_bins + codes
+    size = n_slots * n_bins
+    counts = np.bincount(flat, minlength=size).astype(np.float64)
+    k = chosen[0].node.n_channels
+    if chosen[0].node.labels is not None:
+        labels = np.concatenate(
+            [np.repeat(b.node.class_labels(), b.codes.shape[1]) for b in chosen]
+        )
+        weights = np.concatenate(
+            [np.repeat(b.node.label_weights(), b.codes.shape[1]) for b in chosen]
+        )
+        flat *= k
+        flat += labels
+        hist = np.bincount(flat, weights=weights, minlength=size * k).reshape(
+            n_slots, n_bins, k
+        )
+    else:
+        hist = np.empty((n_slots, n_bins, k))
+        for c in range(k):
+            weights = np.concatenate(
+                [np.repeat(b.node.stats[:, c], b.codes.shape[1]) for b in chosen]
+            )
+            hist[:, :, c] = np.bincount(flat, weights=weights, minlength=size).reshape(
+                n_slots, n_bins
+            )
+
+    def per_slot(values: list[float]) -> Array:
+        return np.repeat(np.asarray(values, dtype=np.float64), widths)[:, None]
+
+    gain, bins, missing_left, _, _ = score_numeric(
+        hist,
+        counts.reshape(n_slots, n_bins),
+        limits,
+        criterion,
+        per_slot([b.parent_cost for b in chosen]),
+        min_samples_leaf=per_slot([b.min_samples_leaf for b in chosen]),
+        min_weight_leaf=per_slot([b.min_weight_leaf for b in chosen]),
+    )
+    bins = bins.astype(np.int64)
+    if compressed:
+        assert uniq is not None
+        assert start is not None
+        # Back from ranks to the codes of the columns (only valid bins).
+        valid = bins < limits
+        position = np.where(valid, start + bins, 0)
+        bins = np.where(valid, uniq[position] % stride, bins)
+    for k_block, i in enumerate(members):
+        lo, hi = first_slot[k_block], first_slot[k_block + 1]
+        results[i] = (gain[lo:hi], bins[lo:hi], missing_left[lo:hi])
 
 
 def best_numeric_splits(

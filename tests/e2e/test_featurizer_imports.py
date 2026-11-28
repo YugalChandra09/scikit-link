@@ -41,9 +41,10 @@ def test_core_imports_load_no_table_library():
 
 def test_estimators_and_checks_load_no_polars_and_no_test_framework():
     """A-CMP-2: the estimators, inspection, model selection and
-    ``sklink.utils.estimator_checks`` import no Polars and no pytest or
-    Hypothesis. pandas and PyArrow are not checked here:
-    ``sklearn.utils.fixes`` imports pandas whenever it is installed."""
+    ``sklink.utils.estimator_checks`` import no Polars, no Numba (loaded only
+    when a tree is fitted or predicts) and no pytest or Hypothesis. pandas
+    and PyArrow are not checked here: ``sklearn.utils.fixes`` imports pandas
+    whenever it is installed."""
     modules = [
         "sklink.feature_extraction",
         "sklink.tree",
@@ -53,5 +54,5 @@ def test_estimators_and_checks_load_no_polars_and_no_test_framework():
         "sklink.utils.validation",
         "sklink.utils.estimator_checks",
     ]
-    candidates = ["polars", "pytest", "hypothesis"]
+    candidates = ["numba", "polars", "pytest", "hypothesis"]
     assert loaded_after_import(modules, candidates) == "[]"

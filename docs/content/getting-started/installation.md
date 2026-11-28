@@ -27,6 +27,17 @@ For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
 `[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
 extra. NumPy, SciPy, scikit-learn, narwhals and DuckDB install with the package.
 
+### Faster trees and forests {#numba}
+
+Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
+loops of relational trees and forests with [Numba](https://numba.pydata.org/).
+The models and predictions are exactly the same as without it. The first fit
+in a new environment compiles the loops once and caches them on disk. Each
+process that uses them loads Numba once, about a second and 100 MB, so a small
+forest fitted with `n_jobs` can be faster with
+`sklink.set_config(tree_kernels="numpy")`. Free-threaded Python builds and
+Intel Macs, where Numba has no wheels, use the NumPy loops.
+
 ## Check the installation
 
 In a Python session or notebook using the same environment, import the package

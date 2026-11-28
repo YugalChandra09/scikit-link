@@ -18,7 +18,9 @@ _DEFAULTS: dict[str, Any] = {
     "engine_threads": None,
     "chunk_rows": 65_536,
     "warn_pickle_bytes": 100 * 2**20,
+    "tree_kernels": "auto",
 }
+_TREE_KERNELS = ("auto", "numpy", "numba")
 _ENV_PREFIX = "SKLINK_"
 _local = threading.local()
 
@@ -31,6 +33,12 @@ def _validate(name: str, value: Any) -> Any:
     if name == "backend":
         if not isinstance(value, str) or not value:
             raise ValueError("backend must be a non-empty string.")
+        return value
+    if name == "tree_kernels":
+        if value not in _TREE_KERNELS:
+            raise ValueError(
+                f"tree_kernels must be one of {_TREE_KERNELS}, got {value!r}."
+            )
         return value
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an integer, got {type(value).__name__}.")
@@ -94,6 +102,7 @@ def set_config(
     engine_threads: int | None = None,
     chunk_rows: int | None = None,
     warn_pickle_bytes: int | None = None,
+    tree_kernels: str | None = None,
 ) -> None:
     """Set resource options for the current thread.
 
@@ -115,6 +124,13 @@ def set_config(
     warn_pickle_bytes : int, default=None
         Size above which pickling an in-memory database emits a
         :class:`~sklink.exceptions.PerformanceWarning`.
+    tree_kernels : {"auto", "numpy", "numba"}, default=None
+        Implementation of the inner loops of relational trees and forests.
+        ``"auto"`` (the initial value) compiles them with Numba when it is
+        installed (``pip install scikit-link[numba]``) and supported, and
+        uses NumPy otherwise; ``"numpy"`` always uses NumPy; ``"numba"``
+        requires Numba. Both give exactly the same models and predictions.
+        Forests read it when ``fit`` starts and pass it to their workers.
     """
     config = _get_threadlocal_config()
     new = {
@@ -123,6 +139,7 @@ def set_config(
         "engine_threads": engine_threads,
         "chunk_rows": chunk_rows,
         "warn_pickle_bytes": warn_pickle_bytes,
+        "tree_kernels": tree_kernels,
     }
     validated = {k: _validate(k, v) for k, v in new.items() if v is not None}
     if "backend" in validated:

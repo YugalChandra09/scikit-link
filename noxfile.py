@@ -21,7 +21,7 @@ MIN_PYTHON = PYTHONS[0]
 ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
 # Optional dependencies, as named in [project.optional-dependencies].
-EXTRAS = ["pandas", "polars", "pyarrow"]
+EXTRAS = ["pandas", "polars", "pyarrow", "numba"]
 # Libraries tested by tests_ecosystem, outside the lock file and its groups.
 ECOSYSTEM = ["shap", "skops", "skrub"]
 NIGHTLY_WHEELS = "https://pypi.anaconda.org/scientific-python-nightly-wheels/simple"

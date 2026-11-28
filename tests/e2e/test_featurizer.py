@@ -20,6 +20,8 @@ from sklink.datasets import make_relational_classification
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import assert_features_equal  # noqa: PLC2701
 
+SKLEARN_19 = tuple(int(part) for part in sklearn.__version__.split(".")[:2]) >= (1, 9)
+
 
 def pipeline(database, **params):
     return make_pipeline(
@@ -184,6 +186,14 @@ def test_column_transformer_and_feature_union_keep_the_featurizer_output(
         *(f"rel__{n}" for n in names),
         "num__x1" if library == "default" else "num__extra",
     ]
+    if library == "polars" and not SKLEARN_19:
+        # scikit-learn 1.8 stacks Polars frames without its prefixes, and both
+        # members name some columns alike, which Polars refuses; 1.9 fixed it.
+        assert type(out).__module__.split(".")[0] == library
+        assert_features_equal(
+            _decoded(_unprefixed(out, "rel__", names, library), fitted), expected
+        )
+        return
     union = make_union(
         clone(featurizer).set_params(max_relationship_depth=1), clone(featurizer)
     ).set_output(transform=library)

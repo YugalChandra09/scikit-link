@@ -13,6 +13,7 @@ from typing import Any, Literal, Self
 
 import numpy as np
 import numpy.typing as npt
+from joblib import effective_n_jobs
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.metrics import accuracy_score, r2_score
 from sklearn.utils import check_random_state
@@ -34,7 +35,7 @@ from sklink.tree._builder import (
     GrowParams,
     RelationalTree,
     SplitCandidates,
-    grow_tree,
+    grow_trees,
 )
 from sklink.tree._classes import (
     BaseRelationalTree,
@@ -276,11 +277,14 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # scale. Workers receive only the training data (large arrays are
         # memory-mapped by joblib), never the database, so sklink's resource
         # configuration (engine, cache, chunks) has nothing to act on there.
-        # Trees come back in order as they are grown, so that callbacks see each
+        # Each task grows a small group of trees side by side, which scores
+        # their nodes in batches (see grow_trees) and sends the training data
+        # once per group. Trees come back in order, so that callbacks see each
         # one end here, in the main process, whatever the number of workers.
+        size = _group_size(len(jobs), self.n_jobs, len(rows), unit_stats.shape[1])
         tasks = [
-            delayed(_grow_raw)(data, unit_stats, labels, w, sizes, params, seed)
-            for seed, w, sizes, params in jobs
+            delayed(_grow_group)(data, unit_stats, labels, jobs[lo : lo + size])
+            for lo in range(0, len(jobs), size)
         ]
         try:
             parallel = Parallel(
@@ -293,7 +297,8 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
             # constructor is guarded: errors of the call itself (n_jobs=0, a
             # failing tree) are raised once, without growing the trees again.
             parallel = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
-        grown = iter(parallel(tasks))
+        groups = iter(parallel(tasks))
+        grown = (tree for group in groups for tree in group)
         trees = []
         try:
             for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
@@ -318,8 +323,8 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
                 warnings.filterwarnings(
                     "ignore", ".*adjusting the input task iterator", UserWarning
                 )
-                if hasattr(grown, "close"):
-                    grown.close()
+                if hasattr(groups, "close"):
+                    groups.close()
         self.estimators_ = trees
         self.estimators_samples_ = drawn_per_tree[: len(trees)]
         samples_per_tree = samples_per_tree[: len(trees)]
@@ -487,19 +492,50 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.oob_score_ = float(scorer(y, prediction))
 
 
-def _grow_raw(
+# Trees grown side by side in one task. More trees score more nodes per
+# batch, with diminishing returns beyond a few dozen; fewer keep the trees
+# grown in vain small when a callback stops the fit, and the memory of the
+# trees in progress.
+_MAX_GROUP = 16
+# Each tree in progress holds a few arrays over the training rows (its
+# statistics, weights and the samples of its pending nodes): about this many
+# 8-byte values per row, plus one per criterion channel. A group holds at
+# most ``_GROUP_BYTES`` of them, so that large data grow fewer trees at once
+# in each worker instead of multiplying its memory by ``_MAX_GROUP``.
+_TREE_VALUES_PER_ROW = 16
+_GROUP_BYTES = 512 << 20
+
+
+def _group_size(n_trees: int, n_jobs: int | None, n_rows: int, n_channels: int) -> int:
+    """Trees per task, at most ``_MAX_GROUP`` and within ``_GROUP_BYTES``.
+
+    The number of tasks is a multiple of the number of workers, so that the
+    workers finish at about the same time. The workers are those joblib will
+    use: ``n_jobs=None`` follows ``joblib.parallel_config``, and negative
+    values count the CPUs available to the process. Only the speed and the
+    memory of the fit depend on the group size, never the trees.
+    """
+    # n_jobs=0 is an error that the joblib call itself reports.
+    workers = 1 if n_jobs == 0 else max(1, effective_n_jobs(n_jobs))
+    per_tree = 8 * max(1, n_rows) * (_TREE_VALUES_PER_ROW + n_channels)
+    largest = max(1, min(_MAX_GROUP, _GROUP_BYTES // per_tree))
+    rounds = -(-n_trees // (workers * largest))
+    return max(1, -(-n_trees // (workers * rounds)))
+
+
+def _grow_group(
     data: TrainingData,
     unit_stats: np.ndarray,
     labels: np.ndarray | None,
-    weight: np.ndarray,
-    sizes: np.ndarray,
-    params: GrowParams,
-    seed: int,
-) -> tuple[RelationalTree, list[Expression]]:
-    """Grow one tree structure of a forest (runs in a worker)."""
-    stats = unit_stats * weight[:, None]
-    return grow_tree(
-        data, stats, labels, params, np.random.RandomState(seed), sizes=sizes
+    jobs: list[tuple[int, np.ndarray, np.ndarray, GrowParams]],
+) -> list[tuple[RelationalTree, list[Expression]]]:
+    """Grow the tree structures of some trees of a forest (runs in a worker)."""
+    return grow_trees(
+        data,
+        [
+            (unit_stats * weight[:, None], labels, params, seed, sizes)
+            for seed, weight, sizes, params in jobs
+        ],
     )
 
 
@@ -612,7 +648,9 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         What to do with keys that are not in the entity table.
     n_jobs : int, default=None
         Number of trees grown in parallel, in worker processes unless another
-        joblib backend is configured. Results do not depend on it.
+        joblib backend is configured. Each task grows a group of up to 16
+        trees side by side, which scores their nodes in batches. Results do
+        not depend on it.
     random_state : int, RandomState or None, default=None
         Controls bootstrapping and the sampling of ``max_features``.
     verbose : int, default=0
@@ -661,8 +699,9 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     ``n_jobs``. The workers get no callback, so the trees report no node
     subtasks. As scikit-learn specifies, a true return of ``on_fit_task_end``
     asks to stop the iterations: for a tree, no further tree is grown (those
-    already running are cancelled) and the forest is fitted with the trees
-    grown so far, which are those of the full forest. ``estimators_`` and
+    already running are cancelled, and the trees of the stopping tree's group
+    are discarded) and the forest is fitted with the trees reported so far,
+    which are those of the full forest. ``estimators_`` and
     ``estimators_samples_`` then have fewer than ``n_estimators`` entries,
     which the parameter keeps. The ``"fit"`` task gets ``X``, ``y`` and, when
     given, ``metadata={"sample_weight": ...}``, and its end the fitted forest.
@@ -951,7 +990,9 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         What to do with keys that are not in the entity table.
     n_jobs : int, default=None
         Number of trees grown in parallel, in worker processes unless another
-        joblib backend is configured. Results do not depend on it.
+        joblib backend is configured. Each task grows a group of up to 16
+        trees side by side, which scores their nodes in batches. Results do
+        not depend on it.
     random_state : int, RandomState or None, default=None
         Controls bootstrapping and the sampling of ``max_features``.
     verbose : int, default=0

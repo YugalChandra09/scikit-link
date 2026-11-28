@@ -93,6 +93,7 @@ def test_config_context_restores_after_an_error_and_is_thread_local():
         {"backend": ""},
         {"backend": "no-such-backend"},
         {"warn_pickle_bytes": 1.5},
+        {"tree_kernels": "fast"},
     ],
 )
 def test_invalid_configuration_fails_immediately(option):
@@ -123,3 +124,54 @@ def test_environment_variables_set_the_initial_configuration():
     bad = run(SKLINK_CACHE_BYTES="lots")
     assert bad.returncode != 0
     assert "SKLINK_CACHE_BYTES must be an integer" in bad.stderr
+
+
+def test_numba_kernels_are_used_only_when_available():
+    """``tree_kernels="numba"`` fits with Numba when it is installed and
+    otherwise fails with an error that names the extra to install; ``"auto"``
+    always fits."""
+    from sklink._numba import numba_available  # noqa: PLC2701
+    from sklink.tree import RelationalDecisionTreeClassifier
+
+    model = RelationalDecisionTreeClassifier(max_depth=2, random_state=0)
+    with sklink.config_context(tree_kernels="auto"):
+        model.fit(X, y)
+    with sklink.config_context(tree_kernels="numba"):
+        if numba_available():
+            model.fit(X, y)
+            assert model.tree_.node_count > 1
+        else:
+            with pytest.raises(ImportError, match=r"scikit-link\[numba\]"):
+                model.fit(X, y)
+
+
+def test_numba_kernels_work_without_a_writable_cache_directory():
+    """Regression: with no writable place for Numba's on-disk cache (read-only
+    site-packages and home directory, as in some containers), every fit
+    failed with "no locator available"; the kernels must compile in memory."""
+    from sklink._numba import numba_available  # noqa: PLC2701
+
+    if not numba_available():
+        pytest.skip("needs Numba")
+    script = """
+import numba.core.caching
+
+def read_only(self):
+    raise OSError("read-only file system")
+
+numba.core.caching._CacheLocator.ensure_cache_path = read_only
+import numpy as np
+import sklink
+from sklink.tree import RelationalDecisionTreeClassifier
+
+X = np.tile(np.arange(1, 9), 3).reshape(-1, 1).astype(float)
+y = np.tile([0, 1, 1, 0, 1, 0, 0, 1], 3)
+with sklink.config_context(tree_kernels="numba"):
+    tree = RelationalDecisionTreeClassifier(random_state=0).fit(X, y)
+print(tree.tree_.node_count)
+"""
+    run = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, run.stderr
+    assert int(run.stdout) > 1
