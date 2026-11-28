@@ -28,9 +28,9 @@ _SVG_CSS = (
     "{s} .base{{stroke:var(--line);stroke-width:1}}"
     "{s} .run{{stroke:var(--pattern-soft);stroke-width:3;stroke-linecap:round}}"
     "{s} .tr{{fill:var(--pattern)}}"
-    "{s} .te{{fill:var(--paper);stroke:var(--ink);stroke-width:2}}"
+    "{s} .ts{{fill:var(--paper);stroke:var(--ink);stroke-width:2}}"
     "{s} .lk{{fill:var(--sample)}}"
-    "{s} .te.lk{{fill:var(--sample)}}"
+    "{s} .ts.lk{{fill:var(--sample)}}"
     "{s} .dr{{fill:var(--paper);stroke:var(--muted);stroke-width:1.25;"
     "stroke-dasharray:2 2}}"
     "{s} .nu{{fill:var(--line)}}"
@@ -51,9 +51,9 @@ _MEANING = {
 }
 _CLASSES = {
     "train": "tr",
-    "test": "te",
+    "test": "ts",
     "leak": "lk",
-    "leak-test": "te lk",
+    "leak-test": "ts lk",
     "dropped": "dr",
     "unused": "nu",
 }
@@ -822,7 +822,7 @@ class CutoffSplitDisplay(Display):
         self, x: float, y: float, leak: bool, dropped: bool, markers: bool
     ) -> tuple[str, float]:
         """Draw the legend, on as many lines as it needs; return its extra height."""
-        items = [("tr", "training cutoffs"), ("te", "test cutoffs")]
+        items = [("tr", "training cutoffs"), ("ts", "test cutoffs")]
         ahead = []
         if self.label_horizon:
             ahead.append(f"label horizon {_duration_text(self._horizon_ns)}")

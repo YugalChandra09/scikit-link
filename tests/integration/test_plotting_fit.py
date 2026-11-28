@@ -212,7 +212,7 @@ def test_forest_in_a_pipeline_and_wrong_training_data(forest, data):
     assert display.scores["oob"][-1] == pytest.approx(forest.oob_score_)
     assert len([g for g in parse(display).iter(f"{SVG}g") if "row" in classes(g)]) == 3
     with pytest.raises(ValueError, match="training data of the forest"):
-        ForestDisplay.from_estimator(forest, X.iloc[:20], y[:20])
+        ForestDisplay.from_estimator(forest, X[:20], y[:20])  # rows, any table
     with pytest.raises(ValueError, match="top must be a positive int"):
         ForestDisplay(export_dict(forest), top=0)
     with pytest.raises(ValueError, match="for a fitted relational forest"):
@@ -362,7 +362,7 @@ def test_cutoff_split_draws_many_cutoffs_as_bars():
         TemporalCutoffSplit(time=0, n_splits=4, gap="7D"), X
     )
     root = parse(display)
-    rects = [r for r in root.iter(f"{SVG}rect") if classes(r) & {"tr", "te"}]
+    rects = [r for r in root.iter(f"{SVG}rect") if classes(r) & {"tr", "ts"}]
     assert len(rects) <= 4 * 2 + 2  # a bar per run, plus the legend
     assert "left out: gap 7 days" in " ".join(texts(root))
 
@@ -395,7 +395,7 @@ def test_cutoff_split_row_counts_keep_clear_of_the_axis():
     right = max(
         float(r.get("x")) + float(r.get("width"))
         for r in root.iter(f"{SVG}rect")
-        if classes(r) & {"tr", "te", "lk"} and r.find(f"{SVG}title") is not None
+        if classes(r) & {"tr", "ts", "lk"} and r.find(f"{SVG}title") is not None
     )
     summary = next(t for t in root.iter(f"{SVG}text") if "sum" in classes(t))
     longest = max(len(span.text) for span in summary)
@@ -1162,6 +1162,6 @@ def test_cutoff_split_long_horizons_are_exact_and_written_in_mixed_units():
     )
     root = parse(single)
     grid = next(e for e in root.iter(f"{SVG}line") if "grid" in classes(e))
-    square = next(e for e in root.iter(f"{SVG}rect") if "te" in classes(e))
+    square = next(e for e in root.iter(f"{SVG}rect") if "ts" in classes(e))
     centre = float(square.get("x")) + float(square.get("width")) / 2
     assert abs(float(grid.get("x1")) - centre) < 1
