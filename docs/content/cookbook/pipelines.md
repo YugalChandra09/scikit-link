@@ -1,6 +1,6 @@
 ---
 title: "Cookbook: pipelines and meta-estimators with related tables"
-description: "Recipes for scikit-link in scikit-learn pipelines: ColumnTransformer, native categorical features, bagging, calibration and stacking on related tables."
+description: "Recipes for scikit-link in scikit-learn pipelines: native categorical features, missing values, calibration, bagging, stacking and imbalanced classes."
 ---
 
 # Pipelines and meta-estimators

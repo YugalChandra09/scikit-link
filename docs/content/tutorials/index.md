@@ -1,6 +1,6 @@
 ---
-title: "Tutorials: from install to random forests"
-description: A learning path for scikit-link, from describing your tables to relational trees, forests, temporal data, model selection, explanations, deployment and custom primitives.
+title: "Tutorials: from your first database to deployment"
+description: "A learning path for scikit-link: describe your tables, then relational features, trees, forests, time, model selection, explanations, deployment and primitives."
 ---
 
 # Tutorials
