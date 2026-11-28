@@ -67,6 +67,7 @@ max_conditions=2: accuracy 0.996
 |   |--- class: 1
 ```
 
+The printed tree is the last one, with `max_conditions=2`, the default.
 `max_conditions` limits the filters inside one aggregation. With one condition
 the tree can ask about express orders or about large orders. With two, the
 example tree can check both on the same order. `exists` returns 0 when no
@@ -78,7 +79,10 @@ The tree limits the candidates it tests and shares computations.
 
 * **Binning.** Numeric columns are cut at up to `max_condition_bins` candidate
   thresholds, refined around the best one; categorical columns try their
-  `max_categories` most frequent values.
+  `max_categories` most frequent values, and columns with more categories
+  also try sets of categories ranked once in `fit` by a smoothed mean target,
+  so that rare categories rank in the middle (in regression and binary
+  classification).
 * **Decomposable aggregates.** Learned conditions are combined with primitives
   that can be computed from running sums, such as `count`, `sum`, `mean`,
   `exists` and `proportion`, so that many thresholds are scored in one pass.
@@ -88,7 +92,8 @@ The tree limits the candidates it tests and shares computations.
 ## Tuning in a few lines
 
 The parameters that matter most are `max_depth`, `max_conditions` and
-`min_samples_leaf`. They are ordinary hyperparameters:
+`min_samples_leaf`. They are ordinary hyperparameters; this search tunes the
+first two:
 
 ```python
 from sklearn.model_selection import GridSearchCV
@@ -108,9 +113,11 @@ print(search.best_params_, f"{search.score(X_test, y_test):.3f}")
 ```
 
 You can also fit a
-[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests).
-It averages the trees' predictions. You can still inspect a rule in an
-individual tree.
+[relational random forest](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-random-forests),
+which averages trees, or
+[relational gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting),
+which adds trees that each correct the previous ones. You can still inspect a
+rule in an individual tree.
 
 ## Where this comes from
 
@@ -122,7 +129,7 @@ leakage-safe fitting.
 
 ## Learn more
 
-* [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-decision-trees),
+* [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-decision-trees),
   for choosing split conditions and tracing a customer's path.
 * [What is relational machine learning?](../relational-machine-learning)
 * [How to train a scikit-learn model on multiple tables](./scikit-learn-multiple-tables)

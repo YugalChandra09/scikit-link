@@ -13,11 +13,11 @@ can build those rows with `groupby` and `merge` or with a relational featurizer
 inside a scikit-learn `Pipeline`. A relational tree can search the related
 rows during `fit` and use what it finds in its splits.
 
-To run the examples, install the development version with pandas. Run the
+To run the examples, install scikit-link with pandas. Run the
 Python blocks in order in the same session.
 
 ```bash
-pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install "scikit-link[pandas]"
 ```
 
 ## The problem: customers and their orders
@@ -115,8 +115,8 @@ X = customers[["customer_id"]]
 ## Relational features in a pipeline
 
 `RelationalFeaturizer` uses the schema to choose which aggregates to compute.
-With `conditional=True` it computes aggregates for frequent categories, such
-as `max(orders.amount[type == 'express'])`. Gradient boosting can then split
+By default it also computes means and sums within frequent categories, such
+as `mean(orders.amount[type == 'express'])`. Gradient boosting can then split
 on that feature.
 
 ```python
@@ -124,7 +124,7 @@ from sklearn.pipeline import make_pipeline
 from sklink.feature_extraction import RelationalFeaturizer
 
 pipe = make_pipeline(
-    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
+    RelationalFeaturizer(db, entity="customers", key="customer_id"),
     HistGradientBoostingClassifier(random_state=0),
 )
 print(
@@ -153,7 +153,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=2,
-    max_conditions=2,
     random_state=0,
 )
 print(
@@ -186,8 +185,11 @@ on all the data so you can inspect it.
 
 ## Build on the example {#try-it}
 
-The [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
-uses a shop dataset. For model selection and deployment, see the
-[tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/).
+The [quickstart](https://scikit-link.rodrigo-arenas.com/stable/getting-started/quickstart)
+uses a shop dataset. To go further, fit a
+[relational random forest](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-random-forests)
+or [gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting).
+For model selection and deployment, see the
+[tutorials](https://scikit-link.rodrigo-arenas.com/stable/tutorials/).
 Questions about your own schema are welcome in
 [GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).

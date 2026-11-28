@@ -1,8 +1,8 @@
 ---
 url: /benchmarks.md
 description: >-
-  Datasets, baselines, splits and tuning budgets for scikit-link benchmarks on
-  Home Credit, Elo, PKDD'99 and RelBench.
+  How scikit-link compares with gradient boosting on flattened tables and
+  published RelBench results: datasets, baselines, splits and tuning budgets.
 ---
 
 # Benchmarks
@@ -14,8 +14,9 @@ harness use the same splits and tuning budget.
 
 ## Published RelBench reference scores {#current-published-results-on-relbench}
 
-The scores below come from the RelBench and RelGNN papers. LightGBM uses
-the entity table alone, while the graph models also use relationships between
+The LightGBM, RDL and RelGNN scores below come from the RelBench and RelGNN
+papers; the scikit-link column comes from the runs above. LightGBM uses the
+entity table alone, while the graph models also use relationships between
 rows. The scores reflect differences in both the input and the model.
 
 The KumoRFM-2 paper also reports LightGBM with hand-built relational features.
@@ -31,19 +32,25 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 | Manual features + GBDT | Uses task-specific aggregations based on public solutions and published recipes, where available |
 | Deep Feature Synthesis + GBDT | Featuretools features at depth 2, with tuned gradient boosting |
 | AutoML (planned) | AutoGluon Tabular on the manual features, and TabPFN on small datasets |
-| scikit-link | `RelationalFeaturizer` with tuned gradient boosting, and the relational random forest and decision tree |
+| Published results | Scores reported by papers and leaderboards on the same official RelBench splits, marked *reported* and not run by us |
+| scikit-link | `RelationalFeaturizer` with tuned gradient boosting, and relational gradient boosting, random forests and decision trees |
 
 ## Datasets
 
 | Dataset | Tables | Task | Metric |
 |---|---|---|---|
+| PKDD'99 Financial (Berka) | 8 | Loan default | ROC AUC |
+| RelBench: rel-f1, rel-avito, rel-stack, rel-hm, rel-trial | Varies by database | Supported classification and regression tasks | Official task metric |
 | Home Credit Default Risk | 7 | Loan default | ROC AUC |
 | Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE |
-| PKDD'99 Financial (Berka) | 8 | Loan default | ROC AUC |
-| RelBench: rel-f1, rel-avito, rel-stack, rel-amazon, rel-hm | Varies by database | Supported classification and regression tasks | Official task metric |
 
-Home Credit and Elo use cross-validation on the labeled Kaggle training data.
-Kaggle's leaderboard uses hidden labels on a separate test set. For data
+The board above shows each dataset and task once its run is published.
+RelBench tasks use the official temporal splits. `rel-amazon` and
+`rel-event` are supported but need much more memory than the other RelBench
+databases, so they have no published run yet. PKDD'99, Home Credit and Elo
+use cross-validation. For Home Credit and Elo it runs on the labeled Kaggle
+training data, because Kaggle's leaderboard scores hidden labels on a
+separate test set. Downloading them needs a Kaggle account. For data
 access, follow the [benchmark setup instructions](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks#get-the-data).
 
 ## Rules for a fair comparison
@@ -67,11 +74,12 @@ access, follow the [benchmark setup instructions](https://github.com/rodrigo-are
 
 Run these commands from a clone of the repository. `--list` shows available
 datasets, tasks and methods. The Home Credit command needs the dataset in
-the benchmark cache.
+the benchmark cache; the RelBench command downloads the database once and runs one task.
 
 ```bash
 uv run python -m benchmarks.run --list
 uv run --group benchmarks python -m benchmarks.run home_credit
+uv run --group benchmarks --with relbench python -m benchmarks.run rel-f1 --task driver-dnf --download
 ```
 
 The runner writes JSON files to `benchmarks/results/`. The benchmark board

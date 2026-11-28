@@ -11,11 +11,18 @@ description: >-
 pipeline or fit a decision tree that splits directly on related rows.
 Both run on CPU.**
 
-The matrix describes the current development version of scikit-link. See the
-[installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+The matrix describes the latest release of scikit-link. See the
+[installation guide](https://scikit-link.rodrigo-arenas.com/stable/getting-started/installation)
 to try it.
 
 ## Capabilities by tool {#summary}
+
+| | scikit-link | Featuretools | getML community | skrub |
+|---|---|---|---|---|
+| scikit-learn estimator API | Yes | Partial | No | Yes |
+| Learns conditions inside aggregations | Yes | No | No | No |
+| Native relational trees and forests | Yes | No | No | No |
+| Windows and macOS without Docker | Yes | Yes | No | Yes |
 
 ## Featuretools
 
@@ -27,8 +34,9 @@ See the [Featuretools guide to tuning DFS](https://featuretools.alteryx.com/en/s
 `RelationalFeaturizer` also follows relationships and can fit inside a
 scikit-learn pipeline. A scikit-link tree or forest can search for split
 conditions on related rows using the labels. See the
-[Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
-for a side-by-side workflow.
+[Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/stable/guides/migrate-from-featuretools)
+for a side-by-side workflow, and
+[scikit-link as a Featuretools alternative](./featuretools) for a summary.
 
 ## getML
 

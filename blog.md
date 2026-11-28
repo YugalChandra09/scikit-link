@@ -1,6 +1,8 @@
 ---
 url: /blog.md
-description: News, design notes and benchmarks from the scikit-link project.
+description: >-
+  Tutorials, design notes and benchmarks on machine learning with multiple
+  related tables in Python, from the scikit-link project.
 ---
 
 # Blog

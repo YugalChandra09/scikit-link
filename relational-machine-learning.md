@@ -1,9 +1,9 @@
 ---
 url: /relational-machine-learning.md
 description: >-
-  Relational machine learning trains models on several tables linked by keys,
-  such as customers and their orders, instead of a single flat table. A
-  practical introduction for scikit-learn users.
+  Relational machine learning trains models on tables linked by keys, such as
+  customers and their orders, not one flat table. A primer for scikit-learn
+  users.
 ---
 
 # What is relational machine learning?
@@ -72,8 +72,10 @@ scikit-link covers the first two approaches with the scikit-learn API:
 
 * `RelationalFeaturizer` produces a table of features for the samples in `X`.
   Each column has a name such as `mean(orders.amount)`.
-* Relational decision trees and random forests learn conditions across tables
-  directly.
+* Relational decision trees, random forests and gradient boosting learn
+  conditions across tables directly.
+* Relational k-means and clustering trees group entities without a label,
+  and a relational isolation forest finds unusual ones.
 * Both fit within scikit-learn cross-validation. They learn from rows reachable
   from the training samples and use per-sample cutoffs when configured.
 
@@ -89,10 +91,13 @@ scikit-link is in early development. See the [roadmap](./roadmap) and the
 * [Data leakage in multi-table feature engineering](./blog/leakage-multi-table-features),
   measured on a dataset where the future contradicts the past.
 * [8 relational feature recipes for Python](./blog/relational-feature-recipes).
-* The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/),
+* The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/stable/tutorials/),
   from installation to random forests and custom primitives.
 
 ## Glossary
+
+The [glossary](./glossary) defines these and more terms, each with a link you
+can cite.
 
 * **Entity table**. One row per entity, such as `customers`.
 * **Population table (`X`)**. One row per sample. Each row names its entity
