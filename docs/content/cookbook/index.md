@@ -16,4 +16,5 @@ together in a first model.
   { icon: 'benchmarks', tag: 'Evaluation', title: 'Check what related data adds', text: 'Compare models on the same folds, keep customers together or tune a forest.', href: '/cookbook/evaluation' },
   { icon: 'concepts', tag: 'Interpretation', title: 'Inspect a fitted model', text: 'Rank features, see which columns a model reads, explain predictions or export rules.', href: '/cookbook/interpretation' },
   { icon: 'changes', tag: 'Ecosystem', title: 'Use other libraries', text: 'skrub encoders, SHAP values, skops and MLflow files, joblib workers.', href: '/cookbook/ecosystem' },
+  { icon: 'benchmarks', tag: 'Performance', title: 'Fit faster', text: 'Numba-compiled trees, parallel forests, a narrower search, bounded memory.', href: '/cookbook/performance' },
 ]" />

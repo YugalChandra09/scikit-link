@@ -95,6 +95,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Evaluation and tuning', link: '/cookbook/evaluation' },
       { text: 'Interpretation', link: '/cookbook/interpretation' },
       { text: 'Other libraries', link: '/cookbook/ecosystem' },
+      { text: 'Fit faster', link: '/cookbook/performance' },
     ],
   },
   {

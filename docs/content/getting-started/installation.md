@@ -36,7 +36,8 @@ in a new environment compiles the loops once and caches them on disk. Each
 process that uses them loads Numba once, about a second and 100 MB, so a small
 forest fitted with `n_jobs` can be faster with
 `sklink.set_config(tree_kernels="numpy")`. Free-threaded Python builds and
-Intel Macs, where Numba has no wheels, use the NumPy loops.
+Intel Macs, where Numba has no wheels, use the NumPy loops. See
+[fit faster](../cookbook/performance) for the other ways to save time.
 
 ## Check the installation
 
