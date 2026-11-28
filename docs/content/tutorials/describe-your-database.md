@@ -83,6 +83,44 @@ orders {'order_id': 'id', 'customer_id': 'id', 'type': 'categorical', 'amount': 
 `zip_code` as `numeric` from its integers. Those integers identify places, so
 give the column a categorical type before building features.
 
+## Check the relationships
+
+`describe(statistics=True)` also counts the children of every parent row. It
+shows customers without orders, orphan rows and how skewed a relationship is,
+before you build features on it.
+
+```python
+statistics = db.describe(statistics=True)["relationships"][0]["statistics"]
+print(statistics["mean"], statistics["max"], statistics["n_parents_without_children"])
+print(statistics["children_per_parent"])
+```
+
+<!-- output -->
+```text
+1.5 3 1
+[[0, 1], [1, 1], [2, 1], [3, 1]]
+```
+
+`children_per_parent` lists pairs of a number of children and how many parents
+have that many: here one customer has no orders and one has three.
+
+## Read a table back
+
+`table` returns a copy of a table, in the format you ask for with `output`.
+Rows come sorted by primary key, whatever order the input had.
+
+```python
+print(db.table("orders", output="pandas").head(3))
+```
+
+<!-- output -->
+```text
+   order_id  customer_id      type  amount internal_note
+0        10            1   express   120.0            ok
+1        11            1  standard    35.5            ok
+2        12            2   express    80.0          late
+```
+
 ## Fix types and exclude columns
 
 `column_types` overrides inference, and `exclude` keeps columns out of feature
