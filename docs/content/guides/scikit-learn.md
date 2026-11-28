@@ -1,6 +1,6 @@
 ---
 title: "Use scikit-link with scikit-learn"
-description: "How scikit-link estimators fit into scikit-learn pipelines, column transformers, searches and meta-estimators, and how scikit-learn models and transformers work with relational features."
+description: "Use scikit-link models in scikit-learn pipelines, searches and meta-estimators, and fit scikit-learn transformers such as TF-IDF on the related tables."
 ---
 
 # Use scikit-link with scikit-learn
@@ -168,8 +168,7 @@ reviews = pd.DataFrame(
         "customer_id": author,
         "stars": rng.integers(1, 6, len(author)),
         "comment": [
-            f"{a} {b} {'refund' if r else 'thanks'}"
-            for (a, b), r in zip(words, refund)
+            f"{a} {b} {'refund' if r else 'thanks'}" for (a, b), r in zip(words, refund)
         ],
     }
 )

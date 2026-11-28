@@ -34,11 +34,13 @@ orders above a certain amount.
 ## Find what you need
 
 <LinkGrid :links="[
-  { icon: 'tutorials', title: 'Choose a tutorial', text: 'Build a model, evaluate it on new customers or take it into production.', href: '/tutorials/' },
+  { icon: 'tutorials', title: 'Choose a tutorial', text: 'Build a model, evaluate it on later dates or take it into production.', href: '/tutorials/' },
   { icon: 'pipeline', title: 'Follow a case study', text: 'Churn, forecasts with intervals, segments and anomalies, end to end.', href: '/case-studies/' },
   { icon: 'recipes', title: 'Look up a recipe', text: 'Load Parquet tables, tune a pipeline or export a tree.', href: '/cookbook/' },
   { icon: 'api', title: 'API reference', text: 'Look up a constructor, method, parameter or plotting display.', href: '/api/' },
 ]" />
 
-For terminology, read [core concepts](./getting-started/concepts). If you use
+For terminology, read [core concepts](./getting-started/concepts). If you
+already work with scikit-learn, [use scikit-link with scikit-learn](./guides/scikit-learn)
+shows pipelines, searches, ensembles and transformers on the tables. If you use
 Featuretools, start with the [migration guide](./guides/migrate-from-featuretools).

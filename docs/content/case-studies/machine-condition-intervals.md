@@ -1,5 +1,5 @@
 ---
-title: "Case study: forecast machine condition with prediction intervals"
+title: "Case study: machine condition forecasts with intervals"
 description: "Quantile relational gradient boosting on sensor readings and repair logs: forecast next month's vibration with an interval, then calibrate its coverage."
 ---
 

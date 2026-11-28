@@ -1,5 +1,5 @@
 ---
-title: "Case study: segment bank accounts and flag unusual ones without labels"
+title: "Case study: segment accounts and flag anomalies"
 description: "Unsupervised learning on transactions and merchants: a clustering tree whose segments read as rules, k-means for comparison, and an isolation forest for review."
 ---
 

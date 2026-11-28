@@ -1,5 +1,5 @@
 ---
-title: "Case study: combine relational models with scikit-learn tools"
+title: "Case study: relational models with scikit-learn tools"
 description: "Blend relational boosting and a featurizer pipeline in a VotingClassifier, then pick the threshold that minimizes business cost with TunedThresholdClassifierCV."
 ---
 
