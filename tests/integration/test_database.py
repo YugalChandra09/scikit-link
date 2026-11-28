@@ -2,10 +2,12 @@
 
 A-DB-1 (input formats), A-DB-2 (no table copies in ``GridSearchCV``), A-DB-4
 (composite keys, self-relationship, two relationships to one table, N:M
-bridge) and A-DB-5 (each integrity violation, no data in messages).
+bridge), A-DB-5 (each integrity violation, no data in messages) and the read
+API: ``Database.table`` and ``Database.describe(statistics=True)``.
 """
 
 import warnings
+from collections import Counter
 
 import joblib
 import numpy as np
@@ -199,9 +201,10 @@ def complex_tables():
 BILLING = "orders.bill_region+bill_no->customers"
 
 
-def complex_db():
+def complex_db(tables=None, **options):
     return Database(
-        complex_tables(),
+        complex_tables() if tables is None else tables,
+        **options,
         primary_keys={
             "customers": ["region", "customer_no"],
             "orders": "order_id",
@@ -453,6 +456,23 @@ BROKEN = {
         ["children.ghost"],
     ),
     "mixed timezones": (_mixed_timezones, SchemaError, ["timezone"]),
+    "datetime outside the nanosecond range": (
+        lambda: (
+            _with(
+                "children",
+                "when",
+                np.array(["2020-01-01", "9999-12-31", "2020-01-02"], "datetime64[D]"),
+            ),
+            {},
+        ),
+        SchemaError,
+        ["'when'", "nanosecond range", "missing values"],
+    ),
+    "integers beyond float64 precision": (
+        lambda: (_with("children", "extra", np.array([1, 2**53 + 1, 3])), {}),
+        SchemaError,
+        ["children.extra", "2**53", "'id' or 'categorical'", "'numeric'"],
+    ),
     "names differing only in case": (
         lambda: (_with("children", "PID", np.array([1, 2, 3])), {}),
         SchemaError,
@@ -514,3 +534,310 @@ def test_orphans_can_warn_or_be_ignored_without_data_values():
             primary_keys=KEYS_OK,
             relationships=REL_OK,
         )
+
+
+# ------------------------------------------------------------- read API
+def _round_trip_numpy():
+    table = {
+        "id": np.array([3, 1, 2, 4]),
+        "amount": np.array([1.5, np.nan, 2.0, 0.5], dtype=np.float32),
+        "qty": np.array([7, 8, 9, 10], dtype=np.int16),
+        "flag": np.array([True, None, False, True], dtype=object),
+        "label": np.array(["a", None, "c", "a"], dtype=object),
+        "at": np.array(
+            ["2020-01-01T10:00", "NaT", "2020-03-01", "2021-05-05"],
+            dtype="datetime64[us]",
+        ),
+    }
+    order = np.argsort(table["id"])
+    return table, {name: values[order] for name, values in table.items()}
+
+
+def _round_trip_pandas():
+    pd = pytest.importorskip("pandas")
+    at = pd.to_datetime(
+        ["2020-01-01 10:00", None, "2020-03-01", "2021-05-05"], format="ISO8601"
+    )
+    frame = pd.DataFrame(
+        {
+            "id": [3, 1, 2, 4],
+            "amount": np.array([1.5, np.nan, 2.0, 0.5], dtype=np.float32),
+            "qty": np.array([7, 8, 9, 10], dtype=np.int16),
+            "flag": [True, False, False, True],
+            "label": ["a", None, "c", "a"],
+            "at": at.as_unit("us").tz_localize("Europe/Madrid"),
+        }
+    )
+    return frame, frame.sort_values("id").reset_index(drop=True)
+
+
+def _round_trip_polars():
+    pl = pytest.importorskip("polars")
+    frame = pl.DataFrame(
+        {
+            "id": [3, 1, 2, 4],
+            "amount": pl.Series([1.5, None, 2.0, 0.5], dtype=pl.Float32),
+            "qty": pl.Series([7, None, 9, 10], dtype=pl.Int16),
+            "flag": [True, None, False, True],
+            "label": ["a", None, "c", "a"],
+            "at": pl.Series(
+                ["2020-01-01 10:00", None, "2020-03-01 00:00", "2021-05-05 00:00"]
+            )
+            .str.to_datetime(time_unit="us")
+            .dt.replace_time_zone("Europe/Madrid"),
+            "day": pl.Series(
+                ["2020-01-01", "2020-01-02", None, "2020-01-04"]
+            ).str.to_date(),
+        }
+    )
+    return frame, frame.sort("id")
+
+
+def _round_trip_pyarrow():
+    pa = pytest.importorskip("pyarrow")
+    at = np.array(
+        ["2020-01-01T10:00", "NaT", "2020-03-01", "2021-05-05"], dtype="datetime64[us]"
+    )
+    missing = np.isnat(at)
+    table = pa.table(
+        {
+            "id": pa.array([3, 1, 2, 4]),
+            "amount": pa.array([1.5, None, 2.0, 0.5], type=pa.float32()),
+            "qty": pa.array([7, None, 9, 10], type=pa.int16()),
+            "flag": pa.array([True, None, False, True]),
+            "label": pa.array(["a", None, "c", "a"]),
+            "at": pa.array(
+                at, mask=missing, type=pa.timestamp("us", tz="Europe/Madrid")
+            ),
+            "day": pa.array(
+                np.array(["2020-01-01", "2020-01-02", "NaT", "2020-01-04"], "M8[D]"),
+                mask=np.array([False, False, True, False]),
+            ),
+        }
+    )
+    return table, table.sort_by("id")
+
+
+def _assert_numpy_equal(actual, expected):
+    assert list(actual) == list(expected)
+    for name, values in expected.items():
+        assert actual[name].dtype == values.dtype, name
+        np.testing.assert_array_equal(actual[name], values, err_msg=name)
+
+
+def _assert_pandas_equal(actual, expected):
+    import pandas.testing
+
+    pandas.testing.assert_frame_equal(actual, expected)
+
+
+def _assert_polars_equal(actual, expected):
+    import polars.testing
+
+    polars.testing.assert_frame_equal(actual, expected)
+
+
+def _assert_pyarrow_equal(actual, expected):
+    assert actual.schema == expected.schema
+    assert actual.equals(expected)
+
+
+@pytest.mark.parametrize(
+    ("output", "make", "check"),
+    [
+        ("numpy", _round_trip_numpy, _assert_numpy_equal),
+        ("pandas", _round_trip_pandas, _assert_pandas_equal),
+        ("polars", _round_trip_polars, _assert_polars_equal),
+        ("pyarrow", _round_trip_pyarrow, _assert_pyarrow_equal),
+    ],
+    ids=["numpy", "pandas", "polars", "pyarrow"],
+)
+def test_table_gives_back_the_input_in_canonical_order(output, make, check):
+    """``table`` returns the columns in order with their types, missing values
+    and timezone, the rows sorted by primary key, in the requested format."""
+    given, expected = make()
+    db = Database(
+        {"t": given, "c": {"cid": np.array([1, 2]), "tid": np.array([1, 3])}},
+        primary_keys={"t": "id", "c": "cid"},
+        relationships=[("c.tid", "t.id")],
+    )
+    check(db.table("t", output=output), expected)
+
+
+@pytest.mark.parametrize("output", ["numpy", "polars", "pyarrow"])
+def test_numeric_categoricals_keep_their_labels_in_every_output(output):
+    """DB-05: a pandas ``Categorical`` of numbers stays categorical in the schema
+    and comes back as numbers, with its missing value, in every format."""
+    pd = pytest.importorskip("pandas")
+    if output != "numpy":
+        pytest.importorskip(output)
+    frame = pd.DataFrame({"id": [3, 1, 2], "size": pd.Categorical([20, 10, None])})
+    db = Database({"t": frame}, primary_keys={"t": "id"})
+    assert db.schema.table("t").column("size").semantic_type == "categorical"
+    table = db.table("t", output=output)
+    column = table["size"]
+    to_list = {"numpy": "tolist", "polars": "to_list", "pyarrow": "to_pylist"}
+    values = getattr(column, to_list[output])()
+    assert values == [10, None, 20]
+    assert all(isinstance(v, int) for v in values if v is not None)
+
+
+def test_large_integers_need_a_declared_type():
+    """DB-05, API-08: an integer column beyond 2**53 is refused when inferred
+    numeric (float64 would round it); declared "id" or "categorical" it stays
+    exact, declared "numeric" it is rounded as documented."""
+    big = np.array([2**60 + 1, 3, -(2**53) - 1])
+    tables = {"t": {"id": np.array([1, 2, 3]), "big": big}}
+    with pytest.raises(SchemaError, match=r"t\.big") as info:
+        Database(tables, primary_keys={"t": "id"})
+    assert str(2**60 + 1) not in str(info.value)
+    for exact in ("id", "categorical"):
+        db = Database(
+            tables, primary_keys={"t": "id"}, column_types={"t": {"big": exact}}
+        )
+        assert db.table("t", output="numpy")["big"].tolist() == big.tolist()
+    rounded = Database(
+        tables, primary_keys={"t": "id"}, column_types={"t": {"big": "numeric"}}
+    )
+    values = rounded.table("t", output="numpy")["big"]
+    assert values.dtype == np.int64
+    assert values.tolist() == big.astype(np.float64).astype(np.int64).tolist()
+
+
+@pytest.mark.parametrize("output", ["numpy", "pandas"])
+def test_changing_a_returned_table_leaves_the_database_unchanged(output):
+    """DB-12: ``table`` never returns a view into the storage."""
+    if output == "pandas":
+        pytest.importorskip("pandas")
+    db = complex_db()
+    fingerprint = db.fingerprint
+    before = {
+        name: {c: v.copy() for c, v in db.table(name, output="numpy").items()}
+        for name in db.table_names
+    }
+    features = RelationalFeaturizer(db, entity="tags", key=0).fit_transform(
+        np.array([[1], [2], [3]])
+    )
+    for name in db.table_names:
+        returned = db.table(name, output=output)
+        for column in list(returned):
+            if output == "numpy":
+                returned[column][:] = returned[column][::-1].copy()
+            else:
+                returned.loc[:, column] = returned[column].iloc[::-1].to_numpy()
+    for name in db.table_names:
+        _assert_numpy_equal(db.table(name, output="numpy"), before[name])
+    assert db.fingerprint == fingerprint
+    assert_features_equal(
+        RelationalFeaturizer(db, entity="tags", key=0).fit_transform(
+            np.array([[1], [2], [3]])
+        ),
+        features,
+    )
+
+
+def test_table_rejects_unknown_names_and_outputs():
+    db = complex_db()
+    with pytest.raises(SchemaError, match="missing"):
+        db.table("missing")
+    with pytest.raises(ValueError, match="output must be one of"):
+        db.table("orders", output="excel")
+
+
+def _brute_force_fan_out(tables, rel):
+    """Fan-out of a relationship counted row by row from the input tables."""
+
+    def key(table, columns, i):
+        return tuple(tables[table][c][i] for c in columns)
+
+    n_parents = len(tables[rel.parent_table][rel.parent_columns[0]])
+    n_children = len(tables[rel.child_table][rel.child_columns[0]])
+    parents = [key(rel.parent_table, rel.parent_columns, i) for i in range(n_parents)]
+    counts = dict.fromkeys(parents, 0)
+    orphans = 0
+    for i in range(n_children):
+        fk = key(rel.child_table, rel.child_columns, i)
+        if any(v is None for v in fk):
+            continue
+        if fk in counts:
+            counts[fk] += 1
+        else:
+            orphans += 1
+    per_parent = list(counts.values())
+    histogram = sorted(Counter(per_parent).items())
+    return {
+        "min": min(per_parent),
+        "max": max(per_parent),
+        "mean": sum(per_parent) / len(per_parent),
+        "n_parents_without_children": per_parent.count(0),
+        "n_orphans": orphans,
+        "children_per_parent": [list(pair) for pair in histogram],
+    }
+
+
+def _shuffled(tables, seed):
+    rng = np.random.default_rng(seed)
+    out = {}
+    for name, columns in tables.items():
+        order = rng.permutation(len(next(iter(columns.values()))))
+        out[name] = {c: v[order] for c, v in columns.items()}
+    return out
+
+
+def test_describe_statistics_match_a_brute_force_count():
+    """``describe(statistics=True)`` counts children per parent from the key
+    indexes, with composite keys, null components, orphans and a
+    self-relationship, whatever the physical row order."""
+    tables = complex_tables()
+    # An orphan on a composite key and one on the self-relationship.
+    tables["orders"]["ship_no"] = np.array([1, 1, 1, 9, 2, 2, 1])
+    tables["orders"]["parent_order_id"] = np.array(
+        [None, 1, None, 42, 3, 3, 5], dtype=object
+    )
+    db = complex_db(tables, orphans="ignore")
+    description = db.describe(statistics=True)
+    assert all("statistics" not in r for r in db.describe()["relationships"])
+    assert [
+        {k: v for k, v in r.items() if k != "statistics"}
+        for r in description["relationships"]
+    ] == db.describe()["relationships"]
+    for rel, entry in zip(
+        db.schema.relationships, description["relationships"], strict=True
+    ):
+        assert entry["statistics"] == _brute_force_fan_out(tables, rel), rel.key
+    orphans = {
+        r["name"]: r["statistics"]["n_orphans"] for r in description["relationships"]
+    }
+    assert orphans["shipping"] == 1
+    assert orphans["orders.parent_order_id->orders"] == 1
+
+    shuffled = complex_db(_shuffled(tables, seed=0), orphans="ignore")
+    assert shuffled.describe(statistics=True) == description
+    for name in db.table_names:
+        _assert_numpy_equal(
+            shuffled.table(name, output="numpy"), db.table(name, output="numpy")
+        )
+
+
+def test_describe_statistics_cap_the_histogram_of_heavy_tails():
+    """Parent ``i`` has ``i`` children: 40 distinct counts are folded into 31
+    exact pairs and a last ``>= 31`` pair."""
+    n = 40
+    db = Database(
+        {
+            "p": {"pid": np.arange(n)},
+            "c": {
+                "cid": np.arange(n * (n - 1) // 2),
+                "pid": np.repeat(np.arange(n), np.arange(n)),
+            },
+        },
+        primary_keys={"p": "pid", "c": "cid"},
+        relationships=[("c.pid", "p.pid")],
+    )
+    stats = db.describe(statistics=True)["relationships"][0]["statistics"]
+    histogram = stats["children_per_parent"]
+    assert len(histogram) == 32
+    assert histogram[:31] == [[k, 1] for k in range(31)]
+    assert histogram[-1] == [31, n - 31]
+    assert histogram[-1][0] < stats["max"] == n - 1
+    assert stats["mean"] == pytest.approx((n - 1) / 2)

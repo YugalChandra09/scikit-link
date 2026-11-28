@@ -92,9 +92,6 @@ default-groups = ["dev"]
 [tool.hatch.version]
 source = "vcs"
 
-[tool.hatch.build.hooks.vcs]
-version-file = "src/sklink/_version.py"
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/sklink"]
 

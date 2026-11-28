@@ -70,6 +70,14 @@ def _warn(message: str, category: type[Warning]) -> None:
     """Emit a warning attributed to the first caller outside scikit-link.
 
     A fixed ``stacklevel`` points at the right frame only from one call depth;
-    skipping the frames of the package works from any public entry point.
+    skipping the frames of the package works from any public entry point. The
+    frames of scikit-learn's callback wrapper around ``fit`` are skipped too.
     """
-    warnings.warn(message, category, skip_file_prefixes=(_PACKAGE_DIR,))
+    # Imported on use, so that importing this module does not import scikit-learn.
+    from sklink._compat import CALLBACK_FRAME_PREFIXES
+
+    warnings.warn(
+        message,
+        category,
+        skip_file_prefixes=(_PACKAGE_DIR, *CALLBACK_FRAME_PREFIXES),
+    )

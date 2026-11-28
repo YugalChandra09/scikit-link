@@ -8,15 +8,20 @@ values against the majority side.
 ``X`` is a pandas DataFrame when pandas is installed and a NumPy array
 otherwise; the key is given by position so that both work. In an array the
 ``segment`` column is named ``x1``, as scikit-learn names unnamed columns.
+
+The split candidates that ``export_dict`` lists are checked against an
+independent recount of the impurity decrease of each question on the training
+rows that reach the node, for trees and for forest trees grown in workers.
 """
 
 import importlib.util
 import json
+import pickle
 import re
 
 import numpy as np
 import pytest
-from sklearn.base import clone
+from sklearn.base import clone, is_classifier
 from sklearn.exceptions import NotFittedError
 from sklearn.inspection import permutation_importance
 from sklearn.model_selection import GridSearchCV
@@ -29,7 +34,7 @@ from sklink.datasets import make_relational_classification
 from sklink.engine import Population, get_backend
 from sklink.ensemble import RelationalRandomForestClassifier
 from sklink.exceptions import DetachedDatabaseError
-from sklink.expressions import SampleFeature
+from sklink.expressions import SampleFeature, parse
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection import (
     aggregate_importances,
@@ -342,6 +347,158 @@ def test_export_dict_describes_the_model(models):
         for n in t["nodes"]
         if not n["leaf"]
     } == {e.name for e in models["forest"].expressions_}
+
+
+# ------------------------------------------------------- split candidates
+def candidate_values(model, X):
+    """Values of the recorded candidate questions of a tree, by name.
+
+    Labels for categorical questions, ``None`` where missing; relational
+    questions are read back from their names and evaluated with the public
+    engine API.
+    """
+    table = model.tree_.candidates
+    schema = model.database.schema
+    relational = [
+        parse(name, schema, entity=model.entity)
+        for name in table.names
+        if name not in POSITIONS
+    ]
+    keys = np.asarray(column(X, "customer_id"), dtype=np.int64)
+    population = Population([keys], np.zeros(len(keys), dtype=bool))
+    with get_backend().open(model.database) as session:
+        resolved = session.resolve_population(
+            model.entity, population, model.visibility_
+        )
+        block = session.evaluate(relational, resolved, model.visibility_)
+    out = {name: column(X, name) for name in table.names if name in POSITIONS}
+    for expression in relational:
+        name = expression.name
+        labels = block.categories.get(name)
+        out[name] = [
+            None if missing else (float(v) if labels is None else labels[int(v)])
+            for v, missing in zip(block.values[name], block.masks[name], strict=True)
+        ]
+    return out
+
+
+def check_candidates(model, nodes, X, y, weight, k):
+    """Recorded candidates of a fitted tree, against an independent recount.
+
+    The first candidate of a split node is its question; the others follow by
+    decreasing improvement, one per question; each improvement is the weighted
+    impurity decrease of sending the node's training rows left or right.
+    """
+    values = candidate_values(model, X)
+    table = model.tree_.candidates
+    vocabularies = dict(zip(table.names, table.vocabularies, strict=True))
+    reached = model.decision_path(X).toarray().astype(bool)
+    classes = np.unique(y)
+
+    def cost(rows):
+        w = weight[rows]
+        total = w.sum()
+        if total == 0:
+            return 0.0
+        if is_classifier(model):
+            counts = np.asarray([w[y[rows] == c].sum() for c in classes])
+            return total - (counts**2).sum() / total
+        t = y[rows]
+        return (w * t * t).sum() - (w * t).sum() ** 2 / total
+
+    n_split = 0
+    for node in nodes:
+        if node["leaf"]:
+            assert "candidates" not in node
+            continue
+        n_split += 1
+        candidates = node["candidates"]
+        assert 1 <= len(candidates) <= k
+        first = candidates[0]
+        assert first["expression"] == node["expression_name"]
+        assert first["kind"] == (
+            "categorical" if node["split"] == "categorical" else "numeric"
+        )
+        assert first["threshold"] == node["threshold"]
+        assert first["categories"] == node["left_categories"]
+        assert first["missing_go_to_left"] == node["missing_go_to_left"]
+        assert first["improvement"] == node["improvement"]
+        rest = [c["improvement"] for c in candidates[1:]]
+        assert rest == sorted(rest, reverse=True)
+        questions = {
+            (c["expression"], c["threshold"], tuple(c["categories"] or ()))
+            for c in candidates
+        }
+        assert len(questions) == len(candidates)
+        rows = reached[:, node["id"]]
+        for candidate in candidates:
+            known = vocabularies[candidate["expression"]]
+            left = []
+            for value in values[candidate["expression"]]:
+                if value is not None and known is not None and value not in known:
+                    value = None
+                if value is None:
+                    left.append(candidate["missing_go_to_left"])
+                elif candidate["kind"] == "categorical":
+                    left.append(value in candidate["categories"])
+                elif candidate["threshold"] is None:
+                    left.append(True)
+                else:
+                    left.append(value <= candidate["threshold"])
+            left = np.asarray(left)
+            expected = cost(rows) - cost(rows & left) - cost(rows & ~left)
+            assert candidate["improvement"] == pytest.approx(
+                expected, rel=1e-6, abs=1e-9
+            ), candidate
+    return n_split
+
+
+@pytest.mark.parametrize("name", ["tree", "regressor"])
+def test_recorded_candidates_of_a_tree(models, mixed, name):
+    """Each split node keeps its best questions (record_candidates=5 by
+    default), its own first; export_dict lists them on split nodes only."""
+    model = models[name]
+    _, X, targets = mixed
+    description = export_dict(model)
+    n_split = check_candidates(
+        model, description["nodes"], X, targets[TARGET[name]], np.ones(len(X)), 5
+    )
+    assert n_split > 1
+    kinds = {
+        (c["kind"], c["refined"])
+        for n in description["nodes"]
+        for c in n.get("candidates", [])
+    }
+    assert {("numeric", True), ("numeric", False), ("categorical", False)} <= kinds
+
+
+def test_recorded_candidates_of_forest_trees(models, mixed):
+    """Forest trees grown in worker processes keep their candidates; without
+    record_candidates (the forest default) no node has any."""
+    db, X, targets = mixed
+    y = targets["classes"]
+    assert not any(
+        "candidates" in n
+        for t in export_dict(models["forest"])["estimators"]
+        for n in t["nodes"]
+    )
+    params = {"n_estimators": 3, "max_depth": 3, "record_candidates": 3}
+    forests = [
+        RelationalRandomForestClassifier(
+            db, **RELATIONAL, **params, n_jobs=n_jobs, random_state=0
+        ).fit(X, y)
+        for n_jobs in (1, 2)
+    ]
+    descriptions = [export_dict(f)["estimators"] for f in forests]
+    assert descriptions[0] == descriptions[1]
+    forest = forests[1]
+    for tree, drawn, exported in zip(
+        forest.estimators_, forest.estimators_samples_, descriptions[1], strict=True
+    ):
+        weight = np.bincount(drawn, minlength=len(X)).astype(float)
+        assert check_candidates(tree, exported["nodes"], X, y, weight, 3) > 0
+    restored = pickle.loads(pickle.dumps(detach(forest)))
+    assert export_dict(restored) == export_dict(forest)
 
 
 # --------------------------------------------------------------- A-INS-3

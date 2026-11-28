@@ -15,7 +15,9 @@ from sklink.database._columns import (
     ColumnData,
     RawColumn,
     _raw_from_array,
+    decode_column,
     encode_column,
+    export_columns,
     read_table,
 )
 from sklink.database._keys import KeyIndex, key_kind
@@ -34,10 +36,14 @@ from sklink.exceptions import (
     SklinkWarning,
     _warn,
 )
+from sklink.utils._output import Output, resolve_output
 
 __all__ = ["Database"]
 
 RelationshipLike = Relationship | tuple[str | Sequence[str], str | Sequence[str]]
+
+# Pairs of the children-per-parent histogram of describe(statistics=True).
+_MAX_FAN_OUT_BINS = 32
 
 
 def _check_unique_names(names: Sequence[str], what: str) -> None:
@@ -88,6 +94,10 @@ class Database:
     column_types : mapping of str to mapping of str to str, default=None
         Override inferred semantic types (``"numeric"``, ``"categorical"``,
         ``"boolean"``, ``"datetime"``, ``"text"`` or ``"id"``) per table and column.
+        Numeric values are stored as ``float64``: an integer column with values
+        beyond ``2**53`` in absolute value raises unless it is declared here,
+        as ``"id"`` or ``"categorical"`` to keep it exact, or as ``"numeric"``
+        to accept rounding to the nearest ``float64``.
     exclude : mapping of str to sequence of str, default=None
         Columns that must never feed a feature.
     orphans : {"error", "warn", "ignore"}, default="error"
@@ -288,7 +298,7 @@ class Database:
                     chosen = "id"
                 if column == time_column:
                     chosen = "datetime"
-                encoded[column] = encode_column(column, raw_column, chosen)
+                encoded[column] = encode_column(column, raw_column, chosen, name)
             storage[name] = encoded
             table_schemas.append(
                 TableSchema(
@@ -427,8 +437,163 @@ class Database:
         self._schema.table(table)
         return self._n_rows[table]
 
-    def describe(self) -> dict[str, Any]:
-        """Return a summary of tables, columns and relationships, without data."""
+    def table(self, name: str, *, output: Output = "auto") -> Any:
+        """Return the data of a table as a new object.
+
+        The columns keep their order, their type as read (integer, float,
+        boolean, string or datetime with its unit), their missing values and
+        the timezone of timezone-aware datetimes. Rows come in the canonical
+        order of the database: sorted by primary key, or by every column for a
+        table without one. The result never shares memory with the database,
+        so changing it changes neither the database nor its
+        :attr:`fingerprint`.
+
+        Parameters
+        ----------
+        name : str
+            Name of the table.
+        output : {"auto", "pandas", "polars", "pyarrow", "numpy"}, default="auto"
+            Format of the result, as in :mod:`sklink.datasets`. ``"auto"``
+            gives a pandas ``DataFrame`` when pandas is installed and NumPy
+            otherwise. ``"numpy"`` gives a ``dict`` of column name to
+            one-dimensional ``ndarray``.
+
+        Returns
+        -------
+        table : pandas.DataFrame, polars.DataFrame, pyarrow.Table or dict
+            The table's data.
+
+        Raises
+        ------
+        SchemaError
+            If the database has no table ``name``.
+        ValueError
+            If ``output`` is not one of the accepted values.
+        ImportError
+            If ``output`` names a library that is not installed.
+
+        Notes
+        -----
+        Polars and PyArrow hold missing values as nulls in a column of the
+        original type. NumPy has no null for every type, so with ``"numpy"``
+        and ``"pandas"`` a missing value is ``NaN`` in floats and ``NaT`` in
+        datetimes; a numeric column of integer type with missing values
+        becomes ``float64`` with ``NaN``, and any other column with missing
+        values (keys, strings, booleans) an ``object`` column with ``None``.
+        Strings are ``object`` columns. NumPy datetimes have no timezone: with
+        ``"numpy"`` a timezone-aware column is returned in UTC, and its
+        timezone is in :attr:`schema`.
+
+        Key columns (primary and foreign keys) hold the normalized values the
+        database matches on: ``int64`` for integers (including integral
+        floats), ``float64`` for other numbers and strings otherwise.
+
+        Numeric columns are stored as ``float64``, as the features computed
+        from them. Integers beyond ``2**53`` in absolute value are refused
+        unless the column is declared in ``column_types``: as ``"id"`` or
+        ``"categorical"`` they stay exact; declared ``"numeric"``, they come
+        back rounded to the nearest ``float64``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from sklink import Database
+        >>> db = Database(
+        ...     tables={
+        ...         "customers": {"customer_id": np.array([2, 1])},
+        ...         "orders": {
+        ...             "order_id": np.array([10, 11, 12]),
+        ...             "customer_id": np.array([1, 1, 2]),
+        ...             "amount": np.array([5.0, np.nan, 3.0]),
+        ...         },
+        ...     },
+        ...     primary_keys={"customers": "customer_id", "orders": "order_id"},
+        ...     relationships=[("orders.customer_id", "customers.customer_id")],
+        ... )
+        >>> orders = db.table("orders", output="numpy")
+        >>> list(orders)
+        ['order_id', 'customer_id', 'amount']
+        >>> orders["amount"]
+        array([ 5., nan,  3.])
+        >>> db.table("customers", output="numpy")["customer_id"]
+        array([1, 2])
+        """
+        self._schema.table(name)
+        return export_columns(self._storage[name], resolve_output(output))
+
+    def describe(self, *, statistics: bool = False) -> dict[str, Any]:
+        """Return a summary of tables, columns and relationships, without data.
+
+        Parameters
+        ----------
+        statistics : bool, default=False
+            Add the fan-out of every relationship, computed from its key index.
+            The statistics count rows; they never contain row values.
+
+        Returns
+        -------
+        description : dict
+            ``"tables"`` maps every table name to a dict with ``"n_rows"``,
+            ``"primary_key"`` (list of column names or ``None``),
+            ``"time_column"`` (name or ``None``) and ``"columns"`` (column name
+            to semantic type). ``"relationships"`` lists one dict per
+            relationship with ``"name"``, ``"child_table"``,
+            ``"child_columns"``, ``"parent_table"`` and ``"parent_columns"``.
+
+            With ``statistics=True`` every relationship dict also has
+            ``"statistics"``, a dict with these keys. Children are the child
+            rows whose foreign key matches a parent row.
+
+            - ``"min"``, ``"max"`` (int) and ``"mean"`` (float): number of
+              children per parent row, over every row of the parent table,
+              including those without children. ``None`` when the parent
+              table is empty.
+            - ``"n_parents_without_children"`` (int): parent rows with no
+              child.
+            - ``"n_orphans"`` (int): child rows whose foreign key is not null
+              (no component is null) and matches no parent row. Rows with a
+              null foreign key have no parent and are not orphans.
+            - ``"children_per_parent"`` (list of ``[n_children, n_parents]``
+              pairs of int): histogram of the number of children per parent
+              row, sorted by ``n_children``, with only the counts that occur
+              (``n_parents > 0``). It holds at most 32 pairs. When more than
+              32 distinct counts occur, the first 31 are kept and the last pair
+              ``[k, n]`` counts the ``n`` parent rows with ``k`` or more
+              children; this happens exactly when ``k`` is less than
+              ``"max"``. The ``n_parents`` add up to the number of parent rows.
+
+            The statistics depend only on the content of the tables, not on
+            the order of their rows.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from sklink import Database
+        >>> db = Database(
+        ...     tables={
+        ...         "customers": {"customer_id": np.array([1, 2, 3])},
+        ...         "orders": {
+        ...             "order_id": np.array([10, 11, 12]),
+        ...             "customer_id": np.array([1, 1, 3]),
+        ...         },
+        ...     },
+        ...     primary_keys={"customers": "customer_id", "orders": "order_id"},
+        ...     relationships=[("orders.customer_id", "customers.customer_id")],
+        ... )
+        >>> db.describe()["tables"]["orders"]["n_rows"]
+        3
+        >>> stats = db.describe(statistics=True)["relationships"][0]["statistics"]
+        >>> stats["min"], stats["max"], stats["mean"], stats["n_orphans"]
+        (0, 2, 1.0, 0)
+        >>> stats["children_per_parent"]
+        [[0, 1], [1, 1], [2, 1]]
+        """
+        relationships = []
+        for rel in self._schema.relationships:
+            entry = rel.to_dict()
+            if statistics:
+                entry["statistics"] = self._fan_out(rel)
+            relationships.append(entry)
         return {
             "tables": {
                 t.name: {
@@ -441,7 +606,33 @@ class Database:
                 }
                 for t in (self._schema.table(n) for n in self.table_names)
             },
-            "relationships": [r.to_dict() for r in self._schema.relationships],
+            "relationships": relationships,
+        }
+
+    def _fan_out(self, rel: Relationship) -> dict[str, Any]:
+        """Children per parent row of a relationship, from its key index."""
+        parents = self._parent_indexes[rel.key]
+        missing = np.any(
+            [self._storage[rel.child_table][c].missing for c in rel.child_columns],
+            axis=0,
+        )
+        linked = parents[parents >= 0]
+        counts = np.bincount(linked, minlength=self._n_rows[rel.parent_table])
+        histogram = np.bincount(counts)
+        occurring = np.flatnonzero(histogram)
+        pairs = [[int(k), int(histogram[k])] for k in occurring]
+        if len(pairs) > _MAX_FAN_OUT_BINS:
+            tail = pairs[_MAX_FAN_OUT_BINS - 1 :]
+            pairs = pairs[: _MAX_FAN_OUT_BINS - 1]
+            pairs.append([tail[0][0], sum(n for _, n in tail)])
+        empty = counts.size == 0
+        return {
+            "min": None if empty else int(counts.min()),
+            "max": None if empty else int(counts.max()),
+            "mean": None if empty else float(linked.size / counts.size),
+            "n_parents_without_children": int(np.count_nonzero(counts == 0)),
+            "n_orphans": int(np.count_nonzero((parents < 0) & ~missing)),
+            "children_per_parent": pairs,
         }
 
     def with_tables(self, **tables: Any) -> "Database":
@@ -499,7 +690,7 @@ class Database:
     def _export_table(self, name: str) -> dict[str, np.ndarray]:
         out: dict[str, np.ndarray] = {}
         for column, data in self._storage[name].items():
-            out[column] = _decode(data)
+            out[column] = decode_column(data)
         return out
 
     def _export_raw(self, name: str) -> dict[str, RawColumn]:
@@ -617,44 +808,6 @@ class Database:
         return (
             f"Database({len(self.table_names)} tables: {rows}; {self._fingerprint[:8]})"
         )
-
-
-def _decode(data: ColumnData) -> np.ndarray:
-    """Turn canonical storage back into user-facing values (used by with_tables)."""
-    if data.semantic_type == "categorical":
-        assert data.categories is not None
-        if not data.has_missing and data.categories.dtype.kind in "biu":
-            # Integer or boolean labels keep their physical type.
-            return np.asarray(data.categories[data.values])
-        out = np.empty(len(data.values), dtype=object)
-        present = ~data.missing
-        out[present] = data.categories[data.values[present]]
-        out[data.missing] = None
-        return out
-    if data.semantic_type == "datetime":
-        out_dt = data.values.view("datetime64[ns]").copy()
-        out_dt[data.missing] = np.datetime64("NaT", "ns")
-        return out_dt
-    if data.semantic_type in {"id", "text"} and data.has_missing:
-        out = np.asarray(data.values, dtype=object).copy()
-        out[data.missing] = None
-        return out
-    if data.semantic_type == "boolean":
-        if not data.has_missing:
-            return data.values.astype(bool)
-        # Missing booleans must stay booleans, not become a float column.
-        out = np.empty(len(data.values), dtype=object)
-        out[~data.missing] = data.values[~data.missing] > 0
-        out[data.missing] = None
-        return out
-    if data.semantic_type == "numeric" and not data.has_missing:
-        try:
-            physical = np.dtype(data.physical_type)
-        except TypeError:
-            return data.values
-        if physical.kind in "iu":
-            return data.values.astype(physical)
-    return data.values
 
 
 def _options_from_schema(schema: Schema) -> dict[str, Any]:

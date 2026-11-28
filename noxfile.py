@@ -37,8 +37,13 @@ sys.exit(f"Optional dependencies are installed: {found}" if found else None)
 
 
 def sync(session: nox.Session, *groups: str, extras: bool = False) -> None:
-    """Install the project and the given dependency groups from the lock file."""
+    """Install the project and the given dependency groups from the lock file.
+
+    The project is always reinstalled: its version comes from git, so a reused
+    environment would otherwise report the version of an older commit.
+    """
     args = ["uv", "sync", "--locked", "--no-default-groups"]
+    args += ["--reinstall-package", "scikit-link"]
     for group in groups:
         args += ["--group", group]
     if extras:
