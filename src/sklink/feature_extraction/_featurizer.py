@@ -74,6 +74,16 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         Column of ``X`` with the cutoff of each sample. ``None`` is static mode.
     max_relationship_depth : int, default=2
         Maximum number of relationships followed from the entity table.
+    max_lookup_depth : int, default=1
+        Maximum number of many-to-one hops from the rows of a path to the
+        columns that its category conditions read, such as
+        ``count(orders.order_items[products.category == 'toys'])``. These
+        lookups reach one row per row and do not count towards
+        ``max_relationship_depth``. They continue only the paths of exactly
+        ``max_relationship_depth`` hops, since shorter paths already reach
+        those tables, and never reach the entity table unless
+        ``allow_reverse_paths=True``. ``0`` keeps conditions on the last table
+        of the path.
     primitives : "default" or list of str, default="default"
         Aggregations to apply. ``"default"`` picks them from each column's type.
     conditional : bool, default=False
@@ -157,6 +167,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         key: str | int | Sequence[str | int] | None = None,
         time: str | int | None = None,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         conditional: bool = False,
         max_categories: int = 10,
@@ -175,6 +186,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         self.key = key
         self.time = time
         self.max_relationship_depth = max_relationship_depth
+        self.max_lookup_depth = max_lookup_depth
         self.primitives = primitives
         self.conditional = conditional
         self.max_categories = max_categories
@@ -187,6 +199,12 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         self.handle_unknown_entity = handle_unknown_entity
         self.feature_names = feature_names
         self.n_jobs = n_jobs
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Featurizers pickled before ``max_lookup_depth`` existed learned no
+        # lookups.
+        state.setdefault("max_lookup_depth", 0)
+        super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
         tags = super().__sklearn_tags__()
@@ -207,6 +225,14 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
             raise ValueError(
                 "max_relationship_depth must be an integer >= 0, got "
                 f"{self.max_relationship_depth!r}."
+            )
+        if (
+            not isinstance(self.max_lookup_depth, int | np.integer)
+            or self.max_lookup_depth < 0
+        ):
+            raise ValueError(
+                "max_lookup_depth must be an integer >= 0, got "
+                f"{self.max_lookup_depth!r}."
             )
         if (
             not isinstance(self.max_categories, int | np.integer)
@@ -279,6 +305,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
                 category_primitives=("count", "proportion"),
                 conditional=bool(self.conditional),
                 windows=windows,
+                max_lookup_depth=int(self.max_lookup_depth),
             )
             catalog = self._filter_catalog(
                 catalog, self.entity, self.include, self.exclude

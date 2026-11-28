@@ -55,12 +55,12 @@ for item in describe_expressions(tree):
 
 <!-- output -->
 ```text
-aggregate | orders | None | [{'column': 'noise_child_2', 'op': '>', 'value': -1.6165}, {'column': 'type', 'op': '==', 'value': 'pickup'}]
-aggregate | orders | None | [{'column': 'amount', 'op': '>', 'value': 99.04}, {'column': 'type', 'op': '==', 'value': 'express'}]
-aggregate | orders | None | [{'column': 'amount', 'op': '>', 'value': 115.5}]
+aggregate | orders | None | [{'table': 'orders', 'column': 'noise_child_2', 'op': '>', 'value': -1.6165, 'lookup': []}, {'table': 'orders', 'column': 'type', 'op': '==', 'value': 'pickup', 'lookup': []}]
+aggregate | orders | None | [{'table': 'orders', 'column': 'amount', 'op': '>', 'value': 99.04, 'lookup': []}, {'table': 'orders', 'column': 'type', 'op': '==', 'value': 'express', 'lookup': []}]
+aggregate | orders | None | [{'table': 'orders', 'column': 'amount', 'op': '>', 'value': 115.5, 'lookup': []}]
 attribute | customers | x_root_1 | []
-aggregate | orders | amount | [{'column': 'amount', 'op': '>', 'value': 82.94}, {'column': 'type', 'op': '==', 'value': 'express'}]
-aggregate | orders | amount | [{'column': 'amount', 'op': '<=', 'value': 77.66}]
+aggregate | orders | amount | [{'table': 'orders', 'column': 'amount', 'op': '>', 'value': 82.94, 'lookup': []}, {'table': 'orders', 'column': 'type', 'op': '==', 'value': 'express', 'lookup': []}]
+aggregate | orders | amount | [{'table': 'orders', 'column': 'amount', 'op': '<=', 'value': 77.66, 'lookup': []}]
 ```
 
 The first expression filters orders using `noise_child_2` and `type`. Its
@@ -121,8 +121,8 @@ for by in ["table", "primitive"]:
 
 <!-- output -->
 ```text
-table {'orders': 0.77, 'customers': 0.23, 'order_items': 0.0}
-primitive {'mean': 0.42, 'attribute': 0.23, 'proportion': 0.22, 'exists': 0.05}
+table {'orders': 0.76, 'customers': 0.23, 'order_items': 0.01}
+primitive {'mean': 0.43, 'attribute': 0.23, 'proportion': 0.22, 'sum': 0.05}
 ```
 
 Grouping by table credits about 77% of the total to expressions ending at
@@ -191,7 +191,7 @@ prediction: 1 [0.006, 0.994]
   proportion(orders[noise_child_2 > -1.6165 & type == 'pickup']) = 0.44 -> right
   mean(orders.amount[amount > 82.94 & type == 'express']) = 108.11 -> right
   mean(orders.amount[amount <= 77.66]) = 60.73 -> left
-  0.08 x_root_1 (10 trees)
+  0.07 x_root_1 (10 trees)
   0.05 proportion(orders[type == 'pickup']) (6 trees)
   0.03 proportion(orders[noise_child_2 <= 1.428 & type == 'pickup']) (2 trees)
 ```

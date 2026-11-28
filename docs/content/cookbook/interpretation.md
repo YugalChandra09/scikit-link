@@ -53,11 +53,11 @@ print(importances.head(5).round(3))
 
 <!-- output -->
 ```text
-x_root_1                                                    0.216
-proportion(orders[type == 'pickup'])                        0.030
-mean(orders.amount[amount > 103.32 & type == 'express'])    0.013
-mean(orders.amount[amount > 88.84 & type == 'express'])     0.013
-exists(orders[amount > 99.96 & type == 'express'])          0.013
+x_root_1                                                         0.216
+proportion(orders[type == 'pickup'])                             0.030
+mean(orders.amount[amount > 88.84 & type == 'express'])          0.013
+proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])    0.013
+exists(orders[amount > 100.2 & type == 'express'])               0.013
 Name: importance, dtype: float64
 ```
 
@@ -82,8 +82,9 @@ print(expressions.loc[expressions["conditions"].map(bool), "name"].iloc[0])
 <!-- output -->
 ```text
 customers: customer_id, x_root_0, x_root_1, noise_root_0, noise_root_1
-order_items: order_id, quantity
+order_items: order_id, product_id, quantity
 orders: order_id, customer_id, type, amount, noise_child_0, noise_child_1, noise_child_2
+products: product_id, category, price
 mean(orders.noise_child_2[amount <= 103.5 & type == 'pickup'])
 ```
 
@@ -101,13 +102,17 @@ from sklearn.model_selection import train_test_split
 from sklink.feature_extraction import RelationalFeaturizer
 
 X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
-featurizer = RelationalFeaturizer(
-    db,
-    entity="customers",
-    key="customer_id",
-    max_relationship_depth=1,
-    conditional=True,
-).set_output(transform="pandas").fit(X_train)
+featurizer = (
+    RelationalFeaturizer(
+        db,
+        entity="customers",
+        key="customer_id",
+        max_relationship_depth=1,
+        conditional=True,
+    )
+    .set_output(transform="pandas")
+    .fit(X_train)
+)
 model = HistGradientBoostingClassifier(random_state=0).fit(
     featurizer.transform(X_train), y_train
 )
@@ -152,11 +157,11 @@ print(pd.DataFrame(rows))
 
 <!-- output -->
 ```text
-   customer_id  probability most_used_split
-0            0        0.967        x_root_1
-1            1        0.100        x_root_1
-2            2        1.000        x_root_1
-3            3        1.000        x_root_1
+   customer_id  probability                       most_used_split
+0            0          1.0                              x_root_1
+1            1          0.1                              x_root_1
+2            2          1.0  proportion(orders[type == 'pickup'])
+3            3          1.0  proportion(orders[type == 'pickup'])
 ```
 
 ## Rules to JSON

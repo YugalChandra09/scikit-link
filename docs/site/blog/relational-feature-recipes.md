@@ -106,8 +106,8 @@ print(len(names(primitives=["count", "sum"])), "with count and sum only")
 
 <!-- output -->
 ```text
-25 default features
-12 with count and sum only
+33 default features
+20 with count and sum only
 ```
 
 ## 6. Set a limit on the number of features {#_6-guard-against-an-exploding-catalog}

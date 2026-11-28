@@ -5,7 +5,8 @@ Every node scores three kinds of questions with the same criterion:
 * base features (columns of ``X``, attributes and unconditioned aggregates),
   from histograms on bin codes computed once in ``fit``;
 * conditioned aggregates of every one-to-many path: for every candidate
-  condition on a column of the last table, ``count``, ``proportion``, ``sum``
+  condition on a column of the last table, or of a table its rows look up
+  through many-to-one hops, ``count``, ``proportion``, ``sum``
   and ``mean`` of the matching rows of each sample are obtained at once from a
   per-sample histogram of condition codes and its cumulative sum, then scored
   on a grid of outer thresholds;
@@ -16,6 +17,7 @@ the best cut between the neighbouring grid points, and the outer threshold is
 the exact CART threshold of the resulting per-sample values.
 """
 
+import functools
 import heapq
 import json
 import zlib
@@ -1232,7 +1234,7 @@ class _Builder:
                     value = value.item()
             else:
                 value = float(column.edges[int(k)]) if binned else float(k)
-            where.append(Condition(column.name, op, value))  # type: ignore[arg-type]
+            where.append(Condition(column.name, op, value, column.lookup))  # type: ignore[arg-type]
         column_name = family.aggs[agg].name if agg is not None else None
         return Aggregate(prim, family.path, column_name, tuple(where))
 
@@ -1396,31 +1398,28 @@ class _Builder:
             hi = min(m, lo + step)
             r0, r1 = np.searchsorted(local, [lo, hi])
             chunk_rows = rows[r0:r1]
+            base = local[r0:r1] - lo
+            index: np.ndarray | None = None
             if n_columns == 1:
                 index = columns[0].take(rows, r0, r1).astype(np.int64)
-                index += (local[r0:r1] - lo) * total_width
-            else:
+                index += base * total_width
+            elif (r1 - r0) * n_columns <= _CHUNK_ELEMENTS:
                 index = np.empty((r1 - r0, n_columns), dtype=np.int64)
                 for c, spec in enumerate(columns):
                     index[:, c] = spec.take(rows, r0, r1)
                 index += offsets[None, :]
-                index += ((local[r0:r1] - lo) * total_width)[:, None]
+                index += (base * total_width)[:, None]
                 index = index.ravel()
-            shape = (hi - lo, total_width)
-
-            def histogram(
-                weights: np.ndarray | None,
-                index: np.ndarray = index,
-                shape: tuple[int, int] = shape,
-            ) -> Array:
-                w = (
-                    None
-                    if weights is None
-                    else (weights if n_columns == 1 else np.repeat(weights, n_columns))
-                )
-                flat = np.bincount(index, weights=w, minlength=shape[0] * shape[1])
-                return flat.reshape(shape).astype(np.float64, copy=False)
-
+            histogram = functools.partial(
+                _chunk_histogram,
+                columns=columns,
+                rows=rows,
+                bounds=(r0, r1),
+                base=base,
+                offsets=offsets,
+                shape=(hi - lo, total_width),
+                index=index,
+            )
             count = matrix_of(histogram(None))
             part = samples[lo:hi]
             matrices: dict[_Key, Array] = {}
@@ -1462,7 +1461,7 @@ class _Builder:
                         matrices[key] = mean
             yield part, matrices
             # Free this chunk before building the next one.
-            del count, matrices, sums_of
+            del count, matrices, sums_of, histogram, index, base
 
     def _short_condition(self, column: CondColumn, threshold: float) -> float:
         """``short_threshold`` of the column's values, from its distinct values."""
@@ -1875,6 +1874,45 @@ class _HistWeights:
                 flat, weights=self._weights[c], minlength=size
             ).reshape(q, n_bins)
         return hist, counts.reshape(q, n_bins)
+
+
+def _chunk_histogram(
+    weights: np.ndarray | None,
+    *,
+    columns: Sequence[_ColumnSpec],
+    rows: np.ndarray,
+    bounds: tuple[int, int],
+    base: np.ndarray,
+    offsets: np.ndarray,
+    shape: tuple[int, int],
+    index: np.ndarray | None,
+) -> Array:
+    """Per-sample histogram of the condition codes of a chunk of rows.
+
+    ``shape`` is (samples of the chunk, total width of the columns); ``base``
+    is the sample of each row within the chunk, and ``weights`` (one per row)
+    weigh the counts. ``index`` holds the bin of every (row, column) pair when
+    it is small enough to build at once; otherwise the columns are counted
+    one at a time, so that memory does not grow with rows times columns. Each
+    bin gets the same rows in the same order either way: the same sums.
+    """
+    n_columns = len(columns)
+    if index is not None:
+        w = None
+        if weights is not None:
+            w = weights if n_columns == 1 else np.repeat(weights, n_columns)
+        flat = np.bincount(index, weights=w, minlength=shape[0] * shape[1])
+        return flat.reshape(shape).astype(np.float64, copy=False)
+    r0, r1 = bounds
+    out = np.empty(shape)
+    for c, spec in enumerate(columns):
+        width = spec.n_codes + 1
+        column_index = spec.take(rows, r0, r1).astype(np.int64)
+        column_index += base * width
+        block = np.bincount(column_index, weights=weights, minlength=shape[0] * width)
+        start = int(offsets[c])
+        out[:, start : start + width] = block.reshape(shape[0], width)
+    return out
 
 
 def _matrix_layout(

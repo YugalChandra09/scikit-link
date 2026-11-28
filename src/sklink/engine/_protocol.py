@@ -135,7 +135,12 @@ class Session(Protocol):
         resolved: ResolvedPopulation,
         visibility: Visibility,
     ) -> FeatureBlock:
-        """Evaluate expressions for every sample."""
+        """Evaluate expressions for every sample.
+
+        A condition with a non-empty :attr:`~sklink.expressions.Condition.lookup`
+        reads its column on the row reached by those to_one hops, visible at
+        the group's cutoff, and is a missing value where there is none.
+        """
 
     def evaluate_groups(
         self,
@@ -151,8 +156,16 @@ class Session(Protocol):
         columns: Sequence[str],
         resolved: ResolvedPopulation,
         visibility: Visibility,
+        *,
+        lookup: Path | None = None,
     ) -> ChildBlock:
-        """Rows reached through ``path`` for every group, with some columns."""
+        """Rows reached through ``path`` for every group, with some columns.
+
+        With a non-empty ``lookup`` (to_one hops from the last table), the
+        columns belong to the row each row reaches through it; rows without a
+        visible such row have missing values. The rows and their order do not
+        depend on ``lookup``.
+        """
 
     def column_stats(
         self,
@@ -163,8 +176,13 @@ class Session(Protocol):
         *,
         kind: Literal["top_k", "values"],
         k: int | None = None,
+        lookup: Path | None = None,
     ) -> np.ndarray:
-        """Statistics of a column over the rows reachable from the population."""
+        """Statistics of a column over the rows reachable from the population.
+
+        With ``lookup``, of a column of the row each reachable row reaches by
+        those to_one hops, counted once per reachable row.
+        """
 
     def close(self) -> None:
         """Release resources."""

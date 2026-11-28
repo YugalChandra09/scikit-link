@@ -166,8 +166,34 @@ class NaiveOracle:
             return float(value)
         return value
 
-    def _holds(self, table: str, row: dict[str, Any], condition: Condition) -> bool:
-        value = row[condition.column]
+    def _parent(
+        self, table: str, row: dict[str, Any], relationship: str, cutoff: Any
+    ) -> dict[str, Any] | None:
+        """The visible parent row of ``row`` along ``relationship``, if any."""
+        rel = self.schema.relationship(relationship)
+        if any(row[c] is None for c in rel.child_columns):
+            return None
+        for other in self.rows[rel.parent_table]:
+            if all(
+                other[p] == row[c]
+                for c, p in zip(rel.child_columns, rel.parent_columns, strict=True)
+            ):
+                return other if self._visible(rel.parent_table, other, cutoff) else None
+        return None
+
+    def _holds(
+        self, table: str, row: dict[str, Any], condition: Condition, cutoff: Any
+    ) -> bool:
+        # A lookup reads the column on the parent row; no parent means null.
+        current: dict[str, Any] | None = row
+        for hop in condition.lookup.hops:
+            assert current is not None
+            current = self._parent(table, current, hop.relationship, cutoff)
+            table = hop.target
+            if current is None:
+                return condition.op == "is_null"
+        assert current is not None
+        value = current[condition.column]
         if condition.op == "is_null":
             return value is None
         if condition.op == "not_null":
@@ -217,7 +243,9 @@ class NaiveOracle:
                 if r[column] is not None and start <= _seconds(r[column]) < cutoff
             ]
         hits = [
-            r for r in rows if all(self._holds(table, r, c) for c in expression.where)
+            r
+            for r in rows
+            if all(self._holds(table, r, c, cutoff) for c in expression.where)
         ]
         name = expression.primitive
         if name == "count":

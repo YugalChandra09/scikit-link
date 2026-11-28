@@ -86,7 +86,9 @@ def validate_expression(
     if primitive.needs_where and not expression.where:
         raise SchemaError(f"Primitive {primitive.name!r} needs at least one condition.")
     for condition in expression.where:
-        check_condition(condition, table.column(condition.column), table.name)
+        condition.lookup.validate(schema, table.name)
+        target = schema.table(condition.table(table.name))
+        check_condition(condition, target.column(condition.column), target.name)
     missing_params = set(primitive.params) - {k for k, _ in expression.params}
     if missing_params:
         raise SchemaError(

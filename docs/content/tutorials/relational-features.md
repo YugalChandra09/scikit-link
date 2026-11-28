@@ -63,9 +63,10 @@ print(names[[2, 7, 20, 40]])
 
 <!-- output -->
 ```text
-47
+59
 ['count(orders)' "count(orders[type == 'economy'])"
- 'min(orders.noise_child_2)' 'exists(orders.order_items)']
+ 'min(orders.noise_child_2)'
+ "count(orders.order_items[products.category == 'books'])"]
 ```
 
 The fitted catalog has 47 expressions here. Each name identifies an output
@@ -106,7 +107,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.623
+0.621
 ```
 
 Mean cross-validation accuracy is 0.623 with the default features. The
@@ -135,7 +136,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.962
+0.961
 ```
 
 Mean accuracy rises to 0.962 on this dataset. The extra columns give the model
@@ -150,6 +151,10 @@ Limit which paths and expressions the featurizer considers.
 - **`max_relationship_depth`**: how many relationships a path may follow.
   Depth 1 reads `orders`, depth 2 also reaches `order_items` through `orders`,
   and depth 3 reaches `products`.
+- **`max_lookup_depth`**: how many many-to-one steps a category condition may
+  take past the end of the longest paths. With the default 1 and depth 2, the
+  order items are also counted by the category of their product, as in
+  `count(orders.order_items[products.category == 'toys'])`; `0` turns this off.
 - **`primitives`**: `"default"` picks aggregations from each column's type.
   A list keeps only those, as in `["count", "mean", "sum"]`.
 - **`include`** and **`exclude`**: glob patterns over canonical names, table
@@ -173,9 +178,9 @@ for params in [
 <!-- output -->
 ```text
 {'max_relationship_depth': 1} 39
-{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 24
+{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 36
 {'max_relationship_depth': 2, 'include': ['*orders.amount*']} 5
-{'max_relationship_depth': 2, 'exclude': ['*noise*']} 25
+{'max_relationship_depth': 2, 'exclude': ['*noise*']} 37
 ```
 
 ```python
@@ -193,7 +198,7 @@ except ValueError as error:
 
 <!-- output -->
 ```text
-The catalog has 47 expressions, more than max_features=20. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
+The catalog has 59 expressions, more than max_features=20. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
 ```
 
 ## Feature names

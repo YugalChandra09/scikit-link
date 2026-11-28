@@ -74,7 +74,7 @@ print(
 
 <!-- output -->
 ```text
-tree   0.900
+tree   0.888
 forest 0.928  (out of bag 0.905)
 ```
 
@@ -109,8 +109,8 @@ for max_features in ["sqrt", 0.5]:
 
 <!-- output -->
 ```text
-sqrt 0.824
-0.5 0.912
+sqrt 0.804
+0.5 0.908
 ```
 
 In this run, trying more groups improved held-out accuracy. The earlier fit
@@ -133,10 +133,11 @@ for table, importance in aggregate_importances(forest, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.657
+orders       0.655
 customers    0.281
-noise_1      0.035
-noise_0      0.028
+noise_1      0.032
+noise_0      0.026
+order_items  0.005
 ```
 
 Expressions ending at `orders` account for about two-thirds of the forest's

@@ -119,6 +119,20 @@ def conditions(draw, columns):
 
 
 @st.composite
+def lookup_conditions(draw, schema, child, dimension, entity, entity_column):
+    """Conditions on the dimension row of a child row, or on its second entity
+    (a qualified relationship segment) when the schema has two links."""
+    targets = [(f"{child}.did->{dimension}", schema.table(dimension).columns[1].name)]
+    if len(schema.relationships) == 3:
+        targets.append((f"{child}.pid2->{entity}", entity_column))
+    relationship, column = draw(st.sampled_from(targets))
+    lookup = Path((make_hop(schema, child, relationship, "to_one"),))
+    semantic = schema.table(lookup.last_table(child)).column(column).semantic_type
+    condition = draw(conditions({column: semantic}))
+    return Condition(condition.column, condition.op, condition.value, lookup)
+
+
+@st.composite
 def expressions(draw):
     schema, entity, child, dimension, columns, entity_column = draw(schemas())
     down = make_hop(schema, entity, f"{child}.pid->{entity}", "to_many")
@@ -126,7 +140,15 @@ def expressions(draw):
     kind = draw(st.sampled_from(["attribute", "rows", "column", "dimension"]))
     if kind == "attribute":
         return schema, entity, Attribute(Path(), entity_column)
-    where = tuple(draw(st.lists(conditions(columns), max_size=3)))
+    where = tuple(
+        draw(
+            st.lists(
+                conditions(columns)
+                | lookup_conditions(schema, child, dimension, entity, entity_column),
+                max_size=3,
+            )
+        )
+    )
     window = draw(
         st.none()
         | st.builds(
@@ -161,8 +183,9 @@ def expressions(draw):
 def test_canonical_name_and_dict_round_trip(case):
     """Justification (persistent-format): canonical names and ``to_dict`` are the
     persisted, public form of expressions; escaping and ordering bugs only show
-    with names and constants the example databases never contain. Covers U-EXP-1,
-    EXP-11, EXP-12, EXP-14."""
+    with names and constants the example databases never contain, and lookup
+    conditions with qualified segments do not occur in them either. Covers
+    U-EXP-1, EXP-11, EXP-12, EXP-14."""
     schema, entity, expression = case
     name = expression.name
     parsed = parse(name, schema, entity=entity)
@@ -250,6 +273,7 @@ PARSE_ERRORS = [
     ("count(orders[amount in (1, 2])", 28, "expected ')'"),
     ("quantile(orders.amount, q=)", 26, "expected a value"),
     ("count(1)", 6, "expected a name"),
+    ("count(orders[customers. > 3])", 23, "expected a name"),
 ]
 
 
@@ -276,6 +300,17 @@ def test_parser_reports_the_error_position(text, position, message):
         ("proportion(orders)", "needs at least one condition"),
         ("meen(orders.amount)", "Did you mean ['mean', 'median']"),
         ("count(orders[customer_id < 3])", "'<' needs an ordered column"),
+        ("count(orders[ghost.age > 3])", "No relationship leads from table 'orders'"),
+        ("count(orders[customers.ghost > 3])", "Table 'customers' has no column"),
+        (
+            "count(orders[customers.orders.amount > 3])",
+            "lookup only follows many-to-one relationships; from 'customers' to "
+            "'orders' is one-to-many",
+        ),
+        (
+            "count(orders[customers.<orders.customer_id->customers>.amount > 3])",
+            "'orders.customer_id->customers' is not one from 'customers'",
+        ),
         (
             "count(orders[amount == 'x'])",
             "'==' on orders.amount (numeric) compares it with a constant",

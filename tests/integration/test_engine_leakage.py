@@ -10,7 +10,7 @@ import pytest
 from sklink import Database
 from sklink.engine import Population, Visibility, get_backend
 from sklink.exceptions import LeakageWarning
-from sklink.expressions import enumerate_paths
+from sklink.expressions import Path, enumerate_paths, make_hop, parse
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import (  # noqa: PLC2701
     add_future_rows,
@@ -22,6 +22,7 @@ from sklink.utils._testing import (  # noqa: PLC2701
 )
 
 KEYS = np.arange(1, 9)
+RELATIONSHIP = "order_items.product_id->products"
 CUTOFFS = np.array(
     ["2020-07-01", "2020-04-01", "2020-09-10", "2020-07-01"] * 2, dtype="datetime64[ns]"
 )
@@ -208,12 +209,16 @@ def test_column_stats_only_read_rows_reachable_from_the_population(shop_db):
             shop_db.schema, entity="customers", max_relationship_depth=3
         )
     }
+    products = Path((make_hop(shop_db.schema, "order_items", RELATIONSHIP, "to_one"),))
     requests = [
-        (paths["orders1"], "channel", "top_k"),
-        (paths["orders1"], "amount", "values"),
-        (paths["orders1"], "discount", "values"),
-        (paths["products3"], "category", "top_k"),
-        (paths["products3"], "price", "values"),
+        (paths["orders1"], "channel", "top_k", Path()),
+        (paths["orders1"], "amount", "values", Path()),
+        (paths["orders1"], "discount", "values", Path()),
+        (paths["products3"], "category", "top_k", Path()),
+        (paths["products3"], "price", "values", Path()),
+        # The products the order lines look up, without a third hop.
+        (paths["order_items2"], "category", "top_k", products),
+        (paths["order_items2"], "price", "values", products),
     ]
 
     def stats(database):
@@ -221,15 +226,19 @@ def test_column_stats_only_read_rows_reachable_from_the_population(shop_db):
             resolved = session.resolve_population("customers", population, visibility)
             return [
                 session.column_stats(
-                    path, column, resolved, visibility, kind=kind, k=10
+                    path, column, resolved, visibility, kind=kind, k=10, lookup=lookup
                 )
-                for path, column, kind in requests
+                for path, column, kind, lookup in requests
             ]
 
     for before, after in zip(stats(shop_db), stats(extended), strict=True):
         np.testing.assert_array_equal(np.sort(after), np.sort(before))
     channels = stats(shop_db)[0].tolist()
     assert channels == ["web", "store", "phone"]  # by frequency, then label
+    # A lookup reads what the longer path reads, as often.
+    before = stats(shop_db)
+    np.testing.assert_array_equal(before[5], before[3])
+    np.testing.assert_array_equal(np.sort(before[6]), np.sort(before[4]))
 
     # The same statistics on the full population do see the new rows.
     everyone = Population([np.arange(1, 9)], np.zeros(8, dtype=bool))
@@ -239,6 +248,61 @@ def test_column_stats_only_read_rows_reachable_from_the_population(shop_db):
             paths["orders1"], "channel", resolved, visibility, kind="top_k", k=10
         )
     assert "fax" in labels.tolist()
+
+
+def test_lookups_never_reach_other_entities_by_default():
+    """VIS-02: a lookup only goes up to parent rows, never back to the entity
+    table, whose other rows are other samples (the customer a gift was for),
+    unless ``allow_reverse_paths=True``. Lookups start where
+    ``max_relationship_depth`` stops."""
+    database = Database(
+        {
+            "customers": {
+                "customer_id": np.array([1, 2, 3]),
+                "tier": np.array(["gold", "basic", "gold"], dtype=object),
+            },
+            "shops": {
+                "shop_id": np.array([1, 2]),
+                "kind": np.array(["mall", "street"], dtype=object),
+            },
+            "purchases": {
+                "purchase_id": np.array([1, 2, 3]),
+                "customer_id": np.array([1, 1, 2]),
+                "gift_for": np.array([2, 3, 3]),
+                "shop_id": np.array([1, 2, 2]),
+            },
+        },
+        primary_keys={
+            "customers": "customer_id",
+            "shops": "shop_id",
+            "purchases": "purchase_id",
+        },
+        relationships=[
+            ("purchases.customer_id", "customers.customer_id"),
+            ("purchases.gift_for", "customers.customer_id"),
+            ("purchases.shop_id", "shops.shop_id"),
+        ],
+    )
+    X = np.array([[1], [2], [3]])
+
+    def names(**params):
+        return (
+            RelationalFeaturizer(database, entity="customers", key=0, **params)
+            .fit(X)
+            .get_feature_names_out()
+            .tolist()
+        )
+
+    one_hop = names(max_relationship_depth=1)
+    bought = "<purchases.customer_id->customers>"
+    assert f"count({bought}[shops.kind == 'mall'])" in one_hop
+    assert not any("tier ==" in n for n in one_hop)
+    # Two hops reach the shops as a path, so no lookup repeats them.
+    assert not any("[shops.kind" in n for n in names())
+    with pytest.warns(LeakageWarning):
+        reverse = names(max_relationship_depth=1, allow_reverse_paths=True)
+    gift = f"count({bought}[<purchases.gift_for->customers>.tier == 'gold'])"
+    assert gift in reverse
 
 
 def test_cached_rows_of_one_entity_never_serve_another_entity():
@@ -258,6 +322,64 @@ def test_cached_rows_of_one_entity_never_serve_another_entity():
     assert not np.isnan(seen).any()
     future = RelationalFeaturizer(db, entity="b", key=0, time=1).fit_transform(X)
     assert np.isnan(future).all()
+
+
+def test_cached_lookups_follow_each_visibility():
+    """LEAK-05 for lookups: the parent rows a lookup reaches are cached and
+    shared by every condition on it, but never between visibilities. A product
+    launched at the cutoff is missing in temporal mode, visible with
+    ``include_cutoff`` and in static mode, whatever the order of evaluation."""
+    day = np.array(["2019-01-01", "2020-01-01", "2020-06-01"], dtype="datetime64[ns]")
+    db = Database(
+        {
+            "customers": {"customer_id": np.array([1, 2]), "signup_at": day[[0, 0]]},
+            "orders": {
+                "order_id": np.array([1, 2, 3]),
+                "customer_id": np.array([1, 1, 2]),
+                "product_id": np.array([1, 2, 2]),
+                "ordered_at": day[[1, 1, 1]],
+            },
+            "products": {
+                "product_id": np.array([1, 2]),
+                "category": np.array(["toys", "toys"], dtype=object),
+                "launched_at": day[[0, 2]],
+            },
+        },
+        primary_keys={
+            "customers": "customer_id",
+            "orders": "order_id",
+            "products": "product_id",
+        },
+        relationships=[
+            ("orders.customer_id", "customers.customer_id"),
+            ("orders.product_id", "products.product_id"),
+        ],
+        time_columns={
+            "customers": "signup_at",
+            "orders": "ordered_at",
+            "products": "launched_at",
+        },
+    )
+    names = [
+        "count(orders[products.category == 'toys'])",
+        "count(orders[products.category is null])",
+    ]
+    expressions = [parse(n, db.schema, entity="customers") for n in names]
+    population = Population(
+        [np.array([1, 2])], np.zeros(2, dtype=bool), day[[2, 2]].view(np.int64)
+    )
+    expected = {
+        Visibility(): [[2, 1], [0, 0]],
+        Visibility(time=True): [[1, 0], [1, 1]],
+        Visibility(time=True, include_cutoff=True): [[2, 1], [0, 0]],
+    }
+    order = [*expected, *reversed(expected)]
+    with get_backend("numpy").open(db) as session:
+        for visibility in order:
+            resolved = session.resolve_population("customers", population, visibility)
+            block = session.evaluate(expressions, resolved, visibility)
+            got = [block.values[n].tolist() for n in names]
+            assert got == expected[visibility], visibility
 
 
 def test_window_start_is_exact_to_the_nanosecond():

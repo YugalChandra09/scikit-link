@@ -7,7 +7,7 @@ from sklink.expressions._ast import Aggregate, Attribute, Expression, Path
 from sklink.expressions._naming import make_hop
 from sklink.primitives import default_primitives, get_primitive
 
-__all__ = ["enumerate_expressions", "enumerate_paths"]
+__all__ = ["enumerate_expressions", "enumerate_lookups", "enumerate_paths"]
 
 
 def enumerate_paths(
@@ -63,6 +63,68 @@ def enumerate_paths(
     from sklink.expressions._naming import _format_path
 
     return sorted(paths, key=lambda p: (p.depth, ".".join(_format_path(p))))
+
+
+def enumerate_lookups(
+    schema: Schema,
+    path: Path,
+    *,
+    entity: str,
+    max_relationship_depth: int,
+    max_lookup_depth: int,
+    allow_reverse_paths: bool = False,
+) -> list[Path]:
+    """List the lookups that conditions on the rows of ``path`` may follow.
+
+    A lookup is a chain of one to ``max_lookup_depth`` many-to-one hops from
+    the last table of ``path``, such as from an order line to its product. It
+    reaches at most one row per row, so it never adds rows to an aggregate and
+    does not count as a hop of ``max_relationship_depth``.
+
+    Lookups continue a path where ``max_relationship_depth`` stops: only paths
+    of exactly that depth get them. A shorter path reaches the same parent
+    tables as a longer path with to_one hops, whose conditions are on its last
+    table, so a lookup there would repeat a question that is already asked.
+    As in :func:`enumerate_paths`, a lookup never walks back the relationship
+    the path just followed down (the row it came from) and, unless
+    ``allow_reverse_paths=True``, never reaches the entity table, whose other
+    rows are other samples.
+
+    Returns
+    -------
+    lookups : list of Path
+        Non-empty to_one paths relative to the last table of ``path``, ordered
+        by depth, then canonical spelling. Empty for a path without a
+        one-to-many hop or shorter than ``max_relationship_depth``.
+    """
+    if max_lookup_depth < 0:
+        raise ValueError(f"max_lookup_depth must be >= 0, got {max_lookup_depth}.")
+    if path.is_to_one or path.depth < max_relationship_depth:
+        return []
+    from sklink.expressions._naming import _format_path
+
+    last = path.hops[-1]
+    out: list[Path] = []
+    frontier: list[Path] = [Path()]
+    for _ in range(max_lookup_depth):
+        new_frontier: list[Path] = []
+        for lookup in frontier:
+            current = lookup.last_table(path.last_table(entity))
+            for rel in schema.parents_of(current):
+                if (
+                    not lookup.hops
+                    and last.direction == "to_many"
+                    and rel.key == last.relationship
+                ):
+                    continue
+                hop = make_hop(schema, current, rel.key, "to_one")
+                if hop.target == entity and not allow_reverse_paths:
+                    continue
+                extended = Path((*lookup.hops, hop))
+                out.append(extended)
+                new_frontier.append(extended)
+        frontier = new_frontier
+    return sorted(out, key=lambda p: (p.depth, ".".join(_format_path(p))))
 
 
 def _primitive_names(

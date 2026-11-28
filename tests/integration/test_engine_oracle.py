@@ -278,6 +278,164 @@ def test_engine_conditions_and_optional_primitives_match_oracle(
         )
 
 
+def lookup_db(*, with_time):
+    """The shop with lookup edge cases: orphan and null product keys, a product
+    without category, a product launched after some cutoffs and a second level
+    (products -> brands) with its own time column."""
+    tables = make_shop_tables(with_time=with_time)
+    items = tables["order_items"]
+    # Item 14 is an orphan, item 15 has no product, item 16 a product without
+    # category whose brand is founded late.
+    items["item_id"] = np.arange(1, 17)
+    items["order_id"] = np.append(items["order_id"], [101, 108, 109])
+    items["product_id"] = np.array(
+        [*items["product_id"].tolist(), 99, None, 6], dtype=object
+    )
+    items["quantity"] = np.append(items["quantity"], [2, 7, 3])
+    if with_time:
+        items["added_at"] = np.append(items["added_at"], items["added_at"][[0, 8, 9]])
+    products = tables["products"]
+    products["product_id"] = np.arange(1, 7)
+    products["category"] = np.array(
+        ["toys", "books", "toys", "food", "books", None], dtype=object
+    )
+    products["price"] = np.array([9.99, 15.0, 4.5, 2.25, np.nan, 6.0])
+    products["brand_id"] = np.array([1, 2, 1, None, 2, 3], dtype=object)
+    tables["brands"] = {
+        "brand_id": np.arange(1, 4),
+        "country": np.array(["fr", "es", "fr"], dtype=object),
+    }
+    options = {
+        "primary_keys": {
+            "customers": "customer_id",
+            "orders": "order_id",
+            "order_items": "item_id",
+            "products": "product_id",
+            "brands": "brand_id",
+        },
+        "relationships": [
+            ("orders.customer_id", "customers.customer_id"),
+            ("order_items.order_id", "orders.order_id"),
+            ("order_items.product_id", "products.product_id"),
+            ("products.brand_id", "brands.brand_id"),
+        ],
+        "orphans": "ignore",
+    }
+    if with_time:
+        products["launched_at"] = np.array(
+            [
+                "2019-01-01",
+                "2019-01-01",
+                "2020-09-01",
+                "2019-01-01",
+                None,
+                "2019-01-01",
+            ],
+            dtype="datetime64[ns]",
+        )
+        tables["brands"]["founded_at"] = np.array(
+            ["2000-01-01", "2000-01-01", "2020-08-01"], dtype="datetime64[ns]"
+        )
+        options["time_columns"] = {
+            "customers": "signup_at",
+            "orders": "ordered_at",
+            "order_items": "added_at",
+            "products": "launched_at",
+            "brands": "founded_at",
+        }
+    return Database(tables, **options)
+
+
+LOOKUP_EXPRESSIONS = [
+    "proportion(orders.order_items[products.category == 'toys'])",
+    "count(orders.order_items[products.category != 'toys'])",
+    "count(orders.order_items[products.category in ('books', 'food')])",
+    "count(orders.order_items[products.category is null])",
+    "exists(orders.order_items[products.category is not null])",
+    "sum(orders.order_items.quantity[products.price > 5.0])",
+    "mean(orders.order_items.quantity[quantity >= 2 & products.price <= 9.99])",
+    "count(orders.order_items[products.brands.country == 'fr'])",
+    "count(orders.order_items[products.brands.country is null])",
+    "count(orders.order_items[products.category == 'toys' & "
+    "products.brands.country == 'fr'])",
+    "nunique(orders.order_items.products.category[brands.country == 'fr'])",
+]
+
+
+@pytest.mark.parametrize("temporal", [False, True], ids=["static", "temporal"])
+def test_lookup_conditions_match_oracle(oracle, expected, temporal):
+    """A-ENG-1 for lookup conditions: a column of the parent row of each row.
+
+    Orphan and null keys, a parent without the value and, in temporal mode, a
+    parent (or grandparent) created after the cutoff all read as missing: only
+    ``is null`` holds. The tree's training block of the same lookup agrees.
+    """
+    db = lookup_db(with_time=temporal)
+    expressions = [parse(n, db.schema, entity="customers") for n in LOOKUP_EXPRESSIONS]
+    assert [e.name for e in expressions] == LOOKUP_EXPRESSIONS
+    keys = [*KEYS, 1, 5]
+    cutoffs = None
+    if temporal:
+        cutoffs = np.array(
+            ["2020-12-31"] * len(KEYS) + ["2020-07-01", "2020-07-01"],
+            dtype="datetime64[ns]",
+        )
+    population = Population(
+        [np.array(keys)],
+        np.zeros(len(keys), dtype=bool),
+        None if cutoffs is None else cutoffs.view(np.int64),
+    )
+    visibility = Visibility(time=temporal)
+    with get_backend("numpy").open(db) as session:
+        resolved = session.resolve_population("customers", population, visibility)
+        block = session.evaluate(expressions, resolved, visibility)
+        items = expressions[0].path
+        lookup = expressions[0].where[0].lookup
+        child = session.child_block(
+            items, ["category"], resolved, visibility, lookup=lookup
+        )
+        top = session.column_stats(
+            items, "category", resolved, visibility, kind="top_k", lookup=lookup
+        )
+
+    naive = oracle(export_tables(db), db.schema)
+    for expression in expressions:
+        values = naive.evaluate(
+            expression,
+            "customers",
+            [(k,) for k in keys],
+            None if cutoffs is None else list(cutoffs),
+        )
+        expect = expected(values, block.categories.get(expression.name))
+        np.testing.assert_allclose(
+            block.values[expression.name],
+            expect,
+            rtol=1e-9,
+            atol=0,
+            equal_nan=True,
+            err_msg=expression.name,
+        )
+    # The child block holds the same per-row lookup values, in row order.
+    toys = int(np.flatnonzero(child.categories["category"] == "toys")[0])
+    present = child.masks["category"]
+    is_toy = ~present & (np.nan_to_num(child.columns["category"], nan=-1) == toys)
+    per_group = np.bincount(child.group, weights=is_toy, minlength=resolved.n_groups)
+    total = np.diff(child.offsets)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        share = np.where(total > 0, per_group / total, np.nan)
+    np.testing.assert_allclose(
+        share[resolved.sample_to_group],
+        block.values[expressions[0].name],
+        equal_nan=True,
+    )
+    # Category statistics count each reachable row once, missing parents aside.
+    labels = child.categories["category"]
+    codes = child.columns["category"][~present].astype(np.int64)
+    counts = np.bincount(codes, minlength=len(labels))
+    order = sorted(np.flatnonzero(counts), key=lambda c: (-counts[c], labels[c]))
+    assert top.tolist() == labels[order].tolist()
+
+
 def test_oracle_sees_the_documented_edge_cases(shop_db):
     """The shop fixture really contains the edge cases the oracle tests rely on."""
     tables = make_shop_tables()

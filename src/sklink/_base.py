@@ -35,9 +35,11 @@ from sklink.expressions import (
     Aggregate,
     Condition,
     Expression,
+    Path,
     SampleFeature,
     Window,
     enumerate_expressions,
+    enumerate_lookups,
     enumerate_paths,
     output_type,
 )
@@ -45,7 +47,16 @@ from sklink.primitives import get_primitive
 from sklink.utils._dates import to_nanoseconds
 from sklink.utils.validation import ValidatedX, check_database, check_relational_X
 
-__all__ = ["RelationalMixin", "encode_labels"]
+__all__ = ["RelationalMixin", "encode_labels", "lookup_keywords"]
+
+
+def lookup_keywords(lookup: Path) -> dict[str, Any]:
+    """Keyword arguments that pass ``lookup`` to a :class:`Session` method.
+
+    Empty without hops, so that a backend written before lookups existed,
+    whose methods take no ``lookup``, keeps working when none is used.
+    """
+    return {"lookup": lookup} if lookup.hops else {}
 
 
 def encode_labels(
@@ -270,8 +281,14 @@ class RelationalMixin:
         category_primitives: Sequence[str],
         conditional: bool = False,
         windows: Sequence[Any] | None = None,
+        max_lookup_depth: int = 0,
     ) -> list[Expression]:
-        """Unconditioned expressions plus one-category conditions from vocabularies."""
+        """Unconditioned expressions plus one-category conditions from vocabularies.
+
+        Category conditions are on the categorical columns of the last table of
+        each path and, up to ``max_lookup_depth`` many-to-one hops away, of the
+        tables its rows look up (see :func:`~sklink.expressions.enumerate_lookups`).
+        """
         assert self.entity is not None
         schema = database.schema
         visibility = self._visibility()
@@ -300,9 +317,26 @@ class RelationalMixin:
                     for c in table.feature_columns()
                     if c.semantic_type == "numeric"
                 ]
-                for column in table.feature_columns():
-                    if column.semantic_type != "categorical":
-                        continue
+                lookups = [
+                    Path(),
+                    *enumerate_lookups(
+                        schema,
+                        path,
+                        entity=self.entity,
+                        max_relationship_depth=max_relationship_depth,
+                        max_lookup_depth=max_lookup_depth,
+                        allow_reverse_paths=visibility.allow_reverse_paths,
+                    ),
+                ]
+                categorical = [
+                    (lookup, column)
+                    for lookup in lookups
+                    for column in schema.table(
+                        lookup.last_table(table.name)
+                    ).feature_columns()
+                    if column.semantic_type == "categorical"
+                ]
+                for lookup, column in categorical:
                     labels = session.column_stats(
                         path,
                         column.name,
@@ -310,9 +344,10 @@ class RelationalMixin:
                         visibility,
                         kind="top_k",
                         k=max_categories,
+                        **lookup_keywords(lookup),
                     )
                     for label in labels.tolist():
-                        condition = (Condition(column.name, "==", label),)
+                        condition = (Condition(column.name, "==", label, lookup),)
                         for name in category_primitives:
                             extra.append(Aggregate(name, path, None, condition))
                         if conditional:

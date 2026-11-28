@@ -1,6 +1,7 @@
 """Predictive quality of the relational tree and forest on known rules.
 
-A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot),
+A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot, and a
+rule on a parent of the aggregated rows through a lookup),
 A-TREE-2 (flat mode reproduces scikit-learn's CART), A-TREE-8 (missing
 related rows) and A-ENS-1 (the forest improves on the tree and on featurizer
 pipelines when the signal is conditional). Margins are fixed and every
@@ -58,6 +59,29 @@ def test_tree_recovers_conditional_rule():
         DecisionTreeClassifier(max_depth=1, random_state=0),
     ).fit(X_train, y_train)
     assert baseline.score(X_test, y_test) < 0.8
+
+
+def test_tree_and_forest_recover_multihop_rule_through_a_lookup():
+    """The multihop label is the share of a customer's order lines whose
+    product is a toy: three tables away. With the default two hops the tree
+    asks it in one node, conditioning the order lines on their product (a
+    lookup, not a hop); without lookups no depth-two question expresses it."""
+    database, X_train, X_test, y_train, y_test = split(800, "multihop")
+    tree = RelationalDecisionTreeClassifier(database, max_depth=1, **ENTITY).fit(
+        X_train, y_train
+    )
+    (question,) = (e.name for e in tree.expressions_)
+    assert question == "proportion(orders.order_items[products.category == 'toys'])"
+    assert tree.score(X_test, y_test) > 0.98
+    forest = RelationalRandomForestClassifier(
+        database, n_estimators=10, random_state=0, **ENTITY
+    ).fit(X_train, y_train)
+    assert forest.score(X_test, y_test) > 0.95
+
+    without = RelationalDecisionTreeClassifier(
+        database, max_depth=1, max_lookup_depth=0, **ENTITY
+    ).fit(X_train, y_train)
+    assert without.score(X_test, y_test) < 0.7
 
 
 @pytest.mark.parametrize(

@@ -66,6 +66,7 @@ _TREE_PARAMS = (
     "max_leaf_nodes",
     "min_impurity_decrease",
     "max_relationship_depth",
+    "max_lookup_depth",
     "primitives",
     "max_conditions",
     "max_bins",
@@ -103,6 +104,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         max_samples: int | float | None = None,
         oob_score: bool | Callable[..., float] = False,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -132,6 +134,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.max_samples = max_samples
         self.oob_score = oob_score
         self.max_relationship_depth = max_relationship_depth
+        self.max_lookup_depth = max_lookup_depth
         self.primitives = primitives
         self.max_conditions = max_conditions
         self.max_bins = max_bins
@@ -143,6 +146,11 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.n_jobs = n_jobs
         self.random_state = random_state
         self.verbose = verbose
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Models pickled before ``max_lookup_depth`` existed learned no lookups.
+        state.setdefault("max_lookup_depth", 0)
+        super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
         tags = super().__sklearn_tags__()
@@ -564,6 +572,14 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         each bootstrap sample.
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
+    max_lookup_depth : int, default=1
+        Maximum number of many-to-one hops from the rows a path aggregates to
+        the columns its conditions read, such as
+        ``proportion(orders.order_items[products.category == 'toys'])``. These
+        lookups start where ``max_relationship_depth`` stops and do not count
+        as hops of it. ``0`` keeps conditions on the last table of the path.
+        A numeric column of a looked-up table gets
+        ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=1
@@ -571,7 +587,9 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
-        Candidate cuts per numeric condition column before refinement.
+        Candidate cuts per numeric condition column before refinement; a
+        quarter of it, at least 2, for a column of a looked-up table (see
+        ``max_lookup_depth``).
     max_categories : int, default=32
         Most frequent categories tried in conditions.
     record_candidates : int, default=0
@@ -681,6 +699,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         | Literal["balanced", "balanced_subsample"]
         | None = None,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -711,6 +730,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
             max_samples=max_samples,
             oob_score=oob_score,
             max_relationship_depth=max_relationship_depth,
+            max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
             max_bins=max_bins,
@@ -891,6 +911,14 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         not draw.
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
+    max_lookup_depth : int, default=1
+        Maximum number of many-to-one hops from the rows a path aggregates to
+        the columns its conditions read, such as
+        ``proportion(orders.order_items[products.category == 'toys'])``. These
+        lookups start where ``max_relationship_depth`` stops and do not count
+        as hops of it. ``0`` keeps conditions on the last table of the path.
+        A numeric column of a looked-up table gets
+        ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=1
@@ -898,7 +926,9 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
-        Candidate cuts per numeric condition column before refinement.
+        Candidate cuts per numeric condition column before refinement; a
+        quarter of it, at least 2, for a column of a looked-up table (see
+        ``max_lookup_depth``).
     max_categories : int, default=32
         Most frequent categories tried in conditions.
     record_candidates : int, default=0
@@ -973,6 +1003,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         max_samples: int | float | None = None,
         oob_score: bool | Callable[..., float] = False,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -1003,6 +1034,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
             max_samples=max_samples,
             oob_score=oob_score,
             max_relationship_depth=max_relationship_depth,
+            max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
             max_bins=max_bins,

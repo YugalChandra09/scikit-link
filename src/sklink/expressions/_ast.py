@@ -146,16 +146,26 @@ class Path:
 
 @dataclass(frozen=True)
 class Condition:
-    """Filter on a column of the last table of a path. Conditions are and-ed."""
+    """Filter on the rows of the last table of a path. Conditions are and-ed.
+
+    The column is one of the last table itself, or, with ``lookup``, a column
+    of the row reached from each of its rows by following many-to-one hops (a
+    *lookup*, such as the product of an order line). A row without such a
+    parent row, or whose parent is not visible at the cutoff, has a missing
+    value there: only ``is_null`` holds for it.
+    """
 
     column: str
     op: Operator
     value: Scalar | tuple[Scalar, ...] | None = field(default=None, compare=False)
+    lookup: Path = Path()
     # Equality and hash follow the canonical spelling of the value, so that
     # 1, 1.0 and True are three conditions with three names, never one.
     _identity: tuple[Any, ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.lookup, Path) or not self.lookup.is_to_one:
+            raise SchemaError("A condition lookup only follows to_one hops.")
         if self.op not in OPERATORS:
             raise SchemaError(
                 f"Unknown condition operator {self.op!r}; use one of {list(OPERATORS)}."
@@ -179,26 +189,42 @@ class Condition:
         object.__setattr__(self, "_identity", _identity(self.value))
 
     def sort_key(self) -> tuple[Any, ...]:
-        """Canonical ordering: column, operator, then value."""
+        """Canonical ordering: lookup, column, operator, then value.
+
+        Conditions without a lookup come first, in their usual order.
+        """
         value = self.value if isinstance(self.value, tuple) else (self.value,)
         return (
+            tuple((h.relationship, h.direction) for h in self.lookup.hops),
             self.column,
             OPERATORS.index(self.op),
             tuple(_typed_sort_key(v) for v in value),
         )
 
+    def table(self, start: str) -> str:
+        """Table of the column, for rows of table ``start``."""
+        return self.lookup.last_table(start)
+
     def to_dict(self) -> dict[str, Any]:
-        """JSON-serializable form."""
-        return {
+        """JSON-serializable form; ``"lookup"`` only when there is one."""
+        out = {
             "column": self.column,
             "op": self.op,
             "value": _value_to_json(self.value),
         }
+        if self.lookup.hops:
+            out["lookup"] = self.lookup.to_list()
+        return out
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Condition":
         """Inverse of :meth:`to_dict`."""
-        return cls(data["column"], data["op"], _value_from_json(data["value"]))
+        return cls(
+            data["column"],
+            data["op"],
+            _value_from_json(data["value"]),
+            Path.from_list(data.get("lookup", [])),
+        )
 
 
 def _sort_key(value: Any) -> tuple[int, Any]:
@@ -390,12 +416,30 @@ class Aggregate(Expression):
         object.__setattr__(self, "_params_identity", identity)
 
     def columns(self, entity: str) -> frozenset[tuple[str, str]]:
-        """Return the aggregated and condition columns of the last table."""
+        """Return the aggregated column and the condition columns.
+
+        Condition columns of a lookup belong to the table the lookup reaches.
+        """
         table = self.path.last_table(entity)
-        names = {c.column for c in self.where}
+        out = {(c.table(table), c.column) for c in self.where}
         if self.column is not None:
-            names.add(self.column)
-        return frozenset((table, n) for n in names)
+            out.add((table, self.column))
+        return frozenset(out)
+
+    def tables(self, entity: str) -> frozenset[str]:
+        """Tables of the path and of the condition lookups."""
+        table = self.path.last_table(entity)
+        out = set(self.path.tables(entity))
+        for condition in self.where:
+            out.update(condition.lookup.tables(table))
+        return frozenset(out)
+
+    def relationships(self) -> frozenset[str]:
+        """Relationships of the path and of the condition lookups."""
+        out = {h.relationship for h in self.path.hops}
+        for condition in self.where:
+            out.update(h.relationship for h in condition.lookup.hops)
+        return frozenset(out)
 
     def with_where(self, *conditions: Condition) -> "Aggregate":
         """Return the same aggregate with additional conditions."""

@@ -165,8 +165,78 @@ class NumpySession:
         rows.flags.writeable = False
         return groups, rows
 
+    # ------------------------------------------------------------- lookups
+    def _lookup(
+        self,
+        path: Path,
+        lookup: Path,
+        resolved: ResolvedPopulation,
+        visibility: Visibility,
+    ) -> tuple[str, npt.NDArray[np.int64]]:
+        """Row reached by the to_one hops of ``lookup`` from each row of ``path``.
+
+        Aligned with the rows of :meth:`_reach` for ``path``: ``-1`` where a
+        hop has no parent row (an orphan or a missing key) or, in temporal
+        mode, where the parent row is not visible at the group's cutoff. A
+        lookup gathers one row per row, so it never reads rows that the hops of
+        the path did not lead to from the same sample. Cached like
+        :meth:`_reach`: every category condition on the same lookup shares it.
+        """
+        key = (
+            "numpy.lookup",
+            self.db.fingerprint,
+            path,
+            lookup,
+            resolved.token,
+            visibility,
+        )
+        return cached(key, lambda: self._follow(path, lookup, resolved, visibility))
+
+    def _follow(
+        self,
+        path: Path,
+        lookup: Path,
+        resolved: ResolvedPopulation,
+        visibility: Visibility,
+    ) -> tuple[str, npt.NDArray[np.int64]]:
+        groups, rows = self._reach(path, resolved, visibility)
+        current = path.last_table(resolved.entity)
+        out = np.asarray(rows, dtype=np.int64)
+        for hop in lookup.hops:
+            parents = self.db._parent_index(hop.relationship)
+            out = np.where(out >= 0, parents[np.maximum(out, 0)], -1)
+            current = hop.target
+            linked = np.flatnonzero(out >= 0)
+            keep = self._visible(
+                current, out[linked], groups[linked], resolved, visibility
+            )
+            if keep is not None:
+                out[linked[~keep]] = -1
+        # Shared through the cache, like the rows of _reach: never writable.
+        out.flags.writeable = False
+        return current, out
+
     # ----------------------------------------------------------- conditions
     def _condition_mask(
+        self,
+        path: Path,
+        condition: Condition,
+        rows: np.ndarray,
+        resolved: ResolvedPopulation,
+        visibility: Visibility,
+    ) -> npt.NDArray[np.bool_]:
+        """Rows of ``path`` (as :meth:`_reach` returns them) that pass."""
+        if not condition.lookup.hops:
+            table = path.last_table(resolved.entity)
+            return self._column_condition(table, condition, rows)
+        target, reached = self._lookup(path, condition.lookup, resolved, visibility)
+        # A row without a visible parent row has a missing value there.
+        linked = reached >= 0
+        out = np.full(len(rows), condition.op == "is_null")
+        out[linked] = self._column_condition(target, condition, reached[linked])
+        return out
+
+    def _column_condition(
         self, table: str, condition: Condition, rows: np.ndarray
     ) -> npt.NDArray[np.bool_]:
         data = self.db._column(table, condition.column)
@@ -285,7 +355,7 @@ class NumpySession:
                     selector = (expression.where, expression.window)
                     if selector not in filters:
                         filters[selector] = self._selection(
-                            table, expression, groups, rows, resolved
+                            table, expression, groups, rows, resolved, visibility
                         )
                     v, m, cats = self._aggregate(
                         table, expression, groups, rows, filters[selector], resolved
@@ -302,10 +372,13 @@ class NumpySession:
         groups: np.ndarray,
         rows: np.ndarray,
         resolved: ResolvedPopulation,
+        visibility: Visibility,
     ) -> np.ndarray | None:
         mask: np.ndarray | None = None
         for condition in expression.where:
-            hit = self._condition_mask(table, condition, rows)
+            hit = self._condition_mask(
+                expression.path, condition, rows, resolved, visibility
+            )
             mask = hit if mask is None else mask & hit
         if expression.window is not None:
             hit = self._window_mask(
@@ -385,8 +458,14 @@ class NumpySession:
         columns: Sequence[str],
         resolved: ResolvedPopulation,
         visibility: Visibility,
+        *,
+        lookup: Path | None = None,
     ) -> ChildBlock:
-        """Rows reached through ``path`` grouped by group, with some columns."""
+        """Rows reached through ``path`` grouped by group, with some columns.
+
+        With ``lookup``, the columns are those of the row each row reaches by
+        its to_one hops, missing where there is no visible such row.
+        """
         groups, rows = self._reach(path, resolved, visibility)
         table = path.last_table(resolved.entity)
         counts = np.bincount(groups, minlength=resolved.n_groups)
@@ -395,10 +474,20 @@ class NumpySession:
         values: dict[str, np.ndarray] = {}
         masks: dict[str, np.ndarray] = {}
         categories: dict[str, np.ndarray] = {}
+        target, reached = table, rows
+        if lookup is not None and lookup.hops:
+            target, reached = self._lookup(path, lookup, resolved, visibility)
+        linked = reached >= 0
         for column in columns:
-            data = self.db._column(table, column)
-            values[column] = _numeric_view(data, rows)
-            masks[column] = data.missing[rows]
+            data = self.db._column(target, column)
+            if reached is not rows:
+                value = np.full(len(rows), np.nan)
+                value[linked] = _numeric_view(data, reached[linked])
+                missing = np.ones(len(rows), dtype=bool)
+                missing[linked] = data.missing[reached[linked]]
+            else:
+                value, missing = _numeric_view(data, rows), data.missing[rows]
+            values[column], masks[column] = value, missing
             if data.categories is not None:
                 categories[column] = data.categories
         return ChildBlock(offsets, groups, rows, values, masks, categories)
@@ -412,15 +501,21 @@ class NumpySession:
         *,
         kind: Literal["top_k", "values"],
         k: int | None = None,
+        lookup: Path | None = None,
     ) -> np.ndarray:
         """Statistics over the rows reachable from the population only.
 
         ``"top_k"`` returns the ``k`` most frequent labels of a categorical
         column (ties broken by label order). ``"values"`` returns the non-missing
-        values as ``float64``.
+        values as ``float64``. With ``lookup``, the column is one of the row
+        each reachable row reaches by its to_one hops, counted once per row.
         """
         _, rows = self._reach(path, resolved, visibility)
-        data = self.db._column(path.last_table(resolved.entity), column)
+        table = path.last_table(resolved.entity)
+        if lookup is not None and lookup.hops:
+            table, rows = self._lookup(path, lookup, resolved, visibility)
+            rows = rows[rows >= 0]
+        data = self.db._column(table, column)
         present = rows[~data.missing[rows]]
         if kind == "values":
             return _numeric_view(data, present)

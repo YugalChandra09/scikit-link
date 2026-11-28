@@ -279,10 +279,12 @@ class SchemaDisplay(Display):
             if entry["kind"] == "sample_feature":
                 continue
             table = entry["table"]
-            columns = [entry["column"]] if entry["column"] else []
-            columns += [c["column"] for c in entry["conditions"]]
-            used_columns += [f"{table}.{c}" for c in columns] or [f"{table}.*"]
+            columns = [f"{table}.{entry['column']}"] if entry["column"] else []
+            columns += [f"{c['table']}.{c['column']}" for c in entry["conditions"]]
+            used_columns += columns or [f"{table}.*"]
             used_relationships += entry["path"]
+            for condition in entry["conditions"]:
+                used_relationships += condition["lookup"]
         target = None if y is None else _summarize(y)
         if target is None and isinstance(model, TREES):
             root = export_dict(model)["nodes"][0]

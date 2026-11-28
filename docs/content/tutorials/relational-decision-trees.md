@@ -85,6 +85,45 @@ aggregates such as the maximum of a customer's order amounts. With one
 condition, a split can ask about express orders or large orders. Two
 conditions let a single expression ask for an order that meets both criteria.
 
+## Conditions on a parent of the rows
+
+A condition can also read a column of the row each aggregated row points to,
+such as the product of an order line. In the `multihop` problem, class 1 means
+a high share of order lines whose product is a toy: `products` is three
+relationships away from `customers`, one more than `max_relationship_depth`
+allows. The order lines **look up** their product instead, which is one row per
+line and does not count as a hop. `max_lookup_depth` (default 1) sets how many
+such many-to-one steps a condition may take; `0` turns lookups off.
+
+```python
+db_m, X_m, y_m = make_relational_classification(
+    n_entities=800, signal="multihop", random_state=0
+)
+X_train_m, X_test_m, y_train_m, y_test_m = train_test_split(X_m, y_m, random_state=0)
+for max_lookup_depth in [0, 1]:
+    model = RelationalDecisionTreeClassifier(
+        db_m,
+        entity="customers",
+        key="customer_id",
+        max_depth=1,
+        max_lookup_depth=max_lookup_depth,
+    ).fit(X_train_m, y_train_m)
+    question = model.expressions_[0].name
+    print(max_lookup_depth, f"{model.score(X_test_m, y_test_m):.3f}", question)
+```
+
+<!-- output -->
+```text
+0 0.525 mean(orders.noise_child_0[noise_child_2 <= 1.57])
+1 0.995 proportion(orders.order_items[products.category == 'toys'])
+```
+
+Lookups start where `max_relationship_depth` stops: with three hops the same
+question is the path `orders.order_items.products[category == 'toys']`, and
+lookups continue from `products` instead. An order line without a product, or
+whose product does not exist yet at the cutoff in temporal mode, has a missing
+value there, so only `is null` holds for it.
+
 ## Read the rules
 
 `export_text` follows the layout of `sklearn.tree.export_text`. Here the leaf
@@ -223,6 +262,7 @@ The relational search has its own parameters:
 | --- | --- | --- |
 | `database`, `entity`, `key`, `time` | `None` | As in the featurizer |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
+| `max_lookup_depth` | `1` | Many-to-one steps a condition may take from the aggregated rows to a parent's columns |
 | `primitives` | `"default"` | Aggregations of questions without conditions |
 | `max_conditions` | `1` | Conditions learned inside an aggregate: 0, 1 or 2 |
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |

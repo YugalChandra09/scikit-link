@@ -56,6 +56,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         max_leaf_nodes: int | None = None,
         min_impurity_decrease: float = 0.0,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -79,6 +80,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         self.max_leaf_nodes = max_leaf_nodes
         self.min_impurity_decrease = min_impurity_decrease
         self.max_relationship_depth = max_relationship_depth
+        self.max_lookup_depth = max_lookup_depth
         self.primitives = primitives
         self.max_conditions = max_conditions
         self.max_bins = max_bins
@@ -88,6 +90,11 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         self.allow_reverse_paths = allow_reverse_paths
         self.handle_unknown_entity = handle_unknown_entity
         self.random_state = random_state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Models pickled before ``max_lookup_depth`` existed learned no lookups.
+        state.setdefault("max_lookup_depth", 0)
+        super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
         tags = super().__sklearn_tags__()
@@ -129,6 +136,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
                 f"{self.min_impurity_decrease!r}."
             )
         _check_int(self.max_relationship_depth, "max_relationship_depth", 0)
+        _check_int(self.max_lookup_depth, "max_lookup_depth", 0)
         _check_int(self.max_conditions, "max_conditions", 0)
         if self.max_conditions > _MAX_CONDITIONS:
             raise ValueError(
@@ -199,6 +207,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
                 max_condition_bins=int(self.max_condition_bins),
                 max_categories=int(self.max_categories),
                 max_conditions=int(self.max_conditions) if relational else 0,
+                max_lookup_depth=int(self.max_lookup_depth),
                 sample_weight=sample_weight,
             )
 
@@ -492,6 +501,14 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         Weights of the classes, as in scikit-learn.
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
+    max_lookup_depth : int, default=1
+        Maximum number of many-to-one hops from the rows a path aggregates to
+        the columns its conditions read, such as
+        ``proportion(orders.order_items[products.category == 'toys'])``. These
+        lookups start where ``max_relationship_depth`` stops and do not count
+        as hops of it. ``0`` keeps conditions on the last table of the path.
+        A numeric column of a looked-up table gets
+        ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=1
@@ -499,7 +516,9 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
     max_bins : int, default=255
         Thresholds per base feature, as quantiles of the training samples.
     max_condition_bins : int, default=32
-        Candidate cuts per numeric condition column before refinement.
+        Candidate cuts per numeric condition column before refinement; a
+        quarter of it, at least 2, for a column of a looked-up table (see
+        ``max_lookup_depth``).
     max_categories : int, default=32
         Most frequent categories tried in conditions.
     record_candidates : int, default=5
@@ -595,6 +614,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         min_impurity_decrease: float = 0.0,
         class_weight: dict[Any, float] | Literal["balanced"] | None = None,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -619,6 +639,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             max_leaf_nodes=max_leaf_nodes,
             min_impurity_decrease=min_impurity_decrease,
             max_relationship_depth=max_relationship_depth,
+            max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
             max_bins=max_bins,
@@ -770,6 +791,14 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         A node is split only if the weighted impurity decrease reaches this.
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
+    max_lookup_depth : int, default=1
+        Maximum number of many-to-one hops from the rows a path aggregates to
+        the columns its conditions read, such as
+        ``proportion(orders.order_items[products.category == 'toys'])``. These
+        lookups start where ``max_relationship_depth`` stops and do not count
+        as hops of it. ``0`` keeps conditions on the last table of the path.
+        A numeric column of a looked-up table gets
+        ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=1
@@ -777,7 +806,9 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
-        Candidate cuts per numeric condition column before refinement.
+        Candidate cuts per numeric condition column before refinement; a
+        quarter of it, at least 2, for a column of a looked-up table (see
+        ``max_lookup_depth``).
     max_categories : int, default=32
         Most frequent categories tried in conditions.
     record_candidates : int, default=5
@@ -839,6 +870,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         max_leaf_nodes: int | None = None,
         min_impurity_decrease: float = 0.0,
         max_relationship_depth: int = 2,
+        max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 1,
         max_bins: int = 255,
@@ -863,6 +895,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             max_leaf_nodes=max_leaf_nodes,
             min_impurity_decrease=min_impurity_decrease,
             max_relationship_depth=max_relationship_depth,
+            max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
             max_bins=max_bins,

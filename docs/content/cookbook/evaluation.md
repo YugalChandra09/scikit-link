@@ -142,7 +142,7 @@ print(f"{search.best_score_:.3f}")
 <!-- output -->
 ```text
 {'max_conditions': 1, 'max_features': 0.5, 'min_samples_leaf': 1}
-0.975
+0.974
 ```
 
 `best_score_` comes from the folds used to choose the settings. To estimate

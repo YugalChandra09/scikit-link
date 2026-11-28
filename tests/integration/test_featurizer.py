@@ -246,6 +246,18 @@ ERRORS = {
         ValueError,
         "more than max_features=3",
     ),
+    "negative max_lookup_depth": (
+        {"max_lookup_depth": -1},
+        TRAIN,
+        ValueError,
+        "max_lookup_depth must be an integer >= 0",
+    ),
+    "fractional max_lookup_depth": (
+        {"max_lookup_depth": 1.5},
+        TRAIN,
+        ValueError,
+        "max_lookup_depth must be an integer >= 0",
+    ),
     "empty catalog": (
         {"exclude": ["*"], "max_relationship_depth": 0},
         TRAIN,
@@ -263,6 +275,33 @@ def test_featurizer_errors_name_the_problem(shop_db, case):
     featurizer = RelationalFeaturizer(shop_db, entity="customers", key=0)
     with pytest.raises(error, match=message):
         featurizer.set_params(**params).fit(X)
+
+
+def test_max_lookup_depth_zero_is_the_catalog_without_lookups(shop_db):
+    """``max_lookup_depth=0`` gives the features of earlier versions: the
+    default catalog minus its lookup conditions, with the same values. The
+    lookups continue the two-hop paths to the products of the order lines."""
+
+    def fitted(depth):
+        featurizer = RelationalFeaturizer(
+            shop_db, entity="customers", key=0, max_lookup_depth=depth
+        )
+        return featurizer, featurizer.fit_transform(TRAIN)
+
+    def follows_a_lookup(expression):
+        return any(c.lookup.hops for c in getattr(expression, "where", ()))
+
+    plain, without = fitted(0)
+    default, with_lookups = fitted(1)
+    lookups = np.array([follows_a_lookup(e) for e in default.expressions_])
+    assert lookups.any()
+    assert not any(follows_a_lookup(e) for e in plain.expressions_)
+    pairs = list(zip(default.expressions_, lookups, strict=True))
+    assert [e for e, lookup in pairs if not lookup] == list(plain.expressions_)
+    np.testing.assert_array_equal(with_lookups[:, ~lookups], without)
+    names = default.get_feature_names_out().tolist()
+    assert "count(orders.order_items[products.category == 'toys'])" in names
+    assert {e.path.depth for e, lookup in pairs if lookup} == {2}
 
 
 def test_transform_with_a_database_lacking_the_schema_raises(shop_db):

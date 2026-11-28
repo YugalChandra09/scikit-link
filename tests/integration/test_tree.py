@@ -17,7 +17,9 @@ candidates add little to a pickled tree. What a fixed-seed relational fit learns
 (nodes and candidates) is pinned, so that speed-ups of the split search stay
 exact; sibling subtraction learns the same trees as the direct search, and what
 the search keeps in memory stays bounded for deep trees and for samples that
-reach thousands of rows.
+reach thousands of rows or look up many numeric columns. Without lookups, a
+backend written before lookups existed still fits trees and forests, and a
+model pickled before lookups existed loads as one without them.
 """
 
 import dataclasses
@@ -32,9 +34,11 @@ import sklearn
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
 
-from sklink import detach
+import sklink.engine
+from sklink import config_context, detach
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection import export_dict, export_text
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
@@ -448,10 +452,15 @@ def _rounded(value):
 
 
 @pytest.mark.parametrize(
-    ("max_leaf_nodes", "expected"),
-    [(None, "4149f061f9a0fa9d"), (12, "1ecee2193247a9c1")],
+    ("max_leaf_nodes", "max_lookup_depth", "expected"),
+    [
+        (None, 0, "4149f061f9a0fa9d"),
+        (12, 0, "1ecee2193247a9c1"),
+        (None, 1, "28f81d88633bda98"),
+        (12, 1, "f393471348501e2f"),
+    ],
 )
-def test_fixed_seed_fit_is_pinned(max_leaf_nodes, expected):
+def test_fixed_seed_fit_is_pinned(max_leaf_nodes, max_lookup_depth, expected):
     """The split search takes shortcuts that must not change any result
     (histograms of a node from its parent's minus its sibling's, small nodes
     scored on their own values, compact condition codes). A fully grown
@@ -460,7 +469,8 @@ def test_fixed_seed_fit_is_pinned(max_leaf_nodes, expected):
     Floats are pinned to 10 significant digits: last-bit differences between
     platforms (in the generated data or in NumPy's sums) do not count, any
     real change of a split does. A deliberate change of what is learned updates
-    the digests."""
+    the digests. Without lookups the digests are those pinned before lookups
+    existed."""
     database, X, y = make_relational_classification(
         300, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
     )
@@ -470,6 +480,7 @@ def test_fixed_seed_fit_is_pinned(max_leaf_nodes, expected):
         key=0,
         max_conditions=2,
         max_leaf_nodes=max_leaf_nodes,
+        max_lookup_depth=max_lookup_depth,
         random_state=0,
     ).fit(X, y)
     nodes = _rounded(export_dict(model)["nodes"])
@@ -559,3 +570,201 @@ def test_deep_growth_caps_the_histograms_it_keeps():
         tracemalloc.stop()
     assert model.get_depth() >= 8
     assert peak < 150 * 2**20
+
+
+@pytest.mark.parametrize("temporal", [False, True], ids=["static", "temporal"])
+def test_lookup_conditions_learn_what_predict_evaluates(temporal):
+    """Conditions on a looked-up parent (the product of an order line) are
+    learned from the training rows and evaluated by the engine at predict time
+    with the same values: order lines without a product (orphan or null key)
+    and, in temporal mode, products launched after the cutoff are missing in
+    both. Every training sample reaches, through ``apply``, the leaf it was
+    grown into, and the fitted schema keeps the looked-up table."""
+    database, X, y = make_relational_classification(
+        400, signal="multihop", with_time=temporal, output="numpy", random_state=0
+    )
+    tables = export_tables(database)
+    rng = np.random.default_rng(0)
+    product = tables["order_items"]["product_id"].astype(object)
+    gap = rng.random(len(product))
+    product[gap < 0.1] = 10_000
+    product[(gap >= 0.1) & (gap < 0.15)] = None
+    tables["order_items"]["product_id"] = product
+    options = {"orphans": "ignore"}
+    if temporal:
+        n_products = len(tables["products"]["product_id"])
+        launch = np.datetime64("2024-01-01") + rng.integers(0, 120, n_products)
+        tables["products"]["launched_at"] = launch.astype("datetime64[ns]")
+        options["time_columns"] = {"orders": "created_at", "products": "launched_at"}
+    database = rebuild(database, tables, **options)
+    model = RelationalDecisionTreeClassifier(
+        database,
+        entity="customers",
+        key=0,
+        time=1 if temporal else None,
+        max_depth=4,
+        max_conditions=2,
+        random_state=0,
+    ).fit(X, y)
+    looked_up = [
+        e
+        for e in model.expressions_
+        if any(c.lookup.hops for c in getattr(e, "where", ()))
+    ]
+    assert looked_up, [e.name for e in model.expressions_]
+    leaves = np.flatnonzero(model.tree_.children_left == -1)
+    reached = np.bincount(model.apply(X), minlength=model.tree_.node_count)
+    np.testing.assert_array_equal(reached[leaves], model.tree_.n_node_samples[leaves])
+    assert "products" in model.schema_.table_names
+
+
+class _LegacySession:
+    """A session whose methods take no ``lookup``, as before lookups existed."""
+
+    def __init__(self, session):
+        self.session = session
+        self.calls = 0
+
+    def __getattr__(self, name):
+        return getattr(self.session, name)
+
+    def child_block(self, path, columns, resolved, visibility):
+        self.calls += 1
+        return self.session.child_block(path, columns, resolved, visibility)
+
+    def column_stats(self, path, column, resolved, visibility, *, kind, k=None):
+        self.calls += 1
+        return self.session.column_stats(
+            path, column, resolved, visibility, kind=kind, k=k
+        )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.session.close()
+
+
+class _LegacyBackend:
+    name = "legacy"
+
+    def __init__(self):
+        self.sessions = []
+
+    def open(self, database, *, n_threads=1):
+        session = _LegacySession(
+            sklink.engine.get_backend("numpy").open(database, n_threads=n_threads)
+        )
+        self.sessions.append(session)
+        return session
+
+
+@pytest.mark.parametrize("estimator", ["tree", "forest", "featurizer"])
+def test_a_backend_without_lookups_fits_with_max_lookup_depth_zero(
+    monkeypatch, estimator
+):
+    """With ``max_lookup_depth=0`` no ``lookup`` keyword reaches the backend,
+    so a backend written against the protocol before lookups learns the same
+    model (or, for the featurizer, the same category conditions) as the
+    built-in one."""
+    database, X, y = make_relational_classification(200, signal="mixed", random_state=0)
+    params = {"entity": "customers", "key": 0, "max_lookup_depth": 0}
+    if estimator == "tree":
+        make = lambda: RelationalDecisionTreeClassifier(  # noqa: E731
+            database, max_depth=3, max_conditions=2, **params
+        )
+    elif estimator == "forest":
+        make = lambda: RelationalRandomForestClassifier(  # noqa: E731
+            database, n_estimators=3, max_depth=3, random_state=0, **params
+        )
+    else:
+        make = lambda: RelationalFeaturizer(database, **params)  # noqa: E731
+    reference = make().fit(X, y)
+    backend = _LegacyBackend()
+    monkeypatch.setitem(sklink.engine._BACKENDS, "legacy", backend)
+    with config_context(backend="legacy"):
+        model = make().fit(X, y)
+        predicted = (
+            model.transform(X) if estimator == "featurizer" else model.predict_proba(X)
+        )
+    assert sum(s.calls for s in backend.sessions) > 0
+    if estimator == "featurizer":
+        assert model.get_feature_names_out().tolist() == (
+            reference.get_feature_names_out().tolist()
+        )
+        np.testing.assert_array_equal(predicted, reference.transform(X))
+        return
+    assert json.dumps(export_dict(model), sort_keys=True) == json.dumps(
+        export_dict(reference), sort_keys=True
+    )
+    np.testing.assert_array_equal(predicted, reference.predict_proba(X))
+
+
+@pytest.mark.parametrize("estimator", ["tree", "forest", "featurizer"])
+def test_a_model_pickled_before_lookups_loads_without_them(estimator):
+    """A model pickled before ``max_lookup_depth`` existed has no such
+    attribute: it loads as ``max_lookup_depth=0``, which is what it learned,
+    so that it predicts (or transforms), exports and clones as before."""
+    database, X, y = make_relational_classification(150, signal="mixed", random_state=0)
+    params = {"entity": "customers", "key": 0, "max_lookup_depth": 0}
+    if estimator == "tree":
+        model = RelationalDecisionTreeClassifier(
+            database, max_depth=3, random_state=0, **params
+        )
+    elif estimator == "forest":
+        model = RelationalRandomForestClassifier(
+            database, n_estimators=3, max_depth=3, random_state=0, **params
+        )
+    else:
+        model = RelationalFeaturizer(database, **params)
+    model.fit(X, y)
+
+    def learned(m):
+        if estimator == "featurizer":
+            return m.get_feature_names_out().tolist(), m.transform(X)
+        return export_dict(m), m.predict_proba(X)
+
+    expected, output = learned(model)
+    for part in [model, *getattr(model, "estimators_", [])]:
+        del part.max_lookup_depth
+    loaded = pickle.loads(pickle.dumps(model))
+    assert loaded.get_params()["max_lookup_depth"] == 0
+    for tree in getattr(loaded, "estimators_", []):
+        assert tree.max_lookup_depth == 0
+    exported, loaded_output = learned(loaded)
+    assert exported == expected
+    np.testing.assert_array_equal(loaded_output, output)
+    refit, _ = learned(sklearn.clone(loaded).fit(X, y))
+    assert refit == expected
+
+
+def test_numeric_lookup_columns_keep_memory_low():
+    """A numeric column of a looked-up table holds its values once per
+    distinct value, not once per aggregated row: order lines look up few
+    products, so eight numeric product columns barely change what a fit
+    keeps in memory."""
+    database, X, y = make_relational_classification(
+        6000, signal="mixed", n_child_rows=(20, 60), random_state=0
+    )
+    tables = export_tables(database)
+    rng = np.random.default_rng(0)
+    n_products = len(tables["products"]["product_id"])
+    for j in range(8):
+        tables["products"][f"x{j}"] = rng.normal(size=n_products).round(2)
+    database = rebuild(database, tables)
+    peaks = []
+    for depth in (0, 1):
+        tracemalloc.start()
+        try:
+            RelationalDecisionTreeClassifier(
+                database,
+                entity="customers",
+                key=0,
+                max_depth=1,
+                max_lookup_depth=depth,
+                random_state=0,
+            ).fit(X, y)
+            peaks.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
+    assert peaks[1] < 1.1 * peaks[0]

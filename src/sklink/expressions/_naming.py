@@ -9,8 +9,9 @@ Grammar (whitespace as written by :func:`format_expression`)::
     attribute   := path
     path        := segment ("." segment)*        # last segment is the column
     segment     := NAME | "<" RELATIONSHIP [":to_many" | ":to_one"] ">"
-    condition   := NAME OP value | NAME "in" "(" value ("," value)* ")"
-                 | NAME "is null" | NAME "is not null"
+    condition   := column OP value | column "in" "(" value ("," value)* ")"
+                 | column "is null" | column "is not null"
+    column      := (segment ".")* NAME           # segments: many-to-one lookup
     value       := number | "'" string "'" | "true" | "false"
                  | "datetime('" ISO "')"
 
@@ -18,6 +19,11 @@ Names are bare when they match ``[A-Za-z_][A-Za-z0-9_]*`` and are not reserved
 words; otherwise they are quoted with backticks (a literal backtick is doubled).
 A path segment is the name of the table reached, or ``<relationship>`` when
 several relationships lead from the same table to that table.
+
+A condition column may be prefixed by segments of many-to-one hops from the
+last table of the path (a lookup): ``orders.order_items[products.category ==
+'toys']`` keeps the order items whose product is a toy. In a lookup, a
+``<relationship>`` segment is always followed from child to parent.
 """
 
 import datetime as dt
@@ -97,7 +103,9 @@ def _format_path(path: Path) -> list[str]:
 
 def format_condition(condition: Condition) -> str:
     """Write one condition."""
-    column = format_identifier(condition.column)
+    column = ".".join(
+        [*_format_path(condition.lookup), format_identifier(condition.column)]
+    )
     if condition.op == "is_null":
         return f"{column} is null"
     if condition.op == "not_null":
@@ -277,16 +285,20 @@ class _Parser:
             return int(token)
         return float(token)
 
-    def condition(self) -> Condition:
+    def condition(self) -> tuple[list[tuple[str, str]], Condition]:
+        """Lookup segments of a condition and the condition without its lookup."""
         self.skip_spaces()
-        column = self.name()
+        segments = self.segments()
+        kind, column = segments.pop()
+        if kind != "name":
+            raise self.error("a condition must name a column")
         self.skip_spaces()
         if self.peek("is not null"):
             self.pos += len("is not null")
-            return Condition(column, "not_null")
+            return segments, Condition(column, "not_null")
         if self.peek("is null"):
             self.pos += len("is null")
-            return Condition(column, "is_null")
+            return segments, Condition(column, "is_null")
         if self.peek("in ("):
             self.pos += len("in (")
             values = [self.value()]
@@ -296,11 +308,11 @@ class _Parser:
                 values.append(self.value())
                 self.skip_spaces()
             self.expect(")")
-            return Condition(column, "in", tuple(values))
+            return segments, Condition(column, "in", tuple(values))
         for op in ("==", "!=", "<=", ">=", "<", ">"):
             if self.peek(op):
                 self.pos += len(op)
-                return Condition(column, op, self.value())
+                return segments, Condition(column, op, self.value())
         raise self.error("expected a comparison operator")
 
     def duration(self) -> dt.timedelta:
@@ -312,14 +324,31 @@ class _Parser:
         size = {"d": 86_400, "h": 3_600, "min": 60, "m": 60, "s": 1}[match.group(3)]
         return dt.timedelta(seconds=float(match.group(1)) * size)
 
-    def resolve(self, segments: list[tuple[str, str]]) -> Path:
-        current = self.entity
+    def resolve(
+        self,
+        segments: list[tuple[str, str]],
+        start: str | None = None,
+        *,
+        lookup: bool = False,
+    ) -> Path:
+        """Hops of ``segments`` from ``start`` (default: the entity).
+
+        A ``lookup`` follows only many-to-one hops.
+        """
+        current = self.entity if start is None else start
         hops: list[Hop] = []
         for kind, value in segments:
             if kind.startswith("relationship"):
                 rel = self.schema.relationship(value)
                 direction = kind.partition(":")[2]
-                if not direction:
+                if lookup:
+                    direction = direction or "to_one"
+                    if direction == "to_many" or rel.child_table != current:
+                        raise SchemaError(
+                            "A condition lookup only follows many-to-one "
+                            f"relationships; {value!r} is not one from {current!r}."
+                        )
+                elif not direction:
                     direction = (
                         "to_many"
                         if rel.parent_table == current and rel.child_table != current
@@ -327,15 +356,31 @@ class _Parser:
                     )
                 hop = make_hop(self.schema, current, value, direction)
             else:
-                candidates = [
-                    make_hop(self.schema, current, r.key, "to_many")
-                    for r in self.schema.relationships
-                    if r.parent_table == current and r.child_table == value
-                ] + [
+                candidates = (
+                    []
+                    if lookup
+                    else [
+                        make_hop(self.schema, current, r.key, "to_many")
+                        for r in self.schema.relationships
+                        if r.parent_table == current and r.child_table == value
+                    ]
+                )
+                candidates += [
                     make_hop(self.schema, current, r.key, "to_one")
                     for r in self.schema.relationships
                     if r.child_table == current and r.parent_table == value
                 ]
+                if (
+                    lookup
+                    and not candidates
+                    and any(
+                        r.child_table == value for r in self.schema.children_of(current)
+                    )
+                ):
+                    raise SchemaError(
+                        "A condition lookup only follows many-to-one relationships; "
+                        f"from {current!r} to {value!r} is one-to-many."
+                    )
                 if not candidates:
                     raise SchemaError(
                         f"No relationship leads from table {current!r} to {value!r}."
@@ -375,7 +420,7 @@ class _Parser:
             kind, column = segments.pop()
             if kind != "name" or not segments:
                 raise self.error(f"{primitive_name} needs a path and a column")
-        where: list[Condition] = []
+        where: list[tuple[list[tuple[str, str]], Condition]] = []
         if self.peek("["):
             self.pos += 1
             where.append(self.condition())
@@ -399,11 +444,22 @@ class _Parser:
         self.expect(")")
         if self.pos != len(self.text):
             raise self.error("unexpected text after the expression")
+        path = self.resolve(segments)
+        table = path.last_table(self.entity)
+        conditions = tuple(
+            Condition(
+                c.column,
+                c.op,
+                c.value,
+                self.resolve(lookup, table, lookup=True) if lookup else Path(),
+            )
+            for lookup, c in where
+        )
         return Aggregate(
             primitive_name,
-            self.resolve(segments),
+            path,
             column,
-            tuple(where),
+            conditions,
             window,
             tuple(params),
         )

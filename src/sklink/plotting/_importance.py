@@ -196,9 +196,12 @@ class ImportanceDisplay(Display):
                 )
             else:
                 table = entry["table"]
-                names = {entry["column"]} if entry["column"] else set()
-                names |= {c["column"] for c in entry["conditions"]}
-                columns = sorted(f"{table}.{c}" for c in names) or [f"{table}.*"]
+                names = {f"{table}.{entry['column']}"} if entry["column"] else set()
+                names |= {
+                    f"{c.get('table', table)}.{c['column']}"
+                    for c in entry["conditions"]
+                }
+                columns = sorted(names) or [f"{table}.*"]
                 primitive = entry["primitive"] or "attribute"
             for column in columns:
                 flows.append((table, column, primitive, value / len(columns)))

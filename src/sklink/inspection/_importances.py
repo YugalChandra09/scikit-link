@@ -38,14 +38,18 @@ def aggregate_importances(
     total is the same whatever ``by`` is:
 
     - ``"expression"``: per canonical expression name, unchanged.
-    - ``"table"``: to the last table of the expression's path; attributes of
-      the entity count for the entity table, and columns of ``X`` for ``"X"``.
-    - ``"relationship"``: in equal parts among the relationships of the path;
-      expressions that follow none count for ``"(none)"``.
+    - ``"table"``: to the last table of the expression's path, the table of
+      the rows it aggregates, even when a condition looks up a column of
+      another table (``proportion(orders.order_items[products.category ==
+      'toys'])`` counts for ``order_items``); attributes of the entity count
+      for the entity table, and columns of ``X`` for ``"X"``.
+    - ``"relationship"``: in equal parts among the relationships of the path
+      and of the condition lookups; expressions that follow none count for
+      ``"(none)"``.
     - ``"column"``: in equal parts among the aggregated column and the columns
-      of the conditions, named ``table.column``; a row count without
-      conditions counts for ``table.*``, and a column of ``X`` for
-      ``X.column``.
+      of the conditions, named ``table.column`` after the table that holds
+      them (``products.category`` above); a row count without conditions
+      counts for ``table.*``, and a column of ``X`` for ``X.column``.
     - ``"primitive"``: to the primitive of the aggregate; attributes count for
       ``"attribute"`` and columns of ``X`` for ``"sample_feature"``.
 
@@ -146,7 +150,10 @@ def _parts(expression: Expression, by: str, entity: str | None) -> list[str]:
     if by == "table":
         return [table]
     if by == "relationship":
-        names = list(dict.fromkeys(h.relationship for h in expression.path.hops))
+        hops = list(expression.path.hops)
+        if isinstance(expression, Aggregate):
+            hops += [h for c in expression.where for h in c.lookup.hops]
+        names = list(dict.fromkeys(h.relationship for h in hops))
         return names or [NO_RELATIONSHIP]
     if by == "primitive":
         return [
@@ -177,8 +184,11 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
         ``"attribute"`` or ``"aggregate"``), ``"primitive"`` (``None`` unless
         an aggregate), ``"table"`` (last table of the path; ``None`` for
         columns of ``X``), ``"path"`` (relationship names, in order),
-        ``"column"``, ``"conditions"`` (dictionaries with ``"column"``,
-        ``"op"`` and ``"value"``), ``"window"`` (seconds or ``None``),
+        ``"column"``, ``"conditions"`` (dictionaries with ``"table"`` and
+        ``"column"`` of the column the condition reads, ``"op"``, ``"value"``
+        and ``"lookup"``, the relationships followed from the last table of
+        the path to that column, empty for a column of that table),
+        ``"window"`` (seconds or ``None``),
         ``"output_type"`` and ``"requires_time"``.
 
     Raises
@@ -227,8 +237,15 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
             entry["column"] = expression.column
         if isinstance(expression, Aggregate):
             entry["primitive"] = expression.primitive
+            table = expression.path.last_table(entity)
             entry["conditions"] = [
-                {"column": c.column, "op": c.op, "value": jsonable(c.value)}
+                {
+                    "table": c.table(table),
+                    "column": c.column,
+                    "op": c.op,
+                    "value": jsonable(c.value),
+                    "lookup": [h.relationship for h in c.lookup.hops],
+                }
                 for c in expression.where
             ]
             if expression.window is not None:

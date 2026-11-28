@@ -96,6 +96,7 @@ to the same expression.
 | `mean(orders.amount[type == 'express'])` | Mean amount of the express orders |
 | `count(orders[amount > 137.5 & type == 'express'])` | Express orders above 137.5 |
 | `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three relationships away |
+| `count(orders.order_items[products.category == 'toys'])` | Order lines whose product is a toy: the condition looks up each line's product |
 | `country` | A column of the entity table itself, written without a path |
 
 Read `mean(orders.amount[type == 'express'])` from the inside out. Follow the
@@ -104,6 +105,10 @@ In the example above, customer 1 has two orders but only order 10 is express,
 so the mean is 120.0. `mean` is the **primitive**, the aggregation applied to
 those rows. A longer path such as `orders.order_items.products` follows more
 keys, as in the [shop diagram](./quickstart#_1-load-a-relational-database).
+A condition can also read a column of the row each aggregated row points to,
+such as the product of an order line in
+`count(orders.order_items[products.category == 'toys'])`: that step is a
+**lookup** and does not count as a relationship.
 
 The same expression has the same name across fits. The set of expressions can
 change when training customers have different categories or a tree learns a

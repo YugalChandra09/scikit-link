@@ -186,7 +186,7 @@ print(f"{cross_val_score(stack, X, y, cv=3).mean():.3f}")
 
 <!-- output -->
 ```text
-0.947
+0.948
 ```
 
 ## Imbalanced classes
@@ -219,5 +219,5 @@ print(f"{scores.mean():.3f}")
 
 <!-- output -->
 ```text
-0.676
+0.671
 ```

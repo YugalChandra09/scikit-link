@@ -17,7 +17,11 @@ from sklink.expressions._ast import (
     Window,
     expression_from_dict,
 )
-from sklink.expressions._enumerate import enumerate_expressions, enumerate_paths
+from sklink.expressions._enumerate import (
+    enumerate_expressions,
+    enumerate_lookups,
+    enumerate_paths,
+)
 from sklink.expressions._naming import format_expression, make_hop, parse
 from sklink.expressions._validate import output_type, validate_expression
 
@@ -31,6 +35,7 @@ __all__ = [
     "SampleFeature",
     "Window",
     "enumerate_expressions",
+    "enumerate_lookups",
     "enumerate_paths",
     "expression_from_dict",
     "format_expression",

@@ -56,7 +56,11 @@ def category_set(values: Sequence[Any], limit: int | None = None) -> str:
 
 def condition_text(condition: Mapping[str, Any]) -> str:
     """Return a condition of ``where`` as it is written in canonical names."""
-    return f"{condition['column']} {condition['op']} {_literal(condition['value'])}"
+    # A lookup condition reads a column of a parent row: products.category.
+    column = ".".join(
+        [*(hop["target"] for hop in condition.get("lookup", [])), condition["column"]]
+    )
+    return f"{column} {condition['op']} {_literal(condition['value'])}"
 
 
 def duration(seconds: float) -> str:

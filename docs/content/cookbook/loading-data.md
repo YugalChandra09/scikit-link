@@ -58,7 +58,9 @@ with TemporaryDirectory() as folder:
     pd.DataFrame(customers).to_csv(source / "customers.csv", index=False)
     pd.DataFrame(tickets).to_csv(source / "tickets.csv", index=False)
     tables = {
-        "customers": pd.read_csv(source / "customers.csv", dtype={"customer_id": "int64"}),
+        "customers": pd.read_csv(
+            source / "customers.csv", dtype={"customer_id": "int64"}
+        ),
         "tickets": pd.read_csv(
             source / "tickets.csv", dtype={"ticket_id": "int64", "customer_id": "int64"}
         ),
