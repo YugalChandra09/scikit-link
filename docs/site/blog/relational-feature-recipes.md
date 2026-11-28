@@ -181,9 +181,9 @@ print(export_text(tree.fit(X, shop.y)))
 
 ## Further reading on relational features
 
-- [Relational features tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-features),
+- [Relational features tutorial](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-features),
   for combining the transformer with a scikit-learn model.
-- [Time and cutoffs](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
+- [Time and cutoffs](https://scikit-link.rodrigo-arenas.com/stable/tutorials/time-and-cutoffs),
   for windows such as the last 30 days.
-- [Custom primitives](https://scikit-link.rodrigo-arenas.com/dev/tutorials/custom-primitives),
+- [Custom primitives](https://scikit-link.rodrigo-arenas.com/stable/tutorials/custom-primitives),
   to add your own aggregation.

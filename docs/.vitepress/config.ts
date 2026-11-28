@@ -140,9 +140,7 @@ const LLMS_DETAILS = [
   'without labels, and RelationalIsolationForest finds unusual ones. Per-sample cutoff',
   'dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or',
   'a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation.',
-  latestRelease()
-    ? `Install with pip install scikit-link. Source: ${REPOSITORY}`
-    : `No release on PyPI yet; install from ${REPOSITORY}`,
+  `Install with pip install scikit-link. Source: ${REPOSITORY}`,
 ].join(' ')
 const LATEST = latestRelease() // such as '0.1.0', or undefined before the first release
 const PYPI = 'https://pypi.org/project/scikit-link/'

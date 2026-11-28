@@ -2,7 +2,7 @@
 const milestones = [
   {
     phase: 'First release',
-    status: 'In progress',
+    status: 'Released',
     title: 'Relational features, trees, forests and boosting',
     items: [
       'sklink.Database: tables, keys and relationships',

@@ -1,20 +1,20 @@
 ---
 title: Install scikit-link
-description: Install the development version of scikit-link, choose the table format you use, and check the installation.
+description: Install scikit-link from PyPI, choose the table format you use, and check the installation.
 pageClass: steps-page
 ---
 
 # Install scikit-link {#installation}
 
-**The quickstart needs Python 3.12 or later and pandas. Install the development
-version from GitHub with Git available on your machine.**
+**The quickstart needs Python 3.12 or later and pandas. Install it from PyPI
+with pip.**
 
-## Install for the tutorials {#development-version}
+## Install for the tutorials {#install}
 
 Run this command in the Python environment you will use for the examples.
 
 ```bash
-python -m pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+python -m pip install "scikit-link[pandas]"
 ```
 
 If you prefer to try the package in a browser, the

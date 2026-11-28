@@ -81,7 +81,7 @@ scikit-learn workflow.
 
 ## Move your code
 
-The [migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+The [migration guide](https://scikit-link.rodrigo-arenas.com/stable/guides/migrate-from-featuretools)
 maps each Featuretools step to scikit-link on the same data, including where
 primitives, cutoff times, training windows and saved feature definitions. The
 [comparison](./) covers getML, skrub and relational deep learning too.

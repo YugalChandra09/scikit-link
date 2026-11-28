@@ -1,6 +1,6 @@
 <h1 align="center">
-  <picture><source srcset="docs/content/public/brand/atlas-latente.svg"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/atlas-latente.svg" width="36%" align="middle" alt=""></picture>
-  <picture><source srcset="docs/content/public/brand/scikit-link-wordmark.svg"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-wordmark.svg" width="45%" align="middle" alt="scikit-link"></picture>
+  <picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/atlas-latente.svg" width="36%" align="middle" alt=""></picture>
+  <picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-wordmark.svg" width="45%" align="middle" alt="scikit-link"></picture>
 </h1>
 
 **Machine learning on multiple related tables, with the scikit-learn API.**
@@ -14,7 +14,7 @@ features for each customer.
 [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning) ·
 [Comparison with Featuretools, getML and skrub](https://scikit-link.rodrigo-arenas.com/compare/) ·
 [Benchmarks](https://scikit-link.rodrigo-arenas.com/benchmarks) ·
-[Documentation](https://scikit-link.rodrigo-arenas.com/dev/) ·
+[Documentation](https://scikit-link.rodrigo-arenas.com/stable/) ·
 [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap)
 
 ## What you can do
@@ -32,26 +32,26 @@ features for each customer.
 These four `sklink.plotting` displays use the customers and orders from
 `sklink.datasets.load_shop()`. The target marks customers who placed at least
 three orders. Select a figure for the full-size view or see how to create it
-in the [plotting reference](https://scikit-link.rodrigo-arenas.com/dev/api/sklink.plotting).
+in the [plotting reference](https://scikit-link.rodrigo-arenas.com/stable/api/sklink.plotting).
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png"><picture><source srcset="docs/assets/readme/schema.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png" width="100%" alt="The customer primary key links 24 customers to 56 orders."></picture></a><br>
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png"><picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png" width="100%" alt="The customer primary key links 24 customers to 56 orders."></picture></a><br>
       <strong>Database schema</strong>
     </td>
     <td width="50%" valign="top">
-      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png"><picture><source srcset="docs/assets/readme/tree.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png" width="100%" alt="The selected customer follows the branch for more than 2.5 orders."></picture></a><br>
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png"><picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png" width="100%" alt="The selected customer follows the branch for more than 2.5 orders."></picture></a><br>
       <strong>Decision tree</strong>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png"><picture><source srcset="docs/assets/readme/importance.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png" width="100%" alt="A flow diagram breaks down forest importance by table, column and aggregation."></picture></a><br>
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png"><picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png" width="100%" alt="A flow diagram breaks down forest importance by table, column and aggregation."></picture></a><br>
       <strong>Feature importance</strong>
     </td>
     <td width="50%" valign="top">
-      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png"><picture><source srcset="docs/assets/readme/explanation.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png" width="100%" alt="Order count occurs on 10 of the 16 decision paths for this customer."></picture></a><br>
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png"><picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png" width="100%" alt="Order count occurs on 10 of the 16 decision paths for this customer."></picture></a><br>
       <strong>One prediction</strong>
     </td>
   </tr>
@@ -100,7 +100,7 @@ accuracy 0.960
 
 ## How it compares
 
-| | scikit-link (in development) | Featuretools | getML community | skrub |
+| | scikit-link | Featuretools | getML community | skrub |
 |---|---|---|---|---|
 | scikit-learn estimator API | Yes | Partial | No | Yes |
 | Learns conditions inside aggregations | Yes | No | No | No |
@@ -113,11 +113,10 @@ to use each one.
 
 ## Installation
 
-scikit-link requires Python 3.12 or later. Until the first release, install the
-development version from the repository:
+scikit-link requires Python 3.12 or later. Install it from PyPI:
 
 ```bash
-pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install "scikit-link[pandas]"
 ```
 
 The extra installs pandas, which the examples use; `[polars]`, `[pyarrow]` and

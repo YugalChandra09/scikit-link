@@ -25,7 +25,7 @@ const { theme } = useData()
   <div class="atlas-install vp-doc">
 
 ```bash
-pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install scikit-link
 ```
 
 </div>

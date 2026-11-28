@@ -109,7 +109,7 @@ correct cutoffs.
 
 ## Learn more
 
-- [Time, cutoffs and temporal cross-validation](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
+- [Time, cutoffs and temporal cross-validation](https://scikit-link.rodrigo-arenas.com/stable/tutorials/time-and-cutoffs),
   with windows such as the last 30 days and recency features such as `last`
   and `trend`.
 - [What is relational machine learning?](../relational-machine-learning), including

@@ -114,9 +114,9 @@ print(search.best_params_, f"{search.score(X_test, y_test):.3f}")
 ```
 
 You can also fit a
-[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests),
+[relational random forest](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-random-forests),
 which averages trees, or
-[relational gradient boosting](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-gradient-boosting),
+[relational gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting),
 which adds trees that each correct the previous ones. You can still inspect a
 rule in an individual tree.
 
@@ -130,7 +130,7 @@ leakage-safe fitting.
 
 ## Learn more
 
-- [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-decision-trees),
+- [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-decision-trees),
   for choosing split conditions and tracing a customer's path.
 - [What is relational machine learning?](../relational-machine-learning)
 - [How to train a scikit-learn model on multiple tables](./scikit-learn-multiple-tables)

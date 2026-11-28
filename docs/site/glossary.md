@@ -89,7 +89,7 @@ condition with an aggregation.
 An **expression** is one computed value per sample, such as
 `mean(orders.amount[type == 'express'])`. Its **canonical name** is that text:
 it says exactly how the value is computed and parses back to the same
-expression. See [how to read one](https://scikit-link.rodrigo-arenas.com/dev/getting-started/concepts#expressions-and-canonical-names).
+expression. See [how to read one](https://scikit-link.rodrigo-arenas.com/stable/getting-started/concepts#expressions-and-canonical-names).
 
 ### Deep Feature Synthesis {#deep-feature-synthesis}
 

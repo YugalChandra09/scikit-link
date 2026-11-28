@@ -17,7 +17,7 @@ const text: Record<string, string> = { yes: 'Yes', no: 'No', partial: 'Partial' 
         <tr>
           <th scope="col"><span class="visually-hidden">Capability</span></th>
           <th v-for="(tool, i) in tools" :key="tool" scope="col" :class="{ ours: i === 0 }">
-            {{ tool }}<small v-if="i === 0">in development</small>
+            {{ tool }}
           </th>
         </tr>
       </thead>

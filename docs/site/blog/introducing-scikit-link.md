@@ -35,9 +35,9 @@ relational tree can learn which orders to count.
   learns from the training samples. For temporal data, give samples a cutoff
   so features only use events visible at prediction time.
 
-The library is available from GitHub ahead of its first PyPI release. Follow
-the [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
-and [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
+scikit-link is on PyPI. Follow
+the [installation guide](https://scikit-link.rodrigo-arenas.com/stable/getting-started/installation)
+and [quickstart](https://scikit-link.rodrigo-arenas.com/stable/getting-started/quickstart)
 to run a small example. See the [roadmap](../roadmap) for release plans.
 
 ## Follow along

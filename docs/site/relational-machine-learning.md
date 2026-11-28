@@ -95,7 +95,7 @@ scikit-link is in early development. See the [roadmap](./roadmap) and the
 - [Data leakage in multi-table feature engineering](./blog/leakage-multi-table-features),
   measured on a dataset where the future contradicts the past.
 - [8 relational feature recipes for Python](./blog/relational-feature-recipes).
-- The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/),
+- The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/stable/tutorials/),
   from installation to random forests and custom primitives.
 
 ## Glossary

@@ -11,11 +11,11 @@ can build those rows with `groupby` and `merge` or with a relational featurizer
 inside a scikit-learn `Pipeline`. A relational tree can search the related
 rows during `fit` and use what it finds in its splits.
 
-To run the examples, install the development version with pandas. Run the
+To run the examples, install scikit-link with pandas. Run the
 Python blocks in order in the same session.
 
 ```bash
-pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install "scikit-link[pandas]"
 ```
 
 ## The problem: customers and their orders
@@ -187,11 +187,11 @@ on all the data so you can inspect it.
 
 ## Build on the example {#try-it}
 
-The [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
+The [quickstart](https://scikit-link.rodrigo-arenas.com/stable/getting-started/quickstart)
 uses a shop dataset. To go further, fit a
-[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests)
-or [gradient boosting](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-gradient-boosting).
+[relational random forest](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-random-forests)
+or [gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting).
 For model selection and deployment, see the
-[tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/).
+[tutorials](https://scikit-link.rodrigo-arenas.com/stable/tutorials/).
 Questions about your own schema are welcome in
 [GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).

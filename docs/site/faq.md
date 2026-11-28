@@ -40,7 +40,7 @@ categories from the training rows only. Its trees, forests and boosted models al
 conditions inside an aggregate instead of choosing from a fixed list.
 Featuretools has the larger catalog of primitives. The
 [side-by-side comparison](./compare/featuretools) and the
-[migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+[migration guide](https://scikit-link.rodrigo-arenas.com/stable/guides/migrate-from-featuretools)
 map one to the other.
 
 ## How is it different from skrub and getML?
@@ -95,7 +95,7 @@ their own.
 Yes. There are classifiers and regressors for trees, forests and gradient
 boosting, and the classifiers handle any number of classes, as in
 scikit-learn. Gradient boosting also offers quantile regression, to predict a
-range: see [relational gradient boosting](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-gradient-boosting).
+range: see [relational gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting).
 
 ## Can it group customers without a label?
 
@@ -103,20 +103,20 @@ Yes. `RelationalKMeans` runs k-means on aggregates of each customer's related
 rows, and `RelationalClusteringTree` finds clusters that each have a short
 definition on the related tables, such as `count(orders) > 2.5`, which you
 can turn into a SQL filter. See
-[cluster entities](https://scikit-link.rodrigo-arenas.com/dev/tutorials/clustering).
+[cluster entities](https://scikit-link.rodrigo-arenas.com/stable/tutorials/clustering).
 To find unusual customers instead, such as those whose orders are much
 larger than everyone else's, `RelationalIsolationForest` runs an isolation
 forest on the same aggregates. See
-[find unusual entities](https://scikit-link.rodrigo-arenas.com/dev/tutorials/anomaly-detection).
+[find unusual entities](https://scikit-link.rodrigo-arenas.com/stable/tutorials/anomaly-detection).
 
 ## How do I install it?
 
 scikit-link needs Python 3.12 or later:
 
 ```bash
-pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install "scikit-link[pandas]"
 ```
 
 The extra installs pandas; use `[polars]` or `[pyarrow]` for those formats.
-The [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+The [installation guide](https://scikit-link.rodrigo-arenas.com/stable/getting-started/installation)
 covers the details.

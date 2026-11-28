@@ -138,15 +138,7 @@ documentation. Pre-releases (`a`, `b`, `rc`) do not get a documentation
 version. To rebuild a frozen version by hand, run the Docs workflow with its
 tag as input.
 
-Before tagging, switch the README and the documentation from pre-release
-wording (installation from GitHub, links to `/dev/`) to the released package,
-and commit the result. The release workflow refuses to build while any remains:
-
-```bash
-python tools/prepare_release.py
-```
-
-Then assemble the release notes and commit the result:
+Before tagging, assemble the release notes and commit the result:
 
 ```bash
 uv run towncrier build --version X.Y.Z

@@ -11,7 +11,7 @@ customers, their orders and the keys that connect them.**
 
 ## Run your first model {#where-to-start}
 
-1. [Install scikit-link with pandas](./getting-started/installation). The examples use the development version from GitHub.
+1. [Install scikit-link with pandas](./getting-started/installation).
 2. [Fit a model on the shop dataset](./getting-started/quickstart). The data comes with the package. By the end you can read the rule that predicts a customer's label.
 3. [Describe your own database](./tutorials/describe-your-database). Choose the table you predict for and connect a second table by its foreign key.
 4. [Build `X` and `y` from your own tables](./tutorials/your-own-data): one row per prediction, and a label that does not leak.
