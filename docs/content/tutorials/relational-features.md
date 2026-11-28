@@ -44,8 +44,8 @@ counting expensive orders separately loses that detail.
 
 ## Default features
 
-`entity="customers"` chooses where each lookup starts, and
-`key="customer_id"` names the column of `X` to look up. `fit` builds a
+`entity="customers"` chooses the table every path starts from, and
+`key="customer_id"` names the column of `X` that holds its key. `fit` builds a
 catalog of expressions from the schema and the rows it can reach from the
 training samples. `transform` evaluates that catalog on any compatible `X`.
 

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 714 330" role="img" aria-labelledby="title desc">
+  <title id="title">How to read a canonical name</title>
+  <desc id="desc">mean(orders.amount[type == 'express']) reads: the primitive mean, over the path from the customer to their orders, of the column amount, keeping only rows where type is express. count(orders.order_items[products.category == 'toys']) counts order lines two relationships away whose product, reached by a lookup, has category toys.</desc>
+  <style>
+    svg { --ink: #36203d; --muted: #6f6375; --p: #35877b; --h: #5b3a66; --c: #b8913f; --f: #e8704f; --l: #6f8fb8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --ink: #ead9ec; --muted: #a89caf; --p: #86cbbb; --h: #d9b8e0; --c: #d8b66a; --f: #ff9979; --l: #9db8dc; }
+    }
+    .code { font: 600 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--ink); }
+    .lbl { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; text-anchor: middle; fill: var(--ink); }
+    rect.hl { fill-opacity: .14; stroke: none; }
+    .br { fill: none; stroke-width: 1.5; }
+    .p { fill: var(--p); stroke: var(--p); } .h { fill: var(--h); stroke: var(--h); } .c { fill: var(--c); stroke: var(--c); }
+    .f { fill: var(--f); stroke: var(--f); } .l { fill: var(--l); stroke: var(--l); }
+    .br.p, .br.h, .br.c, .br.f, .br.l { fill: none; }
+    text.lbl { stroke: none; fill: var(--ink); }
+  </style>
+    <text class="code" x="60" y="40" textLength="418.0" lengthAdjust="spacing">mean(orders.amount[type == &#x27;express&#x27;])</text>
+  <rect class="hl p" x="60.0" y="24" width="44.0" height="22" rx="3"/>
+  <path class="br p" d="M61.0 60 V66 H103.0 V60"/>
+  <text class="lbl p" x="82.0" y="88">primitive</text>
+  <text class="lbl p" x="82.0" y="105">how to aggregate</text>
+  <rect class="hl h" x="115.0" y="24" width="66.0" height="22" rx="3"/>
+  <path class="br h" d="M116.0 60 V66 H180.0 V60"/>
+  <path class="br h" d="M148.0 66 V114"/>
+  <text class="lbl h" x="148.0" y="128">path: customer</text>
+  <text class="lbl h" x="148.0" y="145">→ their orders</text>
+  <rect class="hl c" x="192.0" y="24" width="66.0" height="22" rx="3"/>
+  <path class="br c" d="M193.0 60 V66 H257.0 V60"/>
+  <text class="lbl c" x="225.0" y="88">column</text>
+  <text class="lbl c" x="225.0" y="105">to aggregate</text>
+  <rect class="hl f" x="258.0" y="24" width="209.0" height="22" rx="3"/>
+  <path class="br f" d="M259.0 60 V66 H466.0 V60"/>
+  <path class="br f" d="M362.5 66 V114"/>
+  <text class="lbl f" x="362.5" y="128">condition: keep</text>
+  <text class="lbl f" x="362.5" y="145">express orders only</text>
+  <text class="code" x="60" y="210" textLength="594.0" lengthAdjust="spacing">count(orders.order_items[products.category == &#x27;toys&#x27;])</text>
+  <rect class="hl p" x="60.0" y="194" width="55.0" height="22" rx="3"/>
+  <path class="br p" d="M61.0 230 V236 H114.0 V230"/>
+  <text class="lbl p" x="87.5" y="258">primitive</text>
+  <rect class="hl h" x="126.0" y="194" width="198.0" height="22" rx="3"/>
+  <path class="br h" d="M127.0 230 V236 H323.0 V230"/>
+  <path class="br h" d="M225.0 236 V284"/>
+  <text class="lbl h" x="225.0" y="298">path: two relationships,</text>
+  <text class="lbl h" x="225.0" y="315">orders → their lines</text>
+  <rect class="hl l" x="335.0" y="194" width="99.0" height="22" rx="3"/>
+  <path class="br l" d="M336.0 230 V236 H433.0 V230"/>
+  <text class="lbl l" x="384.5" y="258">lookup: each line&#x27;s</text>
+  <text class="lbl l" x="384.5" y="275">one product</text>
+  <rect class="hl f" x="434.0" y="194" width="198.0" height="22" rx="3"/>
+  <path class="br f" d="M435.0 230 V236 H631.0 V230"/>
+  <path class="br f" d="M533.0 236 V284"/>
+  <text class="lbl f" x="533.0" y="298">condition on</text>
+  <text class="lbl f" x="533.0" y="315">the product</text>
+</svg>

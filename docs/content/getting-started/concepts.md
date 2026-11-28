@@ -99,6 +99,8 @@ to the same expression.
 | `count(orders.order_items[products.category == 'toys'])` | Order lines whose product is a toy: the condition looks up each line's product |
 | `country` | A column of the entity table itself, written without a path |
 
+![How to read two canonical names. In mean(orders.amount[type == 'express']), mean is the primitive, orders the path from the customer, amount the column and the bracket the condition that keeps express orders. In count(orders.order_items[products.category == 'toys']), the path follows two relationships, products. is a lookup of each line's product, and the condition is on its category.](./figures/canonical-name.svg)
+
 Read `mean(orders.amount[type == 'express'])` from the inside out. Follow the
 customer key to `orders`, keep the express orders, then average their `amount`.
 In the example above, customer 1 has two orders but only order 10 is express,
@@ -108,7 +110,9 @@ keys, as in the [shop diagram](./quickstart#_1-load-a-relational-database).
 A condition can also read a column of the row each aggregated row points to,
 such as the product of an order line in
 `count(orders.order_items[products.category == 'toys'])`: that step is a
-**lookup** and does not count as a relationship.
+**lookup** and does not count as a relationship. Following one relationship
+is one **hop**: `max_relationship_depth` caps the hops of a path, and
+`max_lookup_depth` caps the steps of a lookup.
 
 The same expression has the same name across fits. The set of expressions can
 change when training customers have different categories or a tree learns a

@@ -158,9 +158,8 @@ print(f"customer_id: {result.importances_mean[0]:.3f}")
 customer_id: 0.435
 ```
 
-Accuracy drops by 0.435 on average after shuffling the key. This measures the
-effect of changing the customer and the data reached through that lookup
-together. For a pipeline with a featurizer, you can also
+Accuracy drops sharply after shuffling the key. This measures the effect of
+changing the customer and all the rows reached from it together. For a pipeline with a featurizer, you can also
 [measure individual output features](../cookbook/interpretation#most-important-featurizer-columns).
 
 ## Explain predictions
