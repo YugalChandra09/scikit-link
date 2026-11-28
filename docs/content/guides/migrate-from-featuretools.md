@@ -26,7 +26,7 @@ Then refit your model with the new features and score the held-out rows again.
 | `cutoff_time` data frame | a cutoff column in `X` and `time="cutoff"` |
 | `training_window="30 days"` | `windows=["30D"]` adds 30-day features alongside full-history ones |
 | `ft.calculate_feature_matrix(features, ...)` | `featurizer.transform(X)` |
-| `ft.save_features` / `ft.load_features` | Save the fitted featurizer with joblib after `sklink.detach`, then use `sklink.rebind` when loading |
+| `ft.save_features` / `ft.load_features` | Save the fitted featurizer with pickle or joblib after `sklink.detach`, then use `sklink.rebind` when loading |
 | custom `AggregationPrimitive` | `sklink.primitives.register_primitive` |
 | `MEAN(orders.amount WHERE type = express)` | `mean(orders.amount[type == 'express'])` |
 

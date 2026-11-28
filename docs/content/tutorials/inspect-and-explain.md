@@ -125,7 +125,7 @@ table {'orders': 0.76, 'customers': 0.23, 'order_items': 0.01}
 primitive {'mean': 0.43, 'attribute': 0.23, 'proportion': 0.22, 'sum': 0.05}
 ```
 
-Grouping by table credits about 77% of the total to expressions ending at
+Grouping by table credits about three quarters of the total to expressions ending at
 `orders`. Grouping by primitive gives `mean` the largest share. Pass
 `normalize=False` to get the mean decrease in impurity weighted by the share
 of training samples reaching each node, before normalization.
@@ -199,7 +199,7 @@ prediction: 1 [0.006, 0.994]
 The customer's first value, `0.44`, takes the right branch because it exceeds
 the root threshold. The next two steps end at a leaf that predicts class 1
 with probability 0.994. In the forest, `x_root_1` appears on this customer's
-path in 10 trees and accounts for about 8% of weighted split usage. Use
+path in 10 trees and has the largest share of weighted split usage. Use
 `max_samples` to control how many rows are explained. The default is 10.
 
 The figure traces those three splits for the same customer. Each marker

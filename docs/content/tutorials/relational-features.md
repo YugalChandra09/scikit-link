@@ -69,7 +69,7 @@ print(names[[2, 7, 20, 40]])
  "count(orders.order_items[products.category == 'books'])"]
 ```
 
-The fitted catalog has 47 expressions here. Each name identifies an output
+`n_features_out_` is the size of the fitted catalog. Each name identifies an output
 column. By default, `transform` returns a NumPy array of floats. Categorical
 values appear as integer codes in that array. `categorical_features_` marks
 those columns, and `categories_` tells you which label each code represents.
@@ -110,7 +110,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 0.621
 ```
 
-Mean cross-validation accuracy is 0.623 with the default features. The
+Mean cross-validation accuracy is modest with the default features. The
 pipeline can use values such as an overall mean and the number of express
 orders, so it has only indirect evidence about the joint condition.
 
@@ -139,7 +139,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 0.961
 ```
 
-Mean accuracy rises to 0.962 on this dataset. The extra columns give the model
+Mean accuracy rises sharply on this dataset. The extra columns give the model
 amount and order type together. The catalog can also grow quickly, so use
 `max_categories` (default 10) to cap how many frequent categories of each
 column get their own features.
@@ -289,6 +289,7 @@ that are not in the database, such as the result of a previous model. Set
 | `key` | `None` | Column(s) of `X` with the entity key, by name or position. `None` uses the columns named like the primary key |
 | `time` | `None` | Column of `X` with each sample's cutoff. See [time and cutoffs](./time-and-cutoffs) |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
+| `max_lookup_depth` | `1` | Many-to-one steps a category condition may take past the longest paths |
 | `primitives` | `"default"` | Aggregations to apply |
 | `conditional` | `False` | Aggregate numeric columns per frequent category |
 | `max_categories` | `10` | Frequent categories per column that get their own features |
@@ -299,7 +300,7 @@ that are not in the database, such as the result of a previous model. Set
 | `passthrough` | `True` | Keep the other columns of `X` |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for keys missing from the entity table |
 | `feature_names` | `"canonical"` | `"canonical"` names or short `"safe"` aliases |
-| `n_jobs` | `None` | Reserved for parallel evaluation; results never depend on it |
+| `n_jobs` | `None` | Reserved: has no effect yet. Trees and forests do use `n_jobs` |
 
 Try a [relational decision tree](./relational-decision-trees) to learn the
 conditions and thresholds as part of fitting the model.

@@ -8,7 +8,8 @@ description: "Recipes to read relational models: importances as a DataFrame, the
 **Rank the patterns a model uses, check which source columns it needs, or
 trace what it read for a specific prediction.** The
 [Inspect and explain tutorial](../tutorials/inspect-and-explain) walks through
-the same questions with figures.
+the same questions step by step, and [Plot a model](../tutorials/plotting) draws
+them as figures.
 
 ## Setup
 

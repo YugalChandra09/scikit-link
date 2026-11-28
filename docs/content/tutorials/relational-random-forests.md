@@ -180,11 +180,36 @@ question along the paths and carries no direction or probability units.
 fit. With the same seed, `n_jobs=1` and `n_jobs=-1` give the same results.
 `verbose` prints progress while the trees grow.
 
-## Regression
+## Regression and more than two classes
 
 `RelationalRandomForestRegressor` averages the trees' numeric predictions.
 Its criterion is `"squared_error"`, `max_features` defaults to `1.0`, and
 `oob_score=True` reports R².
+
+```python
+from sklink.datasets import make_relational_regression
+from sklink.ensemble import RelationalRandomForestRegressor
+
+db_r, X_r, y_r = make_relational_regression(n_entities=500, random_state=0)
+X_r_train, X_r_test, y_r_train, y_r_test = train_test_split(X_r, y_r, random_state=0)
+regressor = RelationalRandomForestRegressor(
+    db_r,
+    entity="customers",
+    key="customer_id",
+    n_estimators=50,
+    oob_score=True,
+    random_state=0,
+).fit(X_r_train, y_r_train)
+print(f"test R² {regressor.score(X_r_test, y_r_test):.3f}")
+```
+
+<!-- output -->
+```text
+test R² 0.991
+```
+
+Classifiers handle any number of classes, as in scikit-learn: with three
+labels, `predict_proba` returns three columns, in the order of `classes_`.
 
 ## Parameters at a glance
 
