@@ -1870,15 +1870,15 @@ class _Builder:
                     assert agg is not None
                     column_agg = family.aggs[agg]
                     if agg not in sums_of:
-                        sums_of[agg] = matrix_of(
-                            histogram(column_agg.values[chunk_rows])
-                        )
+                        sums_of[agg] = matrix_of(histogram(column_agg.take(chunk_rows)))
                     sums = sums_of[agg]
                     if prim == "sum":
                         matrices[key] = sums
                     else:
                         present = matrix_of(
-                            histogram(column_agg.present[chunk_rows].astype(np.float64))
+                            histogram(
+                                column_agg.take_present(chunk_rows).astype(np.float64)
+                            )
                         )
                         zero = present == 0
                         present[zero] = 1.0
@@ -2671,11 +2671,11 @@ def _family_values(
             return np.where(total > 0, count / np.where(total > 0, total, 1.0), np.nan)
     assert agg is not None
     column_agg = family.aggs[agg]
-    sums = np.bincount(hit, weights=column_agg.values[rows][mask], minlength=m)
+    sums = np.bincount(hit, weights=column_agg.take(rows)[mask], minlength=m)
     if prim == "sum":
         return sums
     present = np.bincount(
-        hit, weights=column_agg.present[rows][mask].astype(np.float64), minlength=m
+        hit, weights=column_agg.take_present(rows)[mask].astype(np.float64), minlength=m
     )
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(present > 0, sums / np.where(present > 0, present, 1.0), np.nan)

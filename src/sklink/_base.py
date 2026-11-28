@@ -473,7 +473,7 @@ class RelationalMixin:
             for read, column in expression.columns(self.entity):
                 columns[read].add(column)
             relationships |= expression.relationships()
-        for name in relationships:
+        for name in sorted(relationships):  # set order varies between runs
             rel = full.relationship(name)
             columns.setdefault(rel.child_table, set()).update(rel.child_columns)
             columns.setdefault(rel.parent_table, set()).update(rel.parent_columns)

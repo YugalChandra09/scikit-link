@@ -51,13 +51,39 @@ class BaseFeature:
 
 @dataclass(frozen=True, eq=False)
 class AggColumn:
-    """A numeric column aggregated with ``sum`` and ``mean`` under conditions."""
+    """A numeric column aggregated with ``sum`` and ``mean`` under conditions.
+
+    Values are held per row or, for a column with few distinct values such as
+    one of a parent table that many rows reach, as the distinct values and the
+    index of each row's (``level_codes``).
+    """
 
     name: str
-    values: npt.NDArray[np.float64]  # 0 where missing
-    present: npt.NDArray[np.bool_]
+    values: npt.NDArray[np.float64]  # per row or per level, 0 where missing
+    present: npt.NDArray[np.bool_]  # per row or per level
     mean_edges: np.ndarray
     sum_edges: np.ndarray
+    level_codes: npt.NDArray[np.unsignedinteger[Any]] | None = None
+
+    def take(self, rows: np.ndarray) -> npt.NDArray[np.float64]:
+        """Return the values of the rows ``rows``, 0 where missing."""
+        at = rows if self.level_codes is None else self.level_codes[rows]
+        out: npt.NDArray[np.float64] = self.values[at]
+        return out
+
+    def take_present(self, rows: np.ndarray) -> npt.NDArray[np.bool_]:
+        """Return whether the rows ``rows`` have a value."""
+        at = rows if self.level_codes is None else self.level_codes[rows]
+        out: npt.NDArray[np.bool_] = self.present[at]
+        return out
+
+    def raw(self, rows: np.ndarray) -> npt.NDArray[np.float64]:
+        """Return the values of the rows ``rows``, NaN where missing."""
+        at = rows if self.level_codes is None else self.level_codes[rows]
+        out: npt.NDArray[np.float64] = np.where(
+            self.present[at], self.values[at], np.nan
+        )
+        return out
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,9 +96,9 @@ class RowCategories:
     # Every distinct (sample, category) pair of the rows and the entity of its
     # sample, which count the entities that reach each category under any
     # sample weights.
-    pair_samples: npt.NDArray[np.int64]
-    pair_codes: npt.NDArray[np.int64]
-    pair_entities: npt.NDArray[np.int64]
+    pair_samples: npt.NDArray[np.signedinteger[Any]]
+    pair_codes: npt.NDArray[np.signedinteger[Any]]
+    pair_entities: npt.NDArray[np.signedinteger[Any]]
     # Entities that reach each category when every sample weighs (the usual
     # case of a boosting iteration): counted once, not at every ranking.
     reached_all: npt.NDArray[np.int64] | None = None
@@ -132,7 +158,7 @@ class CondColumn:
             assert self.level_codes is not None
             out: npt.NDArray[np.float64] = self.levels[self.level_codes[rows]]
             return out
-        return np.where(self.source.present[rows], self.source.values[rows], np.nan)
+        return self.source.raw(rows)
 
     def distinct(self) -> npt.NDArray[np.float64]:
         """Sorted distinct numeric values of all rows."""
@@ -505,27 +531,27 @@ def _families(
                             cond.append(ranked)
                     continue
                 reachable = values[~missing]
+                # Sorted once for the edges, the levels and the aggregate.
+                distinct = np.unique(reachable[~np.isnan(reachable)])
                 agg: AggColumn | None = None
                 levels: np.ndarray | None = None
                 level_codes: np.ndarray | None = None
                 if lookup.hops:
                     # Conditions only: aggregating a looked-up column would need
                     # a name for it, and a longer path already aggregates it.
-                    levels, level_codes = _levels(values, missing, block_rows)
+                    levels, level_codes = _levels(values, missing, block_rows, distinct)
                 else:
-                    row_values = np.where(missing, 0.0, values)[block_rows]
-                    present = ~missing[block_rows]
-                    sums = np.bincount(
-                        row_sample, weights=row_values, minlength=resolved.n_samples
-                    )
-                    agg = AggColumn(
+                    agg = _agg_column(
                         column.name,
-                        row_values,
-                        present,
-                        make_edges(reachable, outer_bins),
-                        np.unique(
-                            np.append(make_edges(sums, outer_bins, sample_weight), 0.0)
-                        ),
+                        values,
+                        missing,
+                        block_rows,
+                        row_sample,
+                        resolved.n_samples,
+                        reachable,
+                        distinct,
+                        outer_bins,
+                        sample_weight,
                     )
                     aggs.append(agg)
                 edges = make_edges(
@@ -533,6 +559,7 @@ def _families(
                     _lookup_condition_bins(max_condition_bins)
                     if lookup.hops
                     else max_condition_bins,
+                    distinct=distinct,
                 )
                 if edges.size:
                     codes = bin_values(np.where(missing, np.nan, values), edges)
@@ -570,6 +597,45 @@ def _families(
             )
         )
     return families
+
+
+def _agg_column(
+    name: str,
+    values: np.ndarray,
+    missing: np.ndarray,
+    block_rows: np.ndarray,
+    row_sample: np.ndarray,
+    n_samples: int,
+    reachable: np.ndarray,
+    distinct: np.ndarray,
+    outer_bins: int,
+    sample_weight: np.ndarray | None,
+) -> AggColumn:
+    """Return the aggregated column of the rows ``block_rows`` of a block.
+
+    Held as levels when its distinct values fit two-byte codes and are at most
+    a quarter of the rows: a row then takes one or two bytes instead of 9.
+    """
+    level_codes: np.ndarray | None = None
+    n_distinct = len(distinct)
+    if len(block_rows) >= 4 * (n_distinct + 1) and n_distinct < np.iinfo(np.uint16).max:
+        levels, level_codes = _levels(values, missing, block_rows, distinct)
+        present = ~np.isnan(levels)
+        stored = np.where(present, levels, 0.0)
+        row_values = stored[level_codes]
+    else:
+        row_values = np.where(missing, 0.0, values)[block_rows]
+        present = ~missing[block_rows]
+        stored = row_values
+    sums = np.bincount(row_sample, weights=row_values, minlength=n_samples)
+    return AggColumn(
+        name,
+        stored,
+        present,
+        make_edges(reachable, outer_bins, distinct=distinct),
+        np.unique(np.append(make_edges(sums, outer_bins, sample_weight), 0.0)),
+        level_codes,
+    )
 
 
 _RANK_SMOOTHING = 50.0
@@ -610,13 +676,17 @@ def _ranked_column(
     stride = n_labels + 1
     pairs = np.unique(row_sample.astype(np.int64) * stride + codes)
     pair_samples = pairs // stride
+    # Samples, categories and entity rows nearly always fit 32 bits, which
+    # halves the largest arrays of a ranked column.
+    largest = max(len(sample_entity), stride, int(sample_entity.max(initial=0)) + 1)
+    dtype = np.int32 if largest < np.iinfo(np.int32).max else np.int64
     categories = RowCategories(
         codes,
         labels,
         max_bins,
-        pair_samples,
-        pairs % stride,
-        sample_entity[pair_samples],
+        pair_samples.astype(dtype),
+        (pairs % stride).astype(dtype),
+        sample_entity[pair_samples].astype(dtype),
     )
     every = np.ones(len(pair_samples), dtype=bool)
     categories = replace(categories, reached_all=_reached(categories, every))
@@ -630,7 +700,8 @@ def _reached(
     n_labels = len(categories.labels)
     stride = n_labels + 1
     entity_pairs = np.unique(
-        categories.pair_entities[positive] * stride + categories.pair_codes[positive]
+        categories.pair_entities[positive].astype(np.int64) * stride
+        + categories.pair_codes[positive]
     )
     return np.bincount(entity_pairs % stride, minlength=stride)[:n_labels]
 
@@ -760,16 +831,19 @@ def _lookup_condition_bins(max_condition_bins: int) -> int:
 
 
 def _levels(
-    values: np.ndarray, missing: np.ndarray, block_rows: np.ndarray
+    values: np.ndarray,
+    missing: np.ndarray,
+    block_rows: np.ndarray,
+    distinct: np.ndarray,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.unsignedinteger[Any]]]:
     """Sorted distinct values of the rows ``block_rows`` and each row's index.
 
+    ``distinct`` holds the sorted distinct present values of the block.
     Missing values are the last level, NaN.
     """
     present = ~missing & ~np.isnan(values)
-    distinct, inverse = np.unique(values[present], return_inverse=True)
     block_codes = np.full(len(values), len(distinct), dtype=np.int64)
-    block_codes[present] = inverse
+    block_codes[present] = np.searchsorted(distinct, values[present])
     row_codes = block_codes[block_rows]
     # Keep only the values of rows that some sample reaches.
     used = np.zeros(len(distinct) + 1, dtype=bool)

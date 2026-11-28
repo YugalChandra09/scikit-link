@@ -27,7 +27,11 @@ def code_dtype(n_codes: int) -> type[np.unsignedinteger[Any]]:
 
 
 def make_edges(
-    values: np.ndarray, max_bins: int, weights: np.ndarray | None = None
+    values: np.ndarray,
+    max_bins: int,
+    weights: np.ndarray | None = None,
+    *,
+    distinct: np.ndarray | None = None,
 ) -> npt.NDArray[np.float64]:
     """Split points between the distinct values, at most ``max_bins - 1`` of them.
 
@@ -35,11 +39,13 @@ def make_edges(
     between consecutive distinct values, which reproduces exact CART thresholds.
     Otherwise they are midpoints between distinct values chosen at quantiles,
     weighted by ``weights`` when given, so that integer weights give the same
-    edges as repeating values.
+    edges as repeating values. ``distinct``, the sorted distinct values other
+    than NaN, saves sorting them again when the caller has them.
     """
     keep = ~np.isnan(values)
     present = values[keep]
-    distinct = np.unique(present)
+    if distinct is None:
+        distinct = np.unique(present)
     if distinct.size <= 1:
         return np.empty(0)
     if distinct.size > max_bins:
