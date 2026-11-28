@@ -96,7 +96,7 @@ _SVG_CSS = (
     "{s}.traced .path .card{{stroke:var(--sample);stroke-width:2;"
     "stroke-dasharray:none}}"
     "{s}.traced .edge.path{{stroke:var(--sample);stroke-opacity:1}}"
-    "{s}.traced .elab.path text{{fill:var(--sample)}}"
+    "{s}.traced .elab.path text{{fill:var(--ink);font-weight:600}}"
 )
 
 _HTML_CSS = (

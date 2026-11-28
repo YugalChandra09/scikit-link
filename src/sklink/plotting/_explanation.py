@@ -23,7 +23,7 @@ _SVG_CSS = (
     "{s} .num{{font-size:12px;font-weight:600;fill:var(--muted)}}"
     "{s} .expr{{font-size:12px;fill:var(--ink)}}"
     "{s} .how{{font-size:11px;fill:var(--muted)}}"
-    "{s} .how .v{{fill:var(--sample);font-weight:600}}"
+    "{s} .how .v{{fill:var(--ink);font-weight:600}}"
     "{s} .side{{fill:var(--pattern-tint)}}"
     "{s} .axis{{stroke:var(--line);stroke-width:2}}"
     "{s} .cut{{stroke:var(--ink);stroke-width:1.25}}"

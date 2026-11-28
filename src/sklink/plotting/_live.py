@@ -28,7 +28,7 @@ _MAX_CELLS = 120
 
 _SVG_CSS = (
     "{s} .head{{font-size:13px;font-family:var(--mono);fill:var(--ink)}}"
-    "{s} .head .n{{fill:var(--sample);font-weight:600}}"
+    "{s} .head .n{{fill:var(--ink);font-weight:600}}"
     "{s} .head .ok{{fill:var(--pattern);font-weight:600}}"
     "{s} .cell{{fill:var(--soft);stroke:var(--line)}}"
     "{s} .cell.done{{fill:var(--pattern);stroke:var(--pattern)}}"
@@ -49,7 +49,7 @@ _SVG_CSS = (
     "{s} .val.t{{fill:var(--ink)}}"
     "{s} .foot{{font-size:12px;fill:var(--text)}}"
     "{s} .foot .k{{font-weight:600;fill:var(--ink)}}"
-    "{s} .foot .bad{{font-weight:600;fill:var(--sample)}}"
+    "{s} .foot .bad{{font-weight:600;fill:var(--ink)}}"
 )
 
 Output = Literal["auto", "text", "none"]

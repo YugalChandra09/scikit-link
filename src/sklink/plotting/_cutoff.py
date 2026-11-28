@@ -39,7 +39,7 @@ _SVG_CSS = (
     "stroke-linecap:round}}"
     "{s} .gp{{stroke:var(--muted);stroke-width:2;stroke-dasharray:2 3}}"
     "{s} .sum{{font-size:12px;fill:var(--muted);font-family:var(--mono)}}"
-    "{s} .sum .bad{{fill:var(--sample);font-weight:600}}"
+    "{s} .sum .bad{{fill:var(--ink);font-weight:600}}"
 )
 
 _MEANING = {
