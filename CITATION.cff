@@ -1,10 +1,17 @@
 cff-version: 1.2.0
 message: If you use scikit-link in your work, please cite it using this metadata.
-title: "scikit-link: relational machine learning compatible with scikit-learn"
+title: "scikit-link: Machine learning on multiple related tables, with the scikit-learn API"
 type: software
 authors:
   - given-names: Rodrigo
     family-names: Arenas
+abstract: >-
+  scikit-link is a Python library for machine learning on several tables linked
+  by keys, with the scikit-learn API. It computes relational features for any
+  scikit-learn estimator, and fits relational decision trees, random forests,
+  gradient boosting, clustering and anomaly detection models that learn
+  aggregates and conditions on the related rows, with per-sample cutoff dates
+  that prevent leakage from future rows.
 repository-code: https://github.com/rodrigo-arenas/scikit-link
 url: https://scikit-link.rodrigo-arenas.com/
 license: MIT
@@ -12,4 +19,6 @@ keywords:
   - machine learning
   - relational learning
   - multi-table data
+  - relational decision trees
+  - feature engineering
   - scikit-learn

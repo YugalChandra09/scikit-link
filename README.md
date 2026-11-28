@@ -3,6 +3,15 @@
   <picture><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-wordmark.svg" width="45%" align="middle" alt="scikit-link"></picture>
 </h1>
 
+<p align="center">
+  <a href="https://pypi.org/project/scikit-link/"><img src="https://img.shields.io/pypi/v/scikit-link?color=e8704e" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/scikit-link/"><img src="https://img.shields.io/pypi/pyversions/scikit-link" alt="Python versions"></a>
+  <a href="https://github.com/rodrigo-arenas/scikit-link/actions/workflows/ci.yml"><img src="https://github.com/rodrigo-arenas/scikit-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://scikit-link.rodrigo-arenas.com/stable/"><img src="https://img.shields.io/badge/docs-stable-2f6f5e" alt="Documentation"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/pypi/l/scikit-link" alt="License: MIT"></a>
+  <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
+</p>
+
 **Machine learning on multiple related tables, with the scikit-learn API.**
 
 For a customer-level prediction, put one customer ID per row in `X`.
@@ -26,6 +35,11 @@ features for each customer.
 | Group customers or find unusual ones, without labels | `RelationalKMeans` and `RelationalClusteringTree` cluster customers by their related rows; `RelationalIsolationForest` ranks the customers whose orders look unlike anyone else's. |
 | Validate on held-out customers or later dates | Each fold learns its categories and thresholds from records linked to training customers. For dated records, set a cutoff per sample and use `TemporalCutoffSplit` to test on later dates. |
 | Explain a prediction | `sklink.inspection` traces a customer's decision path, groups feature importances by table or column, and exports fitted rules as text or JSON. |
+| Plot the schema and the model | `sklink.plotting` draws the tables and keys, a fitted tree, importances and the path of one prediction, as in the gallery below. |
+| Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, or dictionaries of NumPy columns, with composite keys and dated rows. |
+| Add your own aggregations | Register a custom primitive, such as the spread between the largest and smallest order, and request it by name. |
+| Save and deploy a model | `sklink.detach` drops the tables before pickling, and `sklink.rebind` attaches fresh tables to score new customers. |
+| Fit faster | Install the `numba` extra to compile the tree loops, and set `n_jobs` to grow forest trees in parallel, with the same fitted model. |
 
 ## Plot gallery
 
@@ -104,7 +118,7 @@ accuracy 0.960
 |---|---|---|---|---|
 | scikit-learn estimator API | Yes | Partial | No | Yes |
 | Learns conditions inside aggregations | Yes | No | No | No |
-| Native decision tree and forest on related tables | Yes | No | No | No |
+| Native trees, forests and gradient boosting on related tables | Yes | No | No | No |
 | Install on Windows and macOS without Docker | Yes | Yes | No | Yes |
 
 skrub and scikit-link are meant to work together. The
@@ -141,8 +155,18 @@ sklink.show_versions()
 
 ## Citing
 
-If scikit-link helps your research, please cite it with the metadata in
-[CITATION.cff](CITATION.cff).
+If scikit-link helps your research, please cite it. GitHub's "Cite this
+repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
+
+```bibtex
+@software{arenas_scikit_link,
+  author  = {Arenas, Rodrigo},
+  title   = {scikit-link: Machine learning on multiple related tables, with the scikit-learn API},
+  year    = {2026},
+  url     = {https://github.com/rodrigo-arenas/scikit-link},
+  license = {MIT}
+}
+```
 
 ## License
 
