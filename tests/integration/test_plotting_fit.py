@@ -71,8 +71,14 @@ def forest(data):
 @pytest.fixture(scope="module")
 def tree(data):
     db, X, _, y, _ = data
+    # One learned condition per aggregate, the search these checks describe.
     return RelationalDecisionTreeClassifier(
-        db, **RELATIONAL, max_depth=4, record_candidates=9, random_state=0
+        db,
+        **RELATIONAL,
+        max_depth=4,
+        max_conditions=1,
+        record_candidates=9,
+        random_state=0,
     ).fit(X, y)
 
 

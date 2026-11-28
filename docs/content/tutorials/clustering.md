@@ -51,8 +51,8 @@ print(len(kmeans.embedding_feature_names_), "standardized features")
 
 <!-- output -->
 ```text
-sizes: [248, 100, 218, 34]
-67 standardized features
+sizes: [160, 111, 184, 145]
+79 standardized features
 ```
 
 `cluster_centers_` holds the centers in that standardized space, one column
@@ -67,9 +67,9 @@ for i in np.argsort(-np.abs(center))[:3]:
 
 <!-- output -->
 ```text
-+1.02  count(orders)
-+1.01  count(orders.order_items)
-+1.00  sum(orders.order_items.quantity)
++1.28  count(orders[type == 'economy'])
++1.23  count(orders[type == 'standard'])
++0.92  count(orders.order_items)
 ```
 
 `predict` assigns new customers to the closest center and `transform` gives
@@ -101,12 +101,12 @@ print(export_text(tree, decimals=1))
 
 <!-- output -->
 ```text
-|--- count(orders.order_items[products.price > 6.6]) <= 19.5
+|--- count(orders) <= 7.5
 |   |--- count(orders) <= 0.5
 |   |   |--- cluster: 0
 |   |--- count(orders) >  0.5
 |   |   |--- cluster: 1
-|--- count(orders.order_items[products.price > 6.6]) >  19.5
+|--- count(orders) >  7.5
 |   |--- proportion(orders[type == 'pickup']) <= 0.2
 |   |   |--- cluster: 2
 |   |--- proportion(orders[type == 'pickup']) >  0.2
@@ -129,8 +129,8 @@ print(f"tree inertia    {tree.inertia_:,.0f}")
 
 <!-- output -->
 ```text
-k-means inertia 28,774
-tree inertia    29,012
+k-means inertia 34,760
+tree inertia    34,808
 ```
 
 Both inertias are measured on the same standardized features. That holds
@@ -164,11 +164,11 @@ for k in (2, 3, 4, 6, 8):
 
 <!-- output -->
 ```text
-2 32,023
-3 30,214
-4 28,774
-6 26,902
-8 25,634
+2 38,171
+3 36,034
+4 34,760
+6 32,433
+8 31,145
 ```
 
 Choose the smallest number of clusters you can still tell apart and

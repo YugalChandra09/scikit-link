@@ -47,7 +47,7 @@ print(f"{tree.score(X_test, y_test):.2f}")
 
 <!-- output -->
 ```text
-0.92
+0.94
 ```
 
 ## The schema the model reads
@@ -96,18 +96,15 @@ print(view.to_text())
 
 <!-- output -->
 ```text
-|--- mean(orders.amount[type == 'express']) <= 83.5 or missing
-|   |--- proportion(orders[type == 'pickup']) <= 0.17
-|   |   |--- sum(orders.amount[noise_child_2 > -0.206]) <= 1300
-|   |   |   |--- class: 0
-|   |   |--- sum(orders.amount[noise_child_2 > -0.206]) > 1300
-|   |   |   |--- class: 1
-|   |--- proportion(orders[type == 'pickup']) > 0.17
+|--- exists(orders[amount > 100.0 & type == 'express']) <= 0.5
+|   |--- proportion(orders[noise_child_2 > -2.82 & type == 'pickup']) <= 0.17
+|   |   |--- class: 0
+|   |--- proportion(orders[noise_child_2 > -2.82 & type == 'pickup']) > 0.17
 |   |   |--- x_root_0 <= -0.325
 |   |   |   |--- class: 1
 |   |   |--- x_root_0 > -0.325
 |   |   |   |--- class: 0
-|--- mean(orders.amount[type == 'express']) > 83.5
+|--- exists(orders[amount > 100.0 & type == 'express']) > 0.5
 |   |--- x_root_0 <= 0.1167
 |   |   |--- noise_root_0 <= -2.452
 |   |   |   |--- class: 0
@@ -141,12 +138,12 @@ print(search.to_text())
 <!-- output -->
 ```text
 node 0 (depth 0, 300 samples): 5 best questions recorded
- * 39.47  mean(orders.amount[type == 'express']) <= 83.5
-   33.71  proportion(orders[type == 'pickup']) <= 0.17
-   32.49  mean(orders.noise_child_2[type == 'pickup']) <= -1.43
-   30.11  mean(orders.noise_child_0[type == 'pickup']) <= -0.9015
-   30.06  count(orders[type == 'pickup']) <= 0.5
-17% more impurity decrease than the runner-up
+ * 51.57  exists(orders[amount > 100.0 & type == 'express']) <= 0.5
+   51.57  mean(orders.amount[amount > 91.175 & type == 'express']) <= 100
+   51.57  sum(orders.amount[amount > 100.0 & type == 'express']) <= 0
+   41.3  proportion(orders[amount <= 94.195 & type == 'pickup']) <= 0.1094
+   33.17  mean(orders.noise_child_0[amount > 91.08500000000001 & type == 'express']) <= 1.165
+A tie with the runner-up, broken by search order
 Every recorded question filters the rows it aggregates
 ```
 
@@ -169,9 +166,8 @@ print(explanation.to_text())
 <!-- output -->
 ```text
 sample 0: class 0
-  1. mean(orders.amount[type == 'express']) = 68.96 <= 83.5, goes left
-  2. proportion(orders[type == 'pickup']) = 0.07692 <= 0.17, goes left
-  3. sum(orders.amount[noise_child_2 > -0.206]) = 613.8 <= 1300, goes left
+  1. exists(orders[amount > 100.0 & type == 'express']) = 0 <= 0.5, goes left
+  2. proportion(orders[noise_child_2 > -2.82 & type == 'pickup']) = 0.07692 <= 0.17, goes left
 ```
 
 <a :href="plotExplanation"><img :src="plotExplanation" alt="Three questions on number lines, each with the threshold and the value of the first test customer."></a>

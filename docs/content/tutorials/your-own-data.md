@@ -150,7 +150,7 @@ print(scores.round(2))
 
 <!-- output -->
 ```text
-[0.92 0.87 0.88]
+[0.9  0.87 0.9 ]
 ```
 
 ## Read what the model learned

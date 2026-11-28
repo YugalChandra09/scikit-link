@@ -126,6 +126,14 @@ def test_clustering_tree_defines_clusters_with_questions_about_orders():
         .fit(X)
         .inertia_
     )
+    # The samples are described as by a k-means with the same parameters,
+    # without conditional aggregates, so that the two inertias compare.
+    kmeans = RelationalKMeans(
+        database, n_clusters=3, max_categories=32, random_state=0, **ENTITY
+    ).fit(X)
+    np.testing.assert_array_equal(
+        tree.embedding_feature_names_, kmeans.embedding_feature_names_
+    )
 
 
 def test_clustering_tree_weights_are_repeated_rows_with_categories():

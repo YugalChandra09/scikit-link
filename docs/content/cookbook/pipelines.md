@@ -58,7 +58,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.802
+0.945
 ```
 
 ## A linear model with missing values
@@ -219,7 +219,7 @@ print(f"{scores.mean():.3f}")
 
 <!-- output -->
 ```text
-0.671
+0.780
 ```
 
 ## Customers similar to a given one

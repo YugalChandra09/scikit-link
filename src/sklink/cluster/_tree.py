@@ -188,12 +188,18 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
         the features that describe the samples.
     max_lookup_depth : int, default=1
         Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read (see the tree).
+        the columns its conditions read and that are aggregated like the
+        columns of the path's last table, such as
+        ``mean(orders.order_items.products.price)``, in the questions and in
+        the features that describe the samples (see the tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates, in the questions and in
         the features that describe the samples.
     max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+        Conditions learned inside an aggregate: 0, 1 or 2. The default is 1,
+        not 2 as in the supervised trees: a clustering tree is read as a
+        description of its clusters, and one condition per aggregate keeps
+        its questions short.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -225,8 +231,8 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
         samples with the same features: same ``primitives``,
         ``max_relationship_depth``, ``max_lookup_depth``, ``max_categories``
         (whose default differs, 32 here and 10 there) and ``n_components``,
-        with ``conditional``, ``windows``, ``include`` and ``exclude`` of the
-        k-means left at their defaults.
+        with ``conditional`` (``False``, as here), ``windows``, ``include`` and
+        ``exclude`` of the k-means left at their defaults.
     leaf_to_cluster_ : ndarray of shape (node_count,)
         Cluster of every node of ``tree_``, ``-1`` for split nodes. Clusters
         are numbered in the order in which
@@ -402,8 +408,12 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
                 "samples of positive weight."
             )
         context = begin_fit_task(self, X, None, sample_weight, max_subtasks=None)
+        # Without conditional aggregates, as the k-means describes the samples
+        # by default: many correlated columns would dominate the distances.
         featurizer = RelationalFeaturizer(
-            **featurizer_params(self, _FEATURIZER_PARAMS), passthrough=True
+            **featurizer_params(self, _FEATURIZER_PARAMS),
+            conditional=False,
+            passthrough=True,
         )
         featurizer._check_params()
         featurizer._validate_X(X, reset=True)
@@ -428,7 +438,7 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
             None,
             params,
             check_random_state(self.random_state),
-            sizes=w,
+            sizes=w / data.weight_unit,
             observer=_NodeTasks(self, context),
         )
         self.tree_ = tree

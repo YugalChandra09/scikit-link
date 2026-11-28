@@ -547,10 +547,14 @@ class _Candidate:
     gain: float
     depth: int
     n_conditions: int
-    name: str
+    # The canonical name (None: formatted from the expression when first
+    # read) and the expression or what builds it when first read. Conditions
+    # on many categories are long to build and to name, and most candidates
+    # are neither chosen nor compared by name.
+    _name: str | None
     threshold: float
     missing_left: bool
-    expression: Expression
+    _expression: Expression | Callable[[], Expression]
     compute: Callable[[], Array]
     categorical: bool = False
     left_categories: tuple[int, ...] = ()
@@ -560,6 +564,18 @@ class _Candidate:
     conds: tuple[_Cond, ...] = ()
     binned: bool = False
     refined: bool = False
+
+    @property
+    def expression(self) -> Expression:
+        if not isinstance(self._expression, Expression):
+            self._expression = self._expression()
+        return self._expression
+
+    @property
+    def name(self) -> str:
+        if self._name is None:
+            self._name = self.expression.name
+        return self._name
 
     def order(self) -> tuple[Any, ...]:
         return (self.depth, self.n_conditions, self.name, self.threshold)
@@ -573,6 +589,43 @@ def _better(a: _Candidate, b: _Candidate | None, tol: float) -> bool:
     if a.gain < b.gain - tol:
         return False
     return a.order() < b.order()
+
+
+def _leading(
+    gains: Sequence[float],
+    k: int,
+    tol: float,
+    key: Callable[[int], Any] | None = None,
+) -> list[int]:
+    """Return the indices of the ``k`` largest gains, largest first.
+
+    Gains within ``tol`` of the largest remaining one are tied, because gains
+    equal in exact arithmetic differ by rounding, which depends on the order
+    of the sums (weighted samples against repeated ones, NumPy against Numba
+    kernels). The first tied index wins, or the one with the smallest
+    ``key(index)``.
+    """
+    chosen: list[int] = []
+    left = list(range(len(gains)))
+    while left and len(chosen) < k:
+        top = max(gains[i] for i in left)
+        tied = [i for i in left if gains[i] >= top - tol]
+        pick = tied[0] if key is None or len(tied) == 1 else min(tied, key=key)
+        chosen.append(pick)
+        left.remove(pick)
+    return chosen
+
+
+def _top_index(gain: np.ndarray, tol: float) -> int:
+    """Index of the largest gain, the first of those within ``tol`` of it.
+
+    Returns the first index when no gain is finite.
+    """
+    finite = np.isfinite(gain)
+    if not finite.any():
+        return 0
+    top = float(gain[finite].max())
+    return int(np.flatnonzero(finite & (gain >= top - tol))[0])
 
 
 # A recorded candidate: canonical name, threshold, left codes, missing side,
@@ -771,7 +824,7 @@ class _Builder:
     params: GrowParams
     rng: np.random.Generator | np.random.RandomState
     entity: str | None
-    sizes: Array  # multiplicity of each sample (sample weight or bootstrap count)
+    sizes: Array  # multiplicity of each sample (see grow_tree)
     histograms: _HistogramStore
     expressions: dict[str, int] = field(default_factory=dict)
     expression_list: list[Expression] = field(default_factory=list)
@@ -804,14 +857,24 @@ class _Builder:
 
     # ------------------------------------------------------------ helpers
     def is_small(self, samples: np.ndarray) -> bool:
-        """Whether a node is scored exactly by sorting (see ``_SORT_LIMIT``)."""
-        if len(samples) > _SORT_LIMIT:
-            return False
+        """Whether a node is scored exactly by sorting (see ``_SORT_LIMIT``).
+
+        Both its distinct samples (repeated rows count once) and their total
+        size must be within the limit, so that integer weights and repeated
+        rows, and weights of any scale, take the same path.
+        """
         # Asked several times per node: the answer for the last node is kept.
         last = self._small
         if last is not None and last[0] is samples:
             return last[1]
-        small = float(self.sizes[samples].sum()) <= _SORT_LIMIT
+        # A relative margin: sizes in units of the mean weight (see grow_tree)
+        # summed in another order must not move a node across the limit.
+        small = float(self.sizes[samples].sum()) <= _SORT_LIMIT * (1 + 1e-9)
+        if small and len(samples) > _SORT_LIMIT:
+            groups = self.data.sample_groups
+            small = groups is not None and (
+                np.unique(groups[samples]).size <= _SORT_LIMIT
+            )
         self._small = (samples, small)
         return small
 
@@ -1019,16 +1082,19 @@ class _Builder:
             derived.extend(
                 self.family_candidates(f, family, node, stats, parent_cost, allowed)
             )
-        derived.sort(key=lambda c: (-c.gain, c.order()))
         n_refine = 1 if self.is_small(samples) else p.n_refine
-        for candidate in derived[:n_refine]:
+        chosen = _leading(
+            [c.gain for c in derived], n_refine, tol, lambda i: derived[i].order()
+        )
+        for candidate in (derived[i] for i in chosen):
             refined = self.refine(candidate, samples, stats, parent_cost)
             if pool is not None:
                 pool.append(refined)
             if _better(refined, best, tol):
                 best = refined
         if pool is not None:
-            pool.extend(derived[n_refine:])
+            refined_ones = set(chosen)
+            pool.extend(c for i, c in enumerate(derived) if i not in refined_ones)
         if best is None or not np.isfinite(best.gain):
             return None
         return best
@@ -1170,6 +1236,7 @@ class _Builder:
                 min_samples_leaf=p.min_samples_leaf,
                 min_weight_leaf=p.min_weight_leaf,
                 classification=p.classification,
+                sizes=self.sizes[samples],
             )
             if not np.isfinite(result.gain):
                 continue
@@ -1207,6 +1274,8 @@ class _Builder:
         prims = _prim_keys(family, allowed)
         if not prims or rows.size == 0:
             return []
+        # Gains closer than this are tied (see _leading).
+        tol = 1e-12 * max(1.0, abs(parent_cost))
         best: dict[
             tuple[str, int | None], tuple[float, tuple[_Cond, ...], float, bool]
         ] = {}
@@ -1238,7 +1307,7 @@ class _Builder:
                 store.keep(node, f, scan.hists)
             conds = scan.conds
             for key, (gain, cuts, missing_left) in scan.scores.items():
-                i = int(np.argmax(gain))
+                i = _top_index(gain, tol)
                 if np.isfinite(gain[i]) and (key not in best or gain[i] > best[key][0]):
                     best[key] = (
                         float(gain[i]),
@@ -1251,15 +1320,14 @@ class _Builder:
                         if np.isfinite(g):
                             first.setdefault(cond, []).append((float(g), key))
         if p.max_conditions >= 2 and first:
-            ranked = sorted(first.items(), key=lambda item: -max(g for g, _ in item[1]))
+            candidates = list(first.items())
             width = 1 if self.is_small(samples) else p.beam_width
-            for cond1, scored in ranked[:width]:
+            beam = _leading([max(g for g, _ in s) for _, s in candidates], width, tol)
+            for cond1, scored in (candidates[b] for b in beam):
                 # The second condition is searched for the primitives that did best
                 # with the first one, plus count (which also gives exists).
-                scored.sort(key=lambda t: -t[0])
-                keys = list(
-                    dict.fromkeys([k for _, k in scored[:2]] + [("count", None)])
-                )
+                top = [scored[t][1] for t in _leading([g for g, _ in scored], 2, tol)]
+                keys = list(dict.fromkeys([*top, ("count", None)]))
                 keys = [k for k in keys if k in prims]
                 mask = _condition_mask(family.cond[cond1[0]], cond1, rows)
                 sub_rows, sub_local = rows[mask], local[mask]
@@ -1268,19 +1336,21 @@ class _Builder:
                         family, sub_rows, sub_local, samples, parent_cost, specs, keys
                     )
                     conds = scan.conds
+                    repeated = np.array([cond == cond1 for cond in conds], dtype=bool)
                     for key, (gain, cuts, missing_left) in scan.scores.items():
-                        for i in np.argsort(-gain, kind="stable")[:2]:
-                            if not np.isfinite(gain[i]) or conds[i] == cond1:
-                                continue
-                            if key not in best or gain[i] > best[key][0]:
-                                pair = tuple(sorted((cond1, conds[i])))
-                                best[key] = (
-                                    float(gain[i]),
-                                    pair,
-                                    float(cuts[i]),
-                                    bool(missing_left[i]),
-                                )
-                            break
+                        second = np.where(repeated, -np.inf, gain)
+                        i = _top_index(second, tol)
+                        if not np.isfinite(second[i]):
+                            continue
+                        # A pair replaces a condition alone only for a clearly
+                        # larger gain, not for a rounding difference.
+                        if key not in best or gain[i] > best[key][0] + tol:
+                            best[key] = (
+                                float(gain[i]),
+                                tuple(sorted((cond1, conds[i]))),
+                                float(cuts[i]),
+                                bool(missing_left[i]),
+                            )
         out = []
         for (prim, agg), (top_gain, top_conds, threshold, top_missing) in best.items():
             out.append(
@@ -1312,7 +1382,8 @@ class _Builder:
         *,
         binned: bool = True,
     ) -> _Candidate:
-        expression = self.family_expression(family, prim, agg, conds, binned=binned)
+        def expression() -> Expression:
+            return self.family_expression(family, prim, agg, conds, binned=binned)
 
         def compute() -> Array:
             return _family_values(family, samples, prim, agg, conds, binned=binned)
@@ -1321,7 +1392,7 @@ class _Builder:
             gain,
             family.path.depth,
             len(conds),
-            expression.name,
+            None,
             threshold,
             missing_left,
             expression,
@@ -1351,6 +1422,9 @@ class _Builder:
                     value = value.item()
             else:
                 value = float(column.edges[int(k)]) if binned else float(k)
+                if column.ranked is not None:
+                    where.append(column.ranked_condition(op, value))
+                    continue
             where.append(Condition(column.name, op, value, column.lookup))  # type: ignore[arg-type]
         column_name = family.aggs[agg].name if agg is not None else None
         return Aggregate(prim, family.path, column_name, tuple(where))
@@ -1746,7 +1820,8 @@ class _Builder:
                 [key],
             )
             fine_gain = scan.scores[key][0]
-            j = int(np.argmax(fine_gain))
+            # The smallest of the tied cuts, whatever the rounding.
+            j = _top_index(fine_gain, 1e-12 * max(1.0, abs(parent_cost)))
             if np.isfinite(fine_gain[j]):
                 conds[i] = (c, op, self._short_condition(column, float(fine[j])))
         exact_conds = tuple(sorted((c, op, k) for c, op, k in conds))
@@ -1947,11 +2022,13 @@ def grow_tree(
     ``stats`` holds the criterion channels of each training sample, already
     multiplied by its weight. Samples may repeat (bootstrap) only through their
     weights, never through ``samples``. ``sizes`` is how many rows each sample
-    stands for (its sample weight, or its bootstrap count), without class
-    weights; it defaults to the criterion weight. It weighs the samples where
-    the search depends on their distribution, so that integer weights grow the
-    tree of repeated rows. ``observer``, when given, follows the growth node by
-    node and can stop it (see :class:`NodeObserver`).
+    stands for, without class weights: its bootstrap count, or its sample
+    weight divided by ``TrainingData.weight_unit``, so
+    that the scale of the weights changes nothing. It defaults to the
+    criterion weight. It weighs the samples where the search depends on their
+    distribution, so that integer weights grow the tree of repeated rows.
+    ``observer``, when given, follows the growth node by node and can stop it
+    (see :class:`NodeObserver`).
     """
     builder, samples = _builder(
         data, stats, labels, params, rng, samples, sizes, _HELD_HISTOGRAM_BYTES
@@ -1963,15 +2040,18 @@ def grow_tree(
 
 
 def grow_trees(
-    data: TrainingData,
+    data: TrainingData | Sequence[TrainingData],
     trees: Sequence[
         tuple[Array, npt.NDArray[np.int64] | None, GrowParams, int, Array | None]
     ],
 ) -> list[tuple[RelationalTree, list[Expression]]]:
-    """Grow several trees on the same data at once.
+    """Grow several trees at once, on the same data or on one data each.
 
     Each tree is ``(stats, labels, params, seed, sizes)`` as for
-    :func:`grow_tree`, with ``np.random.RandomState(seed)``. The trees grow
+    :func:`grow_tree`, with ``np.random.RandomState(seed)``. ``data`` is
+    shared by the trees or, as a sequence, holds the data of each tree, such
+    as categories ranked on its samples (see
+    :func:`~sklink.tree._data.rank_categories`). The trees grow
     side by side: at every step each one searches its next node, and the
     numeric base columns of all these nodes are scored in one batch (see
     :func:`~sklink.tree._splitter.best_numeric_blocks`). Each tree takes the
@@ -1983,13 +2063,16 @@ def grow_trees(
         return []
     criterion = trees[0][2].criterion
     budget = _HELD_HISTOGRAM_BYTES // len(trees)
+    per_tree = [data] * len(trees) if isinstance(data, TrainingData) else data
     builders = []
     growths = []
-    for stats, labels, params, seed, sizes in trees:
+    for tree_data, (stats, labels, params, seed, sizes) in zip(
+        per_tree, trees, strict=True
+    ):
         if params.criterion is not criterion:
             raise ValueError("Trees grown together share their criterion.")
         builder, samples = _builder(
-            data,
+            tree_data,
             stats,
             labels,
             params,

@@ -302,6 +302,70 @@ def _time_since(last: bool):  # type: ignore[no-untyped-def]
     return kernel
 
 
+def _row_seconds(ctx: KernelContext, name: str) -> np.ndarray:
+    if ctx.row_seconds is None:
+        raise ValueError(
+            f"{name} needs temporal mode (time=...) and a time column on the "
+            "aggregated table."
+        )
+    return ctx.row_seconds
+
+
+def _at_time_extreme(latest: bool):  # type: ignore[no-untyped-def]
+    def kernel(
+        group: np.ndarray,
+        values: np.ndarray,
+        n: int,
+        params: Mapping[str, Any],
+        ctx: KernelContext,
+    ) -> Result:
+        seconds = _row_seconds(ctx, "last" if latest else "first")
+        out = np.full(n, np.nan)
+        missing = np.ones(n, dtype=bool)
+        known = ~np.isnan(seconds)
+        group, values, seconds = group[known], values[known], seconds[known]
+        if group.size == 0:
+            return out, missing
+        # Per group, the latest (or earliest) row first; rows at the same time
+        # are ordered by value, so that the smallest one is taken.
+        order = np.lexsort((values, -seconds if latest else seconds, group))
+        g = group[order]
+        first = np.ones(g.size, dtype=bool)
+        first[1:] = g[1:] != g[:-1]
+        out[g[first]] = values[order][first]
+        missing[g[first]] = False
+        return out, missing
+
+    return kernel
+
+
+def _trend(
+    group: np.ndarray,
+    values: np.ndarray,
+    n: int,
+    params: Mapping[str, Any],
+    ctx: KernelContext,
+) -> Result:
+    seconds = _row_seconds(ctx, "trend")
+    known = ~np.isnan(seconds)
+    group, values = group[known], values[known]
+    days = seconds[known] / _SECONDS_PER_DAY
+    count = _counts(group, n)
+    safe = np.where(count > 0, count, 1.0)
+    # Centre on each group's means: days since the epoch are large numbers.
+    mean_t = np.bincount(group, weights=days, minlength=n) / safe
+    mean_v = np.bincount(group, weights=values, minlength=n) / safe
+    dt = days - mean_t[group]
+    dv = values - mean_v[group]
+    sxx = np.bincount(group, weights=dt * dt, minlength=n)
+    sxy = np.bincount(group, weights=dt * dv, minlength=n)
+    # Rows less than a second apart in total carry no trend.
+    missing = (count < 2) | (sxx <= (1.0 / _SECONDS_PER_DAY) ** 2)
+    out = np.full(n, np.nan)
+    out[~missing] = sxy[~missing] / sxx[~missing]
+    return out, missing
+
+
 _NUM = frozenset({"numeric"})
 _ROWS = frozenset({"rows"})
 _BUILTINS: list[tuple[Primitive, Any]] = [
@@ -364,6 +428,32 @@ _BUILTINS: list[tuple[Primitive, Any]] = [
             requires_time=True,
         ),
         _time_since(False),
+    ),
+    (
+        Primitive(
+            "last",
+            frozenset({"numeric", "categorical", "boolean"}),
+            "same",
+            "missing",
+            False,
+            requires_time=True,
+        ),
+        _at_time_extreme(True),
+    ),
+    (
+        Primitive(
+            "first",
+            frozenset({"numeric", "categorical", "boolean"}),
+            "same",
+            "missing",
+            False,
+            requires_time=True,
+        ),
+        _at_time_extreme(False),
+    ),
+    (
+        Primitive("trend", _NUM, "numeric", "missing", False, requires_time=True),
+        _trend,
     ),
 ]
 

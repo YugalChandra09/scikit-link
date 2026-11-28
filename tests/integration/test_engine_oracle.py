@@ -3,7 +3,7 @@
 The oracle (``tests/conftest.py``) follows relationships one row at a time in
 plain Python; it shares no code with the vectorized engine. Every default
 primitive, the optional ones (``median``, ``quantile``, ``entropy``,
-``proportion``) and every condition operator are compared on small databases
+``proportion``, ``first``) and every condition operator are compared on small databases
 with the edge cases of PRIM-04 to PRIM-06: entities without children,
 all-missing columns, mode ties, a single row for ``std``, duplicated and unknown
 keys, composite keys, a three-hop path through a dimension and temporal mode
@@ -132,7 +132,12 @@ def test_default_featurizer_matches_oracle_temporal(temporal_db, oracle, expecte
 
     names = list(featurizer.get_feature_names_out())
     primitives = {getattr(e, "primitive", None) for e in featurizer.expressions_}
-    assert primitives >= DEFAULT_PRIMITIVES | {"time_since_last", "time_since_first"}
+    assert primitives >= DEFAULT_PRIMITIVES | {
+        "time_since_last",
+        "time_since_first",
+        "last",
+        "trend",
+    }
     assert "mean(orders.amount|30d)" in names
     assert "count(orders.order_items|90d)" in names
     assert_matches_oracle(
@@ -241,6 +246,11 @@ def test_engine_conditions_and_optional_primitives_match_oracle(
             "median(orders.amount|90d)",
             "proportion(orders[channel == 'web']|90d)",
             "time_since_last(orders.order_items.added_at)",
+            "first(orders.amount)",
+            "first(orders.channel)",
+            "last(orders.channel|90d)",
+            "last(orders.order_items.quantity)",
+            "trend(orders.amount[channel == 'web'])",
         ]
     expressions = [parse(n, temporal_db.schema, entity="customers") for n in names]
     keys = [*KEYS, 1]

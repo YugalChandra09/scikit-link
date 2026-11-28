@@ -54,11 +54,11 @@ print(importances.head(5).round(3))
 
 <!-- output -->
 ```text
-x_root_1                                                         0.216
-proportion(orders[type == 'pickup'])                             0.030
-mean(orders.amount[amount > 88.84 & type == 'express'])          0.013
-proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])    0.013
-exists(orders[amount > 100.2 & type == 'express'])               0.013
+x_root_1                                                          0.221
+proportion(orders[type == 'pickup'])                              0.029
+mean(orders.amount[amount > 89.42 & type == 'express'])           0.024
+proportion(orders[noise_child_2 <= 1.6295 & type == 'pickup'])    0.024
+proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])     0.020
 Name: importance, dtype: float64
 ```
 
@@ -86,7 +86,7 @@ customers: customer_id, x_root_0, x_root_1, noise_root_0, noise_root_1
 order_items: order_id, product_id, quantity
 orders: order_id, customer_id, type, amount, noise_child_0, noise_child_1, noise_child_2
 products: product_id, category, price
-mean(orders.noise_child_2[amount <= 103.5 & type == 'pickup'])
+proportion(orders[noise_child_2 <= 1.6295 & type == 'pickup'])
 ```
 
 ## Most important featurizer columns
@@ -158,11 +158,11 @@ print(pd.DataFrame(rows))
 
 <!-- output -->
 ```text
-   customer_id  probability                       most_used_split
-0            0          1.0                              x_root_1
-1            1          0.1                              x_root_1
-2            2          1.0  proportion(orders[type == 'pickup'])
-3            3          1.0  proportion(orders[type == 'pickup'])
+   customer_id  probability most_used_split
+0            0        0.967        x_root_1
+1            1        0.067        x_root_1
+2            2        1.000        x_root_1
+3            3        1.000        x_root_1
 ```
 
 ## Rules to JSON

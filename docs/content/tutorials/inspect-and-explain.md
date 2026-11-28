@@ -121,8 +121,8 @@ for by in ["table", "primitive"]:
 
 <!-- output -->
 ```text
-table {'orders': 0.76, 'customers': 0.23, 'order_items': 0.01}
-primitive {'mean': 0.43, 'attribute': 0.23, 'proportion': 0.22, 'sum': 0.05}
+table {'orders': 0.74, 'customers': 0.24, 'order_items': 0.01}
+primitive {'mean': 0.4, 'attribute': 0.24, 'proportion': 0.23, 'exists': 0.05}
 ```
 
 Grouping by table credits about three quarters of the total to expressions ending at
@@ -190,9 +190,9 @@ prediction: 1 [0.006, 0.994]
   proportion(orders[noise_child_2 > -1.6165 & type == 'pickup']) = 0.44 -> right
   mean(orders.amount[amount > 82.94 & type == 'express']) = 108.11 -> right
   mean(orders.amount[amount <= 77.66]) = 60.73 -> left
-  0.07 x_root_1 (10 trees)
-  0.05 proportion(orders[type == 'pickup']) (6 trees)
-  0.03 proportion(orders[noise_child_2 <= 1.428 & type == 'pickup']) (2 trees)
+  0.06 x_root_1 (10 trees)
+  0.04 proportion(orders[type == 'pickup']) (5 trees)
+  0.03 mean(orders.amount[amount > 89.42 & type == 'express']) (2 trees)
 ```
 
 The customer's first value, `0.44`, takes the right branch because it exceeds

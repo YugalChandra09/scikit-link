@@ -138,7 +138,7 @@ print(list(featurizer.get_feature_names_out())[:5])
 
 <!-- output -->
 ```text
-(200, 11)
+(200, 17)
 ['region', 'count(orders)', "count(orders[type == 'express'])", "count(orders[type == 'pickup'])", "count(orders[type == 'standard'])"]
 ```
 

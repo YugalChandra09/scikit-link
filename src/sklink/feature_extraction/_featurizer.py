@@ -77,7 +77,9 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
     max_lookup_depth : int, default=1
         Maximum number of many-to-one hops from the rows of a path to the
         columns that its category conditions read, such as
-        ``count(orders.order_items[products.category == 'toys'])``. These
+        ``count(orders.order_items[products.category == 'toys'])``, and that
+        are aggregated like the columns of the path's last table, such as
+        ``mean(orders.order_items.products.price)``. These
         lookups reach one row per row and do not count towards
         ``max_relationship_depth``. They continue only the paths of exactly
         ``max_relationship_depth`` hops, since shorter paths already reach
@@ -85,10 +87,21 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         ``allow_reverse_paths=True``. ``0`` keeps conditions on the last table
         of the path.
     primitives : "default" or list of str, default="default"
-        Aggregations to apply. ``"default"`` picks them from each column's type.
-    conditional : bool, default=False
-        Also aggregate numeric columns over the rows of each frequent category,
-        such as ``mean(orders.amount[type == 'express'])``.
+        Aggregations to apply. ``"default"`` picks them from each column's type;
+        in temporal mode, numeric columns of tables with a time column also get
+        ``last`` (the latest non-missing value among the rows visible at the
+        cutoff) and ``trend`` (the least-squares slope of the value over time,
+        per day).
+    conditional : bool, default=True
+        Also aggregate the numeric columns of a table with ``mean`` and ``sum``
+        (those of them that a list of ``primitives`` names) over the rows of
+        each category of its categorical columns and of the columns its rows
+        look up (see ``max_lookup_depth``), such as
+        ``sum(orders.amount[type == 'express'])``. Only columns with at most
+        ``max_categories`` categories among the rows reachable from the
+        training samples get them, so that high-cardinality columns do not
+        multiply the catalog. Pass ``False`` for a smaller catalog on wide
+        tables.
     max_categories : int, default=10
         Number of most frequent categories per categorical column that get their
         own ``count`` and ``proportion`` features.
@@ -169,7 +182,7 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        conditional: bool = False,
+        conditional: bool = True,
         max_categories: int = 10,
         max_features: int | None = None,
         windows: Sequence[str | dt.timedelta | np.timedelta64] | None = None,
@@ -332,8 +345,8 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
                 raise ValueError(
                     f"The catalog has {len(catalog)} expressions, more than "
                     f"max_features={self.max_features}. Reduce "
-                    "max_relationship_depth or max_categories, or narrow it with "
-                    "include/exclude."
+                    "max_relationship_depth, max_lookup_depth or max_categories, "
+                    "pass conditional=False, or narrow it with include/exclude."
                 )
             types = self._output_types(database, catalog)
             # Only categorical outputs learn something from values (their

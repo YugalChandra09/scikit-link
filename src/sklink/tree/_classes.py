@@ -59,7 +59,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -173,6 +173,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         database: Database | None,
         rows: np.ndarray,
         sample_weight: np.ndarray,
+        target: np.ndarray | None = None,
     ) -> TrainingData:
         """Compute the training data of the samples ``rows`` (shared by all trees).
 
@@ -210,6 +211,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
                 max_conditions=int(self.max_conditions) if relational else 0,
                 max_lookup_depth=int(self.max_lookup_depth),
                 sample_weight=sample_weight,
+                target=target,
             )
 
         if database is None:
@@ -317,7 +319,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
             labels,
             params,
             rng,
-            sizes=sizes,
+            sizes=sizes / data.weight_unit,
             observer=_NodeTasks(self, context),
         )
         self.tree_ = tree
@@ -508,13 +510,19 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
         lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. ``0`` keeps conditions on the last table of the path.
-        A numeric column of a looked-up table gets
-        ``max(2, max_condition_bins // 4)`` candidate cuts.
+        as hops of it. The columns of the looked-up tables are also
+        aggregated without conditions, such as
+        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
+        and aggregates on the last table of the path. A numeric column of a
+        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
+        cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature, as quantiles of the training samples.
     max_condition_bins : int, default=32
@@ -522,7 +530,18 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         quarter of it, at least 2, for a column of a looked-up table (see
         ``max_lookup_depth``).
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. In regression
+        and binary classification, a categorical column with more categories
+        among the reachable rows also gets conditions on sets of categories:
+        its categories are ranked once, in ``fit``, by the mean target of the
+        training samples whose rows have them (shrunk towards the overall
+        mean, so that rare categories rank in the middle), and a condition
+        keeps the categories on one side of a cut of that ranking, such as
+        ``count(orders[merchant in ('m017', 'm203', ...)])``. Categories
+        that the rows of fewer than 5 training entities have are not ranked
+        (an entity counts once, at any number of cutoffs and with any
+        weight), so that a column of identifiers does not sort the samples
+        by their own target.
     record_candidates : int, default=5
         Number of best questions kept for each split node, the one it asks
         first, in ``tree_.candidates``; :func:`sklink.inspection.export_dict`
@@ -567,6 +586,19 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
 
     Notes
     -----
+    A categorical feature, such as ``mode(orders.merchant)`` or a categorical
+    column of ``X``, splits on a set of its categories: those of the node are
+    ordered by their mean target and the set is a prefix of that order, as in
+    scikit-learn's ``HistGradientBoostingClassifier``. As there, a category
+    that fewer than 10 samples of the node have is not ordered and goes
+    right, as a category that no sample of the node has does: ordered by
+    their own targets, categories of one or two samples each would give a
+    split that only memorizes them. Sample weights count here, and in the
+    smoothing of ranked categories, in units of their mean over the distinct
+    training samples (samples with the same entity, cutoff and columns of
+    ``X`` are one): integer weights count as repeated rows, and normalized
+    weights or ``class_weight`` change nothing.
+
     With scikit-learn 1.9 or later the tree supports scikit-learn's
     experimental callbacks: set them with ``set_callbacks``, for example
     :class:`sklearn.callback.ProgressBar`. The ``"fit"`` task has one subtask
@@ -618,7 +650,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -676,7 +708,9 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             Sample weights; a sample's weight does not depend on its number
             of related rows. Integer weights give the tree of ``X`` with rows
             repeated, bins included, and a row of weight zero is ignored as if
-            it were not in ``X``.
+            it were not in ``X``. Where the search counts samples (see
+            Notes), weights count in units of their mean per distinct
+            sample, so that scaling all of them changes nothing.
 
         Returns
         -------
@@ -694,7 +728,13 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         if self.class_weight is not None:
             weight = weight * compute_sample_weight(self.class_weight, y)
         rows = np.flatnonzero(weight > 0)
-        data = self._training_data(validated, database, rows, sample_weight[rows])
+        data = self._training_data(
+            validated,
+            database,
+            rows,
+            sample_weight[rows],
+            target=ranking_target(y[rows], self.classes_),
+        )
         codes = codes.astype(np.int64)[rows]
         stats = np.zeros((rows.size, self.n_classes_))
         stats[np.arange(rows.size), codes] = weight[rows]
@@ -798,13 +838,19 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
         lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. ``0`` keeps conditions on the last table of the path.
-        A numeric column of a looked-up table gets
-        ``max(2, max_condition_bins // 4)`` candidate cuts.
+        as hops of it. The columns of the looked-up tables are also
+        aggregated without conditions, such as
+        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
+        and aggregates on the last table of the path. A numeric column of a
+        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
+        cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -812,7 +858,18 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         quarter of it, at least 2, for a column of a looked-up table (see
         ``max_lookup_depth``).
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. In regression
+        and binary classification, a categorical column with more categories
+        among the reachable rows also gets conditions on sets of categories:
+        its categories are ranked once, in ``fit``, by the mean target of the
+        training samples whose rows have them (shrunk towards the overall
+        mean, so that rare categories rank in the middle), and a condition
+        keeps the categories on one side of a cut of that ranking, such as
+        ``count(orders[merchant in ('m017', 'm203', ...)])``. Categories
+        that the rows of fewer than 5 training entities have are not ranked
+        (an entity counts once, at any number of cutoffs and with any
+        weight), so that a column of identifiers does not sort the samples
+        by their own target.
     record_candidates : int, default=5
         Number of best questions kept for each split node, the one it asks
         first, in ``tree_.candidates``. ``0`` keeps none.
@@ -850,8 +907,11 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
 
     Notes
     -----
-    With scikit-learn 1.9 or later, ``set_callbacks`` follows the fit node by
-    node, as described for :class:`RelationalDecisionTreeClassifier`.
+    Categorical features split on sets of categories, and a category that
+    fewer than 10 samples of the node have goes right, as described for
+    :class:`RelationalDecisionTreeClassifier`. With scikit-learn 1.9 or
+    later, ``set_callbacks`` follows the fit node by node, as described
+    there too.
     """
 
     _classification = False
@@ -874,7 +934,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -926,7 +986,9 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             Sample weights; a sample's weight does not depend on its number
             of related rows. Integer weights give the tree of ``X`` with rows
             repeated, bins included, and a row of weight zero is ignored as if
-            it were not in ``X``.
+            it were not in ``X``. Where the search counts samples (see
+            Notes), weights count in units of their mean per distinct
+            sample, so that scaling all of them changes nothing.
 
         Returns
         -------
@@ -938,7 +1000,9 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         y = _check_target(y, validated.n_samples, numeric=True)
         weight = self._check_sample_weight(sample_weight, validated.n_samples)
         rows = np.flatnonzero(weight > 0)
-        data = self._training_data(validated, database, rows, weight[rows])
+        data = self._training_data(
+            validated, database, rows, weight[rows], target=ranking_target(y[rows])
+        )
         stats, offset = regression_stats(y[rows], weight[rows])
         self._fit_tree(
             validated, database, data, stats, None, weight[rows], weight[rows], context
@@ -1059,6 +1123,22 @@ def evaluate_expressions(
             column = np.where(masks[name], np.nan, column)
         out[:, j] = column[index]
     return out
+
+
+def ranking_target(
+    y: np.ndarray, classes: np.ndarray | None = None
+) -> npt.NDArray[np.float64] | None:
+    """Per-sample target that ranks the categories of high-cardinality columns.
+
+    The target itself in regression, the indicator of the second class in
+    binary classification, and ``None`` (no ranking) with more classes.
+    """
+    if classes is None:
+        return np.asarray(y, dtype=np.float64)
+    if len(classes) != 2:
+        return None
+    positive: npt.NDArray[np.float64] = (np.asarray(y) == classes[1]).astype(np.float64)
+    return positive
 
 
 def regression_stats(y: np.ndarray, weight: np.ndarray) -> tuple[np.ndarray, float]:

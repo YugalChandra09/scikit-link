@@ -122,7 +122,7 @@ print(
 <!-- output -->
 ```text
 temporal 0.998
-static   0.687
+static   0.699
 ```
 
 In this dataset, future orders deliberately follow a different pattern, and

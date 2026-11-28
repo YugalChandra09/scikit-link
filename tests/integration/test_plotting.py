@@ -86,15 +86,16 @@ def mixed():
 @pytest.fixture(scope="module")
 def models(mixed):
     db, X, y = mixed
+    # One learned condition per aggregate: the panels below read the
+    # categorical, missing-value and lookup splits these trees make with it.
+    common = {**RELATIONAL, "max_conditions": 1, "random_state": 0}
     return {
-        "tree": RelationalDecisionTreeClassifier(
-            db, **RELATIONAL, max_depth=5, random_state=0
-        ).fit(X, y),
-        "regressor": RelationalDecisionTreeRegressor(
-            db, **RELATIONAL, max_depth=4, random_state=0
-        ).fit(X, y + 0.5 * np.arange(len(y)) / len(y)),
+        "tree": RelationalDecisionTreeClassifier(db, max_depth=5, **common).fit(X, y),
+        "regressor": RelationalDecisionTreeRegressor(db, max_depth=4, **common).fit(
+            X, y + 0.5 * np.arange(len(y)) / len(y)
+        ),
         "forest": RelationalRandomForestClassifier(
-            db, **RELATIONAL, n_estimators=5, max_depth=3, random_state=0
+            db, n_estimators=5, max_depth=3, **common
         ).fit(X, y),
         "multiclass": _multiclass_tree(),
     }

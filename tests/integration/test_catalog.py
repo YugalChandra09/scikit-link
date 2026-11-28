@@ -5,7 +5,8 @@ snapshot, and nothing in it needs time. A-EXP-3 (EXP-14): the catalog of a
 fitted featurizer, written as JSON, is read in a new process and the engine
 gives the same matrix there. A-EXP-4 (PRIM-09): a primitive registered by an
 installed package through the ``sklink.primitives`` entry point is listed and
-used by a featurizer.
+used by a featurizer. A registered row primitive that requires time reads the
+time of each aggregated row, and only tables with a time column get it.
 """
 
 import json
@@ -15,10 +16,13 @@ import sys
 import textwrap
 
 import numpy as np
+import pytest
 
+from sklink.datasets import make_relational_classification
 from sklink.expressions import enumerate_expressions
 from sklink.feature_extraction import RelationalFeaturizer
-from sklink.primitives import get_primitive
+from sklink.primitives import Primitive, get_primitive, register_primitive
+from sklink.primitives import _registry as registry  # noqa: PLC2701
 
 KEYS = np.array([1, 2, 3, 4, 5, 6, 7, 8, 3]).reshape(-1, 1)
 
@@ -80,11 +84,96 @@ def test_default_catalog_of_the_static_shop(shop_db):
     for expression in expressions:
         primitive = getattr(expression, "primitive", None)
         assert primitive is None or not get_primitive(primitive).requires_time
+    # With lookups, the columns of the products that order items look up are
+    # aggregated too, as if at depth 3, and nothing else is added.
+    with_lookups = enumerate_expressions(
+        shop_db.schema,
+        entity="customers",
+        max_relationship_depth=2,
+        max_lookup_depth=1,
+    )
+    assert sorted(set(e.name for e in with_lookups) - set(DEFAULT_CATALOG)) == [
+        "max(orders.order_items.products.price)",
+        "mean(orders.order_items.products.price)",
+        "min(orders.order_items.products.price)",
+        "mode(orders.order_items.products.category)",
+        "nunique(orders.order_items.products.category)",
+        "std(orders.order_items.products.price)",
+        "sum(orders.order_items.products.price)",
+    ]
+    with pytest.raises(ValueError, match="max_lookup_depth must be >= 0"):
+        enumerate_expressions(
+            shop_db.schema,
+            entity="customers",
+            max_relationship_depth=2,
+            max_lookup_depth=-1,
+        )
     featurizer = RelationalFeaturizer(shop_db, entity="customers", key=0).fit(KEYS)
     names = [e.name for e in featurizer.expressions_]
-    assert set(DEFAULT_CATALOG) <= set(names)
+    assert {e.name for e in with_lookups} <= set(names)
     # The rest are the category conditions learned from the training rows.
-    assert all("[" in n for n in set(names) - set(DEFAULT_CATALOG))
+    assert all("[" in n for n in set(names) - {e.name for e in with_lookups})
+
+
+def _span(group, values, n, params, context):
+    """Days between the first and the last row of each group."""
+    seconds = context.row_seconds
+    first = np.full(n, np.inf)
+    last = np.full(n, -np.inf)
+    np.minimum.at(first, group, seconds)
+    np.maximum.at(last, group, seconds)
+    missing = ~np.isfinite(first)
+    return np.where(missing, np.nan, (last - first) / 86_400), missing
+
+
+def test_row_primitive_that_requires_time_reads_the_time_of_each_row(monkeypatch):
+    """PRIM-09, TIME-02: a registered row primitive with ``requires_time``
+    gets the time of each aggregated row in ``KernelContext.row_seconds``,
+    and a temporal catalog uses it only on tables with a time column: the
+    orders, not their order items."""
+    # No public API unregisters a primitive: the registry is restored after.
+    monkeypatch.setattr(registry, "_PRIMITIVES", dict(registry._PRIMITIVES))
+    monkeypatch.setattr(registry, "_KERNELS", dict(registry._KERNELS))
+    span = Primitive(
+        "span", frozenset({"rows"}), "numeric", "missing", False, requires_time=True
+    )
+    register_primitive(span, backends={"numpy": _span})
+    database, X, _ = make_relational_classification(
+        60, with_time=True, output="numpy", random_state=0
+    )
+    primitives = ["count", "span", "time_since_first", "time_since_last"]
+    names = {
+        e.name
+        for e in enumerate_expressions(
+            database.schema,
+            entity="customers",
+            max_relationship_depth=2,
+            primitives=primitives,
+            temporal=True,
+        )
+    }
+    assert "span(orders)" in names
+    assert "count(orders.order_items)" in names
+    assert "span(orders.order_items)" not in names
+    featurizer = RelationalFeaturizer(
+        database,
+        entity="customers",
+        key=0,
+        time=1,
+        primitives=primitives,
+        max_categories=0,
+    )
+    features = featurizer.fit_transform(X)
+    out = list(featurizer.get_feature_names_out())
+    assert "span(orders.order_items)" not in out
+    column = {name: features[:, out.index(name)] for name in out}
+    # The days from the first visible order to the last one.
+    expected = (
+        column["time_since_first(orders.created_at)"]
+        - column["time_since_last(orders.created_at)"]
+    )
+    assert np.isfinite(expected).sum() > 30
+    np.testing.assert_allclose(column["span(orders)"], expected, atol=1e-6)
 
 
 EVALUATE = """

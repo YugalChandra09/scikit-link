@@ -114,7 +114,7 @@ for max_lookup_depth in [0, 1]:
 
 <!-- output -->
 ```text
-0 0.525 mean(orders.noise_child_0[noise_child_2 <= 1.57])
+0 0.540 exists(orders.order_items[quantity <= 2.0 & quantity > 1.5])
 1 0.995 proportion(orders.order_items[products.category == 'toys'])
 ```
 
@@ -217,12 +217,12 @@ print(export_text(regressor, max_depth=1))
 <!-- output -->
 ```text
 count(orders[amount > 100.0 & type == 'express'])
-|--- count(orders[amount > 99.94 & type == 'express']) <= 2.000
-|   |--- mean(orders.amount[amount > 92.92 & type == 'express']) <= 100.000
+|--- count(orders[amount > 99.635 & type == 'express']) <= 2.000
+|   |--- exists(orders[amount > 100.03 & type == 'express']) <= 0.500
 |   |   |--- value: [-0.000]
-|   |--- mean(orders.amount[amount > 92.92 & type == 'express']) >  100.000
+|   |--- exists(orders[amount > 100.03 & type == 'express']) >  0.500
 |   |   |--- truncated branch of depth 2
-|--- count(orders[amount > 99.94 & type == 'express']) >  2.000
+|--- count(orders[amount > 99.635 & type == 'express']) >  2.000
 |   |--- count(orders[amount > 100.1 & type == 'express']) <= 5.500
 |   |   |--- truncated branch of depth 2
 |   |--- count(orders[amount > 100.1 & type == 'express']) >  5.500

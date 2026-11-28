@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 from collections import defaultdict
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from functools import partial
 from typing import Any, Literal
 
@@ -454,11 +455,13 @@ class NumpySession:
         params = dict(expression.params)
         categories = None
         if expression.column is None:
+            context = self._with_row_seconds(context, primitive, table, rows)
             out, missing = kernel(groups, None, resolved.n_groups, params, context)
         else:
             data = self.db._column(table, expression.column)
             present = ~data.missing[rows]
             g, r = groups[present], rows[present]
+            context = self._with_row_seconds(context, primitive, table, r)
             if data.semantic_type in {"id", "text"}:
                 _, codes = np.unique(data.values[r], return_inverse=True)
                 column = codes.astype(np.float64)
@@ -471,6 +474,30 @@ class NumpySession:
         missing = np.asarray(missing, dtype=bool)
         out[missing] = np.nan
         return out, missing, categories
+
+    def _with_row_seconds(
+        self,
+        context: KernelContext,
+        primitive: Primitive,
+        table: str,
+        rows: np.ndarray,
+    ) -> KernelContext:
+        """Add the time of each aggregated row for primitives that require time.
+
+        Only in temporal mode and on a table with a time column: the rows are
+        then visible at their group's cutoff, so none is missing a time.
+        """
+        time_column = self.db.schema.table(table).time_column
+        if (
+            not primitive.requires_time
+            or context.cutoff_seconds is None
+            or time_column is None
+        ):
+            return context
+        times = self.db._column(table, time_column)
+        seconds = times.values[rows].astype(np.float64) / _NS
+        seconds[times.missing[rows]] = np.nan
+        return replace(context, row_seconds=seconds)
 
     # ----------------------------------------------------------- tree support
     def child_block(

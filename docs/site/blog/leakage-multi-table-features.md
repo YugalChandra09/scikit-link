@@ -77,7 +77,7 @@ print(f"respects the cutoff: {cross_val_score(safe, X, y, cv=splits).mean():.3f}
 
 <!-- output -->
 ```text
-ignores the cutoff:  0.687
+ignores the cutoff:  0.699
 respects the cutoff: 0.998
 ```
 

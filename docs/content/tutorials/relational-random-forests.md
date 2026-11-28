@@ -109,8 +109,8 @@ for max_features in ["sqrt", 0.5]:
 
 <!-- output -->
 ```text
-sqrt 0.804
-0.5 0.908
+sqrt 0.824
+0.5 0.936
 ```
 
 In this run, trying more groups improved held-out accuracy. The earlier fit
@@ -205,7 +205,7 @@ print(f"test R² {regressor.score(X_r_test, y_r_test):.3f}")
 
 <!-- output -->
 ```text
-test R² 0.991
+test R² 0.993
 ```
 
 Classifiers handle any number of classes, as in scikit-learn: with three

@@ -110,16 +110,19 @@ def mixed():
 @pytest.fixture(scope="module")
 def models(mixed):
     db, X, targets = mixed
+    # One learned condition per aggregate keeps categorical splits on X and
+    # entity attributes in these small trees, which the checks below read.
+    common = {**RELATIONAL, "max_depth": 3, "max_conditions": 1, "random_state": 0}
     return {
-        "tree": RelationalDecisionTreeClassifier(
-            db, **RELATIONAL, max_depth=3, random_state=0
-        ).fit(X, targets["classes"]),
-        "regressor": RelationalDecisionTreeRegressor(
-            db, **RELATIONAL, max_depth=3, random_state=0
-        ).fit(X, targets["values"]),
-        "forest": RelationalRandomForestClassifier(
-            db, **RELATIONAL, n_estimators=5, max_depth=3, random_state=0
-        ).fit(X, targets["classes"]),
+        "tree": RelationalDecisionTreeClassifier(db, **common).fit(
+            X, targets["classes"]
+        ),
+        "regressor": RelationalDecisionTreeRegressor(db, **common).fit(
+            X, targets["values"]
+        ),
+        "forest": RelationalRandomForestClassifier(db, n_estimators=5, **common).fit(
+            X, targets["classes"]
+        ),
     }
 
 

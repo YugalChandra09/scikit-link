@@ -22,8 +22,8 @@ print("categorical columns get", default_primitives("categorical"))
 
 <!-- output -->
 ```text
-['all', 'any', 'count', 'entropy', 'exists', 'max', 'mean', 'median', 'min', 'mode', 'nunique', 'proportion', 'quantile', 'std', 'sum', 'time_since_first', 'time_since_last']
-numeric columns get ('sum', 'mean', 'min', 'max', 'std')
+['all', 'any', 'count', 'entropy', 'exists', 'first', 'last', 'max', 'mean', 'median', 'min', 'mode', 'nunique', 'proportion', 'quantile', 'std', 'sum', 'time_since_first', 'time_since_last', 'trend']
+numeric columns get ('sum', 'mean', 'min', 'max', 'std', 'last', 'trend')
 categorical columns get ('nunique', 'mode')
 ```
 

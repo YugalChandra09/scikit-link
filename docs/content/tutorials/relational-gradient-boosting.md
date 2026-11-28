@@ -54,7 +54,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 
 <!-- output -->
 ```text
-boosting 0.936
+boosting 0.948
 ```
 
 On the same split, the forest of that tutorial scores 0.928. Every tree has
@@ -78,9 +78,9 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 <!-- output -->
 ```text
   1 trees  test log loss 0.623
- 10 trees  test log loss 0.350
- 50 trees  test log loss 0.220
-100 trees  test log loss 0.210
+ 10 trees  test log loss 0.346
+ 50 trees  test log loss 0.216
+100 trees  test log loss 0.203
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -114,7 +114,7 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 
 <!-- output -->
 ```text
-79 of 500 trees, test 0.932
+98 of 500 trees, test 0.920
 ```
 
 `validation_score_` holds the validation loss after each tree.
@@ -135,11 +135,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.632
-customers    0.320
-noise_1      0.023
-order_items  0.013
-noise_0      0.011
+orders       0.624
+customers    0.330
+noise_1      0.022
+order_items  0.015
+noise_0      0.009
+products     0.000
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -171,11 +172,11 @@ print(f"class {sample['prediction']}")
 
 <!-- output -->
 ```text
-baseline +0.11
--0.96  proportion(orders[type == 'pickup']) = 0
-+0.87  x_root_0 = -2
-+0.68  x_root_1 = 0.698
-189 expressions, log-odds -2.47
+baseline +0.10
+-1.04  proportion(orders[type == 'pickup']) = 0
++0.88  x_root_0 = -2
++0.71  x_root_1 = 0.698
+167 expressions, log-odds -2.41
 class 0
 ```
 
@@ -221,7 +222,7 @@ print(f"{inside:.0%} of the test targets fall in the 10%-90% interval")
 
 <!-- output -->
 ```text
-73% of the test targets fall in the 10%-90% interval
+71% of the test targets fall in the 10%-90% interval
 ```
 
 The two quantiles are 80 percentage points apart, so about 80% of the

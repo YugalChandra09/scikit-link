@@ -63,10 +63,10 @@ print(names[[2, 7, 20, 40]])
 
 <!-- output -->
 ```text
-59
+126
 ['count(orders)' "count(orders[type == 'economy'])"
- 'min(orders.noise_child_2)'
- "count(orders.order_items[products.category == 'books'])"]
+ "mean(orders.amount[type == 'economy'])"
+ "mean(orders.noise_child_2[type == 'pickup'])"]
 ```
 
 `n_features_out_` is the size of the fitted catalog. Each name identifies an output
@@ -81,7 +81,8 @@ print(featurizer.categories_["mode(orders.type)"])
 
 <!-- output -->
 ```text
-['mode(orders.noise_child_1)' 'mode(orders.type)']
+['mode(orders.noise_child_1)' 'mode(orders.type)'
+ 'mode(orders.order_items.products.category)']
 ['economy' 'express' 'pickup' 'standard']
 ```
 
@@ -107,7 +108,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.621
+0.960
 ```
 
 Mean cross-validation accuracy is modest with the default features. The
@@ -136,7 +137,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.961
+0.960
 ```
 
 Mean accuracy rises sharply on this dataset. The extra columns give the model
@@ -177,10 +178,10 @@ for params in [
 
 <!-- output -->
 ```text
-{'max_relationship_depth': 1} 39
-{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 36
-{'max_relationship_depth': 2, 'include': ['*orders.amount*']} 5
-{'max_relationship_depth': 2, 'exclude': ['*noise*']} 37
+{'max_relationship_depth': 1} 87
+{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 67
+{'max_relationship_depth': 2, 'include': ['*orders.amount*']} 21
+{'max_relationship_depth': 2, 'exclude': ['*noise*']} 64
 ```
 
 ```python
@@ -198,7 +199,7 @@ except ValueError as error:
 
 <!-- output -->
 ```text
-The catalog has 59 expressions, more than max_features=20. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
+The catalog has 126 expressions, more than max_features=20. Reduce max_relationship_depth, max_lookup_depth or max_categories, pass conditional=False, or narrow it with include/exclude.
 ```
 
 ## Feature names

@@ -31,8 +31,8 @@ db, X, y = make_relational_classification(
 
 ## How much do the related tables add?
 
-Fit the same classifier with two sets of inputs. First, `include=["customers"]`
-keeps the features from the customer table. Then let the featurizer use
+Fit the same classifier with two sets of inputs. First, `exclude=["orders"]`
+keeps only the features from the customer table. Then let the featurizer use
 orders as well, including aggregates such as the mean amount for express
 orders. `max_relationship_depth=1` limits the walk to one relationship from
 `customers`, so it stops at `orders`.
@@ -52,13 +52,13 @@ def score(**params):
     return cross_val_score(pipe, X, y, cv=5, scoring="roc_auc").mean()
 
 
-print(f"entity table only {score(include=['customers']):.3f}")
-print(f"with orders       {score(conditional=True):.3f}")
+print(f"entity table only {score(exclude=['orders']):.3f}")
+print(f"with orders       {score():.3f}")
 ```
 
 <!-- output -->
 ```text
-entity table only 0.913
+entity table only 0.755
 with orders       0.990
 ```
 
@@ -141,8 +141,8 @@ print(f"{search.best_score_:.3f}")
 
 <!-- output -->
 ```text
-{'max_conditions': 1, 'max_features': 0.5, 'min_samples_leaf': 1}
-0.974
+{'max_conditions': 2, 'max_features': 0.5, 'min_samples_leaf': 19}
+0.973
 ```
 
 `best_score_` comes from the folds used to choose the settings. To estimate

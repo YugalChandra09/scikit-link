@@ -293,6 +293,32 @@ class NaiveOracle:
             counts = Counter(values)
             total = sum(counts.values())
             return -sum(n / total * math.log(n / total) for n in counts.values())
+        if name in {"last", "first", "trend"}:
+            time_column = self.schema.table(table).time_column
+            timed = [
+                (_seconds(r[time_column]), self._value(table, column, r[column]))
+                for r in hits
+                if r[column] is not None and r[time_column] is not None
+            ]
+            if name == "trend":
+                if len(timed) < 2:
+                    return None
+                days = [t / 86_400 for t, _ in timed]
+                mean_t = sum(days) / len(days)
+                mean_v = sum(v for _, v in timed) / len(timed)
+                sxx = sum((t - mean_t) ** 2 for t in days)
+                if sxx <= (1 / 86_400) ** 2:
+                    return None
+                sxy = sum(
+                    (t - mean_t) * (v - mean_v)
+                    for t, (_, v) in zip(days, timed, strict=True)
+                )
+                return sxy / sxx
+            if not timed:
+                return None
+            # The latest (or earliest) row; the smallest value among ties.
+            sign = -1 if name == "last" else 1
+            return min(timed, key=lambda tv: (sign * tv[0], tv[1]))[1]
         if name == "time_since_last":
             return (cutoff - max(values)) / 86_400
         if name == "time_since_first":

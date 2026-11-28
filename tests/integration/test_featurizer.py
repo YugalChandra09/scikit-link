@@ -277,10 +277,31 @@ def test_featurizer_errors_name_the_problem(shop_db, case):
         featurizer.set_params(**params).fit(X)
 
 
+def test_conditional_aggregates_use_the_mean_and_sum_of_a_primitive_list(shop_db):
+    """``conditional`` aggregates numeric columns over the rows of each
+    category with ``mean`` and ``sum`` by default, and with only those of
+    them that an explicit list of ``primitives`` names."""
+
+    def conditional_primitives(primitives):
+        featurizer = RelationalFeaturizer(
+            shop_db, entity="customers", key=0, primitives=primitives
+        ).fit(TRAIN)
+        return {
+            e.primitive
+            for e in featurizer.expressions_
+            if getattr(e, "where", ()) and e.column is not None
+        }
+
+    assert conditional_primitives("default") == {"mean", "sum"}
+    assert conditional_primitives(["count", "sum", "max"]) == {"sum"}
+    assert conditional_primitives(["count", "max"]) == set()
+
+
 def test_max_lookup_depth_zero_is_the_catalog_without_lookups(shop_db):
     """``max_lookup_depth=0`` gives the features of earlier versions: the
-    default catalog minus its lookup conditions, with the same values. The
-    lookups continue the two-hop paths to the products of the order lines."""
+    default catalog minus its lookup conditions and the aggregates of
+    looked-up columns, with the same values. The lookups continue the two-hop
+    paths to the products of the order lines."""
 
     def fitted(depth):
         featurizer = RelationalFeaturizer(
@@ -289,7 +310,9 @@ def test_max_lookup_depth_zero_is_the_catalog_without_lookups(shop_db):
         return featurizer, featurizer.fit_transform(TRAIN)
 
     def follows_a_lookup(expression):
-        return any(c.lookup.hops for c in getattr(expression, "where", ()))
+        conditions = getattr(expression, "where", ())
+        # A path longer than max_relationship_depth ends with the lookup.
+        return expression.path.depth > 2 or any(c.lookup.hops for c in conditions)
 
     plain, without = fitted(0)
     default, with_lookups = fitted(1)
@@ -301,7 +324,8 @@ def test_max_lookup_depth_zero_is_the_catalog_without_lookups(shop_db):
     np.testing.assert_array_equal(with_lookups[:, ~lookups], without)
     names = default.get_feature_names_out().tolist()
     assert "count(orders.order_items[products.category == 'toys'])" in names
-    assert {e.path.depth for e, lookup in pairs if lookup} == {2}
+    assert "mean(orders.order_items.products.price)" in names
+    assert {e.path.depth for e, lookup in pairs if lookup} == {2, 3}
 
 
 def test_transform_with_a_database_lacking_the_schema_raises(shop_db):

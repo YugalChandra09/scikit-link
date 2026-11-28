@@ -43,7 +43,7 @@ from sklink.tree._classes import (
     evaluate_expressions,
     regression_stats,
 )
-from sklink.tree._data import TrainingData, take_rows
+from sklink.tree._data import TrainingData, rank_categories, take_rows
 from sklink.utils.validation import ValidatedX
 
 __all__ = [
@@ -349,7 +349,7 @@ class BaseRelationalGradientBoosting(
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -479,7 +479,12 @@ class BaseRelationalGradientBoosting(
                 stratify=stratify,
             )
             train, validation = np.sort(train), np.sort(validation)
-        data = template._training_data(validated, database, train, weight[train])
+        # Each tree ranks the categories of high-cardinality columns by the
+        # residuals it fits, on its own samples (see rank_categories): this
+        # only finds the columns to rank, so their first ranking is unused.
+        data = template._training_data(
+            validated, database, train, weight[train], target=np.zeros(len(train))
+        )
         self._copy_validation_state(template)
         context = begin_fit_task(
             self, X, y, sample_weight, max_subtasks=int(self.n_estimators)
@@ -510,9 +515,12 @@ class BaseRelationalGradientBoosting(
             step = np.zeros_like(raw)
             for k in range(loss.n_trees):
                 seed = int(rng.randint(_MAX_INT))
+                tree_data = rank_categories(
+                    data, residual[:, k], tree_weight / data.weight_unit
+                )
                 tree = self._grow(
-                    template, validated, database, data, residual[:, k], tree_weight,
-                    seed,
+                    template, validated, database, tree_data, residual[:, k],
+                    tree_weight, seed,
                 )  # fmt: skip
                 leaves = tree.tree_.apply(cache.values(tree))
                 values = loss.leaf_values(
@@ -590,7 +598,12 @@ class BaseRelationalGradientBoosting(
             len(weight), weight, stats.shape[1], data.n_groups
         )
         structure, expressions = grow_tree(
-            data, stats, None, params, np.random.RandomState(seed), sizes=weight
+            data,
+            stats,
+            None,
+            params,
+            np.random.RandomState(seed),
+            sizes=weight / data.weight_unit,
         )
         structure.value += offset
         tree = self._template(seed)
@@ -806,17 +819,26 @@ class RelationalGradientBoostingClassifier(
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
         Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read (see the tree).
+        the columns its conditions read and that are aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)`` (see
+        the tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. A categorical
+        column with more categories among the reachable rows also gets
+        conditions on sets of categories, as in
+        :class:`~sklink.tree.RelationalDecisionTreeRegressor`, ranked for
+        each tree by the mean residual it fits.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator, for
@@ -935,7 +957,7 @@ class RelationalGradientBoostingClassifier(
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -1207,17 +1229,26 @@ class RelationalGradientBoostingRegressor(
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
         Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read (see the tree).
+        the columns its conditions read and that are aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)`` (see
+        the tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. A categorical
+        column with more categories among the reachable rows also gets
+        conditions on sets of categories, as in
+        :class:`~sklink.tree.RelationalDecisionTreeRegressor`, ranked for
+        each tree by the mean residual it fits.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator, for
@@ -1320,7 +1351,7 @@ class RelationalGradientBoostingRegressor(
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,

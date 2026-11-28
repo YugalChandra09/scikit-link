@@ -32,6 +32,7 @@ from sklearn.metrics import r2_score
 from sklearn.model_selection import KFold, cross_val_score
 
 import sklink
+from sklink import Database
 from sklink.datasets import (
     make_relational_classification,
     make_relational_regression,
@@ -40,6 +41,7 @@ from sklink.ensemble import (
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
+from sklink.inspection import export_text
 from sklink.utils._testing import assert_no_table_copies  # noqa: PLC2701
 
 ENTITY = {"entity": "customers", "key": 0}
@@ -148,6 +150,7 @@ def _flat_with_categories(n, n_classes):
         "relational-weights",
         "relational-3-classes",
         "relational-regression",
+        "relational-ranked",
         "flat-categories",
         "flat-entropy",
         "flat-regression",
@@ -157,8 +160,9 @@ def test_tree_kernels_never_change_what_is_learned(case):
     """CFG-01 for ``tree_kernels``: the Numba kernels (used by ``"auto"``
     when Numba is installed) and the NumPy code learn bit for bit the same
     forests, trees and predictions, for every criterion, with weights,
-    fractional class weights, missing values, categories and several workers.
-    Without Numba both runs take the NumPy path."""
+    fractional class weights, missing values, categories, categories ranked
+    on the draws of each tree, and several workers. Without Numba both runs
+    take the NumPy path."""
     forest = RelationalRandomForestClassifier
     params = {"n_estimators": 3, "random_state": 0}
     fit_params = {}
@@ -187,6 +191,10 @@ def test_tree_kernels_never_change_what_is_learned(case):
         params.update(class_weight={0: 0.7, 1: 1.6}, max_features=None, n_jobs=2)
     if case == "relational-3-classes":
         params.update(class_weight="balanced_subsample", min_weight_fraction_leaf=0.01)
+    if case == "relational-ranked":
+        # Each tree ranks the categories on its draws, in its worker.
+        fit_params["sample_weight"] = np.random.default_rng(2).integers(0, 3, len(y))
+        params.update(max_categories=1, max_condition_bins=3, n_jobs=2)
     if case == "flat-entropy":
         params.update(criterion="entropy", max_samples=0.5)
     models = []
@@ -196,6 +204,8 @@ def test_tree_kernels_never_change_what_is_learned(case):
             tree = model.estimators_[0]
             single = type(tree)(**tree.get_params()).fit(X, y)
             models.append([*_learned(model, X), *_learned(single, X)])
+    if case == "relational-ranked":
+        assert any(" in (" in e.name for e in model.expressions_)
     for numpy_part, auto_part in zip(*models, strict=True):
         if isinstance(numpy_part, list):
             assert numpy_part == auto_part
@@ -341,9 +351,11 @@ def test_rare_class_keeps_every_column_of_predict_proba():
 
 def test_oob_score_agrees_with_cross_validation():
     """A-ENS-4: the OOB accuracy is within a fixed margin of 3-fold CV, and far
-    from the training accuracy an in-bag estimate would give."""
+    from the training accuracy an in-bag estimate would give. With 400
+    samples the two differ by 0.01 to 0.03 on four seeds (with 200, by up to
+    0.09, which is noise in either estimate)."""
     database, X, y = make_relational_classification(
-        200, signal="mixed", flip_y=0.1, output="numpy", random_state=0
+        400, signal="mixed", flip_y=0.1, output="numpy", random_state=0
     )
     params = {
         "n_estimators": 30,
@@ -363,6 +375,49 @@ def test_oob_score_agrees_with_cross_validation():
     ).mean()
     assert abs(oob - cv) < 0.08
     assert forest.score(X, y) - oob > 0.08
+
+
+def test_trees_rank_categories_without_the_targets_of_their_out_of_bag_samples():
+    """A-ENS-4: each tree ranks the categories of a high-cardinality column on
+    its own bootstrap sample, so that its out-of-bag samples, which estimate
+    the forest's error, take no part in what it learns: changing their
+    targets leaves the tree unchanged."""
+    rng = np.random.default_rng(0)
+    n = 300
+    n_orders = rng.integers(1, 6, n)
+    customer = np.repeat(np.arange(n), n_orders)
+    # Most orders of a customer are at a merchant shared by six customers.
+    merchant = np.where(
+        rng.random(customer.size) < 0.8,
+        customer // 6,
+        rng.integers(0, n // 6, customer.size),
+    )
+    database = Database(
+        {
+            "customers": {
+                "customer_id": np.arange(n),
+                "age": rng.integers(18, 80, n).astype(float),
+            },
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "merchant": np.array([f"m{j:03d}" for j in merchant], dtype=object),
+                "amount": rng.lognormal(3, 0.5, customer.size),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    X, y = np.arange(n)[:, None], rng.integers(0, 2, n)
+    params = {"n_estimators": 2, "max_depth": 4, "random_state": 0, **ENTITY}
+    forest = RelationalRandomForestClassifier(database, **params).fit(X, y)
+    tree = forest.estimators_[0]
+    assert any(" in (" in e.name for e in tree.expressions_)
+    out_of_bag = np.setdiff1d(np.arange(n), forest.estimators_samples_[0])
+    changed = y.copy()
+    changed[out_of_bag] = 1 - changed[out_of_bag]
+    again = RelationalRandomForestClassifier(database, **params).fit(X, changed)
+    assert export_text(again.estimators_[0]) == export_text(tree)
 
 
 def test_oob_prediction_is_the_mean_of_the_trees_that_did_not_draw_the_row():

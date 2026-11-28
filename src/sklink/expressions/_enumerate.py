@@ -158,12 +158,21 @@ def enumerate_expressions(
     primitives: str | Sequence[str] = "default",
     allow_reverse_paths: bool = False,
     temporal: bool = False,
+    max_lookup_depth: int = 0,
 ) -> list[Expression]:
     """List the default unconditioned expressions for an entity.
 
     Attributes come from the entity table and from tables reached with
     many-to-one hops; aggregates from every path with a one-to-many hop, with the
-    primitives that match each column's semantic type. Expressions with
+    primitives that match each column's semantic type. Primitives that require
+    time are used only with ``temporal=True`` and on tables with a time column.
+
+    With ``max_lookup_depth > 0``, the columns of the tables that the rows of
+    the longest paths look up (see :func:`enumerate_lookups`) are aggregated
+    too, such as ``mean(orders.order_items.products.price)`` at
+    ``max_relationship_depth=2``: a lookup reaches one row per row, so it does
+    not count as a relationship hop. Primitives that require time are not used
+    on them. Expressions with
     conditions on category values are added by estimators, because they depend
     on vocabularies learned from training data.
 
@@ -172,6 +181,8 @@ def enumerate_expressions(
     expressions : list of Expression
         Ordered by path depth, then canonical name. Deterministic.
     """
+    if max_lookup_depth < 0:
+        raise ValueError(f"max_lookup_depth must be >= 0, got {max_lookup_depth}.")
     out: list[Expression] = []
     for path in enumerate_paths(
         schema,
@@ -183,18 +194,17 @@ def enumerate_expressions(
         if path.is_to_one:
             out.extend(Attribute(path, c.name) for c in table.feature_columns())
             continue
+        # Primitives that require time read the time column of the table.
+        timed = temporal and table.time_column is not None
         if path.hops[-1].direction == "to_many":
             # A many-to-one hop at the end does not change which rows are counted.
             out.extend(
-                Aggregate(n, path)
-                for n in _primitive_names(primitives, "rows", temporal)
+                Aggregate(n, path) for n in _primitive_names(primitives, "rows", timed)
             )
         for column in table.feature_columns():
-            if column.semantic_type == "datetime" and (
-                not temporal or table.time_column is None
-            ):
+            if column.semantic_type == "datetime" and not timed:
                 continue
-            for name in _primitive_names(primitives, column.semantic_type, temporal):
+            for name in _primitive_names(primitives, column.semantic_type, timed):
                 out.append(Aggregate(name, path, column.name))
         arrived_by = path.hops[-1].relationship
         for rel in schema.parents_of(table.name):
@@ -202,7 +212,25 @@ def enumerate_expressions(
                 continue
             if rel.child_columns[0] in table.excluded:
                 continue
-            for name in _primitive_names(primitives, "id", temporal):
+            for name in _primitive_names(primitives, "id", timed):
                 out.append(Aggregate(name, path, rel.child_columns[0]))
+        if max_lookup_depth > 0:
+            for lookup in enumerate_lookups(
+                schema,
+                path,
+                entity=entity,
+                max_relationship_depth=max_relationship_depth,
+                max_lookup_depth=max_lookup_depth,
+                allow_reverse_paths=allow_reverse_paths,
+            ):
+                extended = Path((*path.hops, *lookup.hops))
+                target = schema.table(lookup.last_table(table.name))
+                for column in target.feature_columns():
+                    if column.semantic_type == "datetime":
+                        continue
+                    for name in _primitive_names(
+                        primitives, column.semantic_type, False
+                    ):
+                        out.append(Aggregate(name, extended, column.name))
     unique = {e.name: e for e in out}
     return sorted(unique.values(), key=lambda e: (e.path.depth, e.name))

@@ -1,7 +1,8 @@
 """Predictive quality of the relational tree and forest on known rules.
 
-A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot, and a
-rule on a parent of the aggregated rows through a lookup),
+A-TREE-1 (the tree recovers a conditional rule a fixed catalog cannot, a
+rule on a parent of the aggregated rows through a lookup, an aggregate of a
+looked-up column and a set of categories of a high-cardinality column),
 A-TREE-2 (flat mode reproduces scikit-learn's CART), A-TREE-8 (missing
 related rows) and A-ENS-1 (the forest improves on the tree and on featurizer
 pipelines when the signal is conditional), and the same for gradient
@@ -31,7 +32,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from sklink import Database
-from sklink.datasets import make_relational_classification
+from sklink.datasets import make_relational_classification, make_relational_regression
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
     RelationalGradientBoostingRegressor,
@@ -71,12 +72,18 @@ def test_tree_recovers_conditional_rule():
     assert float(match.group(2)) == pytest.approx(100.0, abs=1.0)
     assert tree.score(X_test, y_test) > 0.99
 
-    # The default catalog followed by a tree of the same depth cannot express it.
-    baseline = make_pipeline(
-        RelationalFeaturizer(database, **ENTITY),
-        DecisionTreeClassifier(max_depth=1, random_state=0),
-    ).fit(X_train, y_train)
-    assert baseline.score(X_test, y_test) < 0.8
+    # A fixed catalog has no threshold inside the condition. Its conditional
+    # aggregates (sum(orders.amount[type == 'express'])) bring a tree of the
+    # same depth close (0.946 on three seeds), not to the rule; without them it
+    # cannot express it at all.
+    def baseline(**params):
+        return make_pipeline(
+            RelationalFeaturizer(database, **ENTITY, **params),
+            DecisionTreeClassifier(max_depth=1, random_state=0),
+        ).fit(X_train, y_train)
+
+    assert baseline().score(X_test, y_test) < 0.97
+    assert baseline(conditional=False).score(X_test, y_test) < 0.8
 
 
 def test_tree_and_forest_recover_multihop_rule_through_a_lookup():
@@ -176,13 +183,241 @@ def test_forest_beats_tree_and_featurizer_pipeline_on_conditional_signal():
     tree = RelationalDecisionTreeClassifier(
         database, max_conditions=2, random_state=0, **ENTITY
     ).fit(X_train, y_train)
-    pipeline = make_pipeline(
-        RelationalFeaturizer(database, **ENTITY),
-        RandomForestClassifier(200, random_state=0),
-    ).fit(X_train, y_train)
+
+    def pipeline(**params):
+        return make_pipeline(
+            RelationalFeaturizer(database, **ENTITY, **params),
+            RandomForestClassifier(200, random_state=0),
+        ).fit(X_train, y_train)
+
     score = forest.score(X_test, y_test)
     assert score > tree.score(X_test, y_test)
-    assert score > pipeline.score(X_test, y_test) + 0.1
+    # The default catalog has conditional aggregates, but no threshold inside
+    # the condition (forest ahead by 0.05 to 0.07 on three seeds); without
+    # them it is far behind.
+    assert score > pipeline().score(X_test, y_test) + 0.04
+    assert score > pipeline(conditional=False).score(X_test, y_test) + 0.1
+
+
+def risky_merchants(n_customers, seed):
+    """Customers labelled by their share of orders at 30 risky merchants of 300.
+
+    Merchant popularity is long-tailed, so most risky merchants are outside
+    any short list of frequent categories.
+    """
+    rng = np.random.default_rng(seed)
+    n_merchants = 300
+    weights = 1.0 / (np.arange(n_merchants) + 5.0)
+    weights = rng.permutation(weights / weights.sum())
+    risky = rng.choice(n_merchants, 30, replace=False)
+    n_orders = rng.integers(1, 15, n_customers)
+    customer = np.repeat(np.arange(n_customers), n_orders)
+    merchant = rng.choice(n_merchants, customer.size, p=weights)
+    share = np.bincount(customer, weights=np.isin(merchant, risky)) / n_orders
+    y = (share > np.quantile(share, 0.7)).astype(int)
+    database = Database(
+        {
+            "customers": {"customer_id": np.arange(n_customers)},
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "merchant": np.array([f"m{j:03d}" for j in merchant], dtype=object),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    return database, np.arange(n_customers)[:, None], y
+
+
+def test_tree_ranks_the_categories_of_a_high_cardinality_column():
+    """A categorical column with more categories than ``max_categories`` gets
+    conditions on sets of categories ranked by the target: the tree finds the
+    risky merchants as one set, which conditions on one merchant at a time
+    (``max_categories`` above the number of merchants) cannot."""
+    database, X, y = risky_merchants(800, seed=0)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.3, random_state=0
+    )
+
+    def tree(**params):
+        return RelationalDecisionTreeClassifier(
+            database, max_depth=3, random_state=0, **ENTITY, **params
+        ).fit(X_train, y_train)
+
+    ranked = tree()
+    assert ranked.expressions_[0].name.startswith("proportion(orders[merchant in (")
+    # 0.887 against 0.812 here; 0.04 to 0.15 apart on five seeds.
+    one_by_one = tree(max_categories=1000)
+    assert ranked.score(X_test, y_test) > 0.85
+    assert ranked.score(X_test, y_test) > one_by_one.score(X_test, y_test) + 0.03
+
+
+FEW_SAMPLE_MODELS = pytest.mark.parametrize(
+    "model",
+    [
+        RelationalDecisionTreeClassifier(max_depth=5),
+        RelationalRandomForestClassifier(n_estimators=10),
+        RelationalGradientBoostingClassifier(n_estimators=20, max_depth=3),
+    ],
+    ids=["tree", "forest", "boosting"],
+)
+
+
+@FEW_SAMPLE_MODELS
+def test_categories_of_few_samples_are_neither_ranked_nor_ordered(model):
+    """Most orders of a customer are at a merchant of its own, and the target
+    depends on the age of the customer. Ordered by the mean target, merchants
+    of one sample each would sort the training samples by their own target,
+    both as ranked categories in conditions and in the splits on
+    ``mode(orders.merchant)``: the models would split on them and score near
+    chance on new customers (0.45 to 0.67 on three seeds; 0.47 to 0.57 with
+    ranking alone, without ``mode``). Categories that fewer than 5 training
+    entities reach are not ranked, and a split orders only the categories of
+    at least 10 rows of the node, so the models find the age (0.71 to 0.82
+    on three seeds)."""
+    rng = np.random.default_rng(0)
+    n = 800
+    age = rng.integers(18, 80, n).astype(float)
+    y = ((age > 50) ^ (rng.random(n) < 0.2)).astype(int)
+    n_orders = rng.integers(1, 6, n)
+    customer = np.repeat(np.arange(n), n_orders)
+    merchant = np.where(
+        rng.random(customer.size) < 0.8, customer, rng.integers(0, n, customer.size)
+    )
+    database = Database(
+        {
+            "customers": {"customer_id": np.arange(n), "age": age},
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "merchant": np.array([f"m{j:04d}" for j in merchant], dtype=object),
+                "amount": rng.lognormal(3, 0.5, customer.size),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    X_train, X_test, y_train, y_test = train_test_split(
+        np.arange(n)[:, None], y, test_size=0.5, random_state=0
+    )
+    model.set_params(database=database, random_state=0, **ENTITY)
+    model.fit(X_train, y_train)
+    assert model.score(X_test, y_test) > 0.7
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        RelationalDecisionTreeClassifier(max_depth=5),
+        RelationalRandomForestClassifier(n_estimators=10, max_depth=5),
+        RelationalGradientBoostingClassifier(n_estimators=20, max_depth=3),
+    ],
+    ids=["tree", "forest", "boosting"],
+)
+def test_entities_at_several_cutoffs_count_once_for_ranking(model):
+    """Each customer is a sample at three cutoffs, its orders are all at a
+    merchant it shares with one other customer, and its target is its age
+    (above 50) flipped for a quarter of the customers at every cutoff. A
+    merchant is reached by six training samples but by two entities only:
+    counted by samples, it would be ranked by the targets of its own two
+    customers, which the models would memorize. Counted by entities, no
+    merchant is ranked, and the models score on new customers about as
+    well as their age allows (0.75 at best): 0.70 to 0.75 on four seeds,
+    against 0.38 to 0.68 counted by samples."""
+    rng = np.random.default_rng(0)
+    n = 500
+    start = np.datetime64("2024-01-01", "s")
+    age = rng.integers(18, 80, n).astype(float)
+    flipped = rng.random(n) < 0.25
+    n_orders = rng.integers(3, 12, n)
+    customer = np.repeat(np.arange(n), n_orders)
+    days = rng.uniform(0, 360, customer.size)
+    database = Database(
+        {
+            "customers": {"customer_id": np.arange(n), "age": age},
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "merchant": np.array(
+                    [f"m{j:04d}" for j in customer // 2], dtype=object
+                ),
+                "created_at": start + (days * 86400).astype("timedelta64[s]"),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+        time_columns={"orders": "created_at"},
+    )
+    cutoffs = start + np.array([120, 240, 360]) * np.timedelta64(86400, "s")
+    X = np.empty((3 * n, 2), dtype=object)
+    X[:, 0] = np.tile(np.arange(n), 3)
+    X[:, 1] = np.repeat(cutoffs, n)
+    y = np.tile((age > 50) ^ flipped, 3).astype(int)
+    test = np.isin(X[:, 0], rng.choice(n, n * 2 // 5, replace=False))
+    model.set_params(
+        database=database, entity="customers", key=0, time=1, random_state=0
+    )
+    model.fit(X[~test], y[~test])
+    assert not any("merchant in (" in e.name for e in model.expressions_)
+    assert model.score(X[test], y[test]) > 0.7
+
+
+def test_boosting_ranks_the_categories_of_a_high_cardinality_column():
+    """Each boosting tree ranks the categories of a high-cardinality column by
+    the residuals it fits, and finds the risky merchants as one set."""
+    database, X, y = risky_merchants(600, seed=1)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.3, random_state=0
+    )
+
+    def boosting(**params):
+        return RelationalGradientBoostingClassifier(
+            database, n_estimators=30, max_depth=3, random_state=0, **ENTITY, **params
+        ).fit(X_train, y_train)
+
+    ranked = boosting()
+    assert any("merchant in (" in e.name for e in ranked.expressions_)
+    # 0.967 against 0.811 here; 0.04 to 0.16 apart on five seeds.
+    one_by_one = boosting(max_categories=1000)
+    assert ranked.score(X_test, y_test) > 0.9
+    assert ranked.score(X_test, y_test) > one_by_one.score(X_test, y_test) + 0.05
+
+
+def test_tree_aggregates_the_columns_of_looked_up_rows():
+    """With ``max_lookup_depth=1`` (the default), the columns of the products
+    that order items look up are candidate aggregates of a depth-2 tree, such
+    as their mean price; with ``0`` they are out of reach."""
+    database, X, _ = make_relational_regression(
+        600, signal="child_numeric", output="numpy", random_state=0
+    )
+    orders = database.table("orders", output="numpy")
+    items = database.table("order_items", output="numpy")
+    products = database.table("products", output="numpy")
+    price = products["price"][
+        np.searchsorted(products["product_id"], items["product_id"])
+    ]
+    order = np.searchsorted(orders["order_id"], items["order_id"])
+    customer = orders["customer_id"][order]
+    count = np.bincount(customer, minlength=600)
+    total = np.bincount(customer, weights=price, minlength=600)
+    y = np.where(count > 0, total / np.maximum(count, 1), 0.0)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.3, random_state=0
+    )
+
+    def tree(**params):
+        return RelationalDecisionTreeRegressor(
+            database, max_depth=4, random_state=0, **ENTITY, **params
+        ).fit(X_train, y_train)
+
+    with_lookups = tree()
+    assert (
+        with_lookups.expressions_[0].name == "mean(orders.order_items.products.price)"
+    )
+    # 0.957 against 0.068 here; above 0.95 and below 0.45 on three seeds.
+    assert with_lookups.score(X_test, y_test) > 0.9
+    assert tree(max_lookup_depth=0).score(X_test, y_test) < 0.6
 
 
 @pytest.mark.parametrize("task", ["regression", "binary", "multiclass"])
@@ -286,8 +521,9 @@ def test_flat_boosting_robust_losses_match_scikit_learn_closely(loss):
 
 def test_boosting_stops_early_and_beats_featurizer_pipeline_on_conditional_signal():
     """With label noise, boosting stops on its validation split long before
-    ``n_estimators`` and learns the conditional rule that the default catalog
-    in front of scikit-learn's gradient boosting cannot express."""
+    ``n_estimators`` and learns the conditional rule that a catalog without
+    conditional aggregates, in front of scikit-learn's gradient boosting,
+    cannot express."""
     database, X_train, X_test, y_train, y_test = split(
         400, "conditional", flip_y=0.1, seed=1
     )
@@ -302,7 +538,7 @@ def test_boosting_stops_early_and_beats_featurizer_pipeline_on_conditional_signa
     assert boosting.n_estimators_ < 100
     assert boosting.validation_score_.shape == (boosting.n_estimators_,)
     pipeline = make_pipeline(
-        RelationalFeaturizer(database, **ENTITY),
+        RelationalFeaturizer(database, conditional=False, **ENTITY),
         HistGradientBoostingClassifier(random_state=0),
     ).fit(X_train, y_train)
     assert boosting.score(X_test, y_test) > pipeline.score(X_test, y_test) + 0.2

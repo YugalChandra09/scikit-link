@@ -31,13 +31,17 @@ import tracemalloc
 import numpy as np
 import pytest
 import sklearn
+from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
 
 import sklink.engine
-from sklink import config_context, detach
-from sklink.datasets import make_relational_classification
-from sklink.ensemble import RelationalRandomForestClassifier
+from sklink import Database, config_context, detach
+from sklink.datasets import make_relational_classification, make_relational_regression
+from sklink.ensemble import (
+    RelationalGradientBoostingClassifier,
+    RelationalRandomForestClassifier,
+)
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection import export_dict, export_text
 from sklink.tree import (
@@ -133,7 +137,9 @@ def test_max_features_search_goes_on_until_a_valid_split(max_features):
 
 def test_codes_wider_than_16_bits():
     """A categorical column with more than 65 536 labels and ``max_bins`` above
-    65 536 give the exact one-node rule."""
+    65 536 give the exact one-node rule. The labels of the positive class, the
+    last ten codes, have 20 samples each: a category needs 10 to be ordered
+    in a split, and the others, of one sample each, go right."""
     n = 66_000
     values = np.arange(n, dtype=np.float64)
     y = (values >= 65_800).astype(np.int64)
@@ -143,8 +149,11 @@ def test_codes_wider_than_16_bits():
     assert tree.tree_.threshold[0] == 65_799.5
     assert tree.score(values[:, None], y) == 1.0
 
-    labels = np.asarray([f"c{i:05d}" for i in range(n)], dtype=object)[:, None]
+    names = np.asarray([f"c{i:05d}" for i in range(n)], dtype=object)
+    labels = np.concatenate((names[:-10], np.repeat(names[-10:], 20)))[:, None]
+    y = np.repeat([0, 1], [n - 10, 200])
     tree = RelationalDecisionTreeClassifier(max_depth=1).fit(labels, y)
+    assert max(tree.tree_.categories_left[0]) >= 2**16
     assert tree.score(labels, y) == 1.0
 
 
@@ -193,21 +202,118 @@ TREE = {
 }
 
 
-def test_integer_sample_weight_is_repeating_rows():
+@pytest.mark.parametrize("task", ["classification", "regression"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"max_conditions": 1},
+        {"max_conditions": 2},
+        {"max_conditions": 2, "max_categories": 1, "max_condition_bins": 3},
+    ],
+    ids=["one-condition", "two-conditions", "ranked-categories"],
+)
+def test_integer_sample_weight_is_repeating_rows(task, params):
     """A-TREE-5, TREE-03: a tree fitted with integer weights is the tree fitted
-    on ``X`` with each row repeated that many times."""
-    database, X, y = make_relational_classification(
-        120, signal="mixed", flip_y=0.1, output="numpy", random_state=0
-    )
+    on ``X`` with each row repeated that many times, also when categories are
+    ranked and get fewer cuts than ranks. Gains equal in exact arithmetic but
+    summed in another order are tied, not decided by rounding: in regression,
+    ``argmax`` over such gains grew another tree on most seeds."""
+    if task == "classification":
+        database, X, y = make_relational_classification(
+            120, signal="mixed", flip_y=0.1, output="numpy", random_state=0
+        )
+        model = RelationalDecisionTreeClassifier
+    else:
+        database, X, y = make_relational_regression(
+            120, signal="mixed", noise=0.3, output="numpy", random_state=0
+        )
+        model = RelationalDecisionTreeRegressor
     weight = np.random.default_rng(0).integers(1, 4, len(y))
-    weighted = RelationalDecisionTreeClassifier(database, **TREE)
+    weighted = model(database, **{**TREE, **params})
     weighted.fit(X, y, sample_weight=weight)
     rows = np.repeat(np.arange(len(y)), weight)
-    repeated = RelationalDecisionTreeClassifier(database, **TREE).fit(X[rows], y[rows])
+    repeated = model(database, **{**TREE, **params}).fit(X[rows], y[rows])
+    if params.get("max_categories") == 1:
+        assert any(" in (" in e.name for e in weighted.expressions_)
     assert export_text(weighted, show_weights=True) == export_text(
         repeated, show_weights=True
     )
-    np.testing.assert_array_equal(weighted.predict_proba(X), repeated.predict_proba(X))
+    if task == "classification":
+        np.testing.assert_array_equal(
+            weighted.predict_proba(X), repeated.predict_proba(X)
+        )
+    else:
+        # Leaf means of weighted and repeated targets differ by rounding.
+        np.testing.assert_allclose(weighted.predict(X), repeated.predict(X), rtol=1e-12)
+
+
+def _shared_merchants(n, seed):
+    """Customers labelled by their age, most of whose orders are at a merchant
+    they share with two others: high-cardinality categories, ranked in
+    conditions and ordered in splits on ``mode(orders.merchant)``."""
+    rng = np.random.default_rng(seed)
+    age = rng.integers(18, 80, n).astype(float)
+    y = ((age > 50) ^ (rng.random(n) < 0.2)).astype(int)
+    n_orders = rng.integers(1, 6, n)
+    customer = np.repeat(np.arange(n), n_orders)
+    merchant = np.where(
+        rng.random(customer.size) < 0.8,
+        customer // 3,
+        rng.integers(0, n // 3, customer.size),
+    )
+    database = Database(
+        {
+            "customers": {"customer_id": np.arange(n), "age": age},
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "merchant": np.array([f"m{j:04d}" for j in merchant], dtype=object),
+                "amount": rng.lognormal(3, 0.5, customer.size),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    return database, np.arange(n)[:, None], y
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        RelationalDecisionTreeClassifier(max_depth=6),
+        RelationalDecisionTreeClassifier(max_depth=6, class_weight="balanced"),
+        RelationalDecisionTreeRegressor(max_depth=6),
+        RelationalRandomForestClassifier(n_estimators=3, max_depth=6),
+        RelationalGradientBoostingClassifier(n_estimators=5),
+    ],
+    ids=["tree", "balanced-tree", "regressor", "forest", "boosting"],
+)
+def test_the_scale_of_sample_weights_changes_nothing(model):
+    """TREE-03: the minimum sizes of the search (categories ordered in a
+    categorical split, nodes scored by sorting) and the smoothing of ranked
+    categories are in units of the mean weight per distinct sample, so that
+    normalized weights, or uniform weights of 0.01, grow the trees of the
+    weights they scale. With sizes in units of weight, every category of
+    normalized weights fell below the minimum. Scaling by a power of two is
+    exact; another scale can still differ by rounding where two gains or
+    quantiles are equal in exact arithmetic."""
+    database, X, y = _shared_merchants(400, seed=0)
+    weight = np.random.default_rng(1).integers(1, 4, len(y)).astype(float)
+    model.set_params(database=database, entity="customers", key=0, random_state=0)
+
+    def trees(sample_weight):
+        fitted = clone(model).fit(X, y, sample_weight=sample_weight)
+        estimators = np.ravel(getattr(fitted, "estimators_", [fitted]))
+        return [export_text(e).replace("-0.000", "0.000") for e in estimators]
+
+    reference = trees(weight)
+    assert any("mode(orders.merchant)" in t for t in reference) or any(
+        " in (" in t for t in reference
+    )
+    assert trees(weight / weight.sum()) == reference
+    # The forest draws its samples with probabilities set by any given weights.
+    unit = np.ones(len(y)) if hasattr(model, "bootstrap") else None
+    assert trees(np.full(len(y), 0.01)) == trees(unit)
 
 
 def test_duplicated_child_rows_leave_a_mean_tree_unchanged():

@@ -45,9 +45,10 @@ from sklink.tree._classes import (
     begin_fit_task,
     end_fit_task,
     evaluate_expressions,
+    ranking_target,
     regression_stats,
 )
-from sklink.tree._data import TrainingData
+from sklink.tree._data import TrainingData, rank_categories
 from sklink.utils.validation import ValidatedX
 
 __all__ = ["RelationalRandomForestClassifier", "RelationalRandomForestRegressor"]
@@ -107,7 +108,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -243,7 +244,13 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # Bins are learned once, from the fit-level sample weights (not from
         # any bootstrap sample), and shared by every tree.
         rows = np.arange(n) if draw_weight is None else np.flatnonzero(draw_weight > 0)
-        data = template._training_data(validated, database, rows, weight[rows])
+        # Categories of high-cardinality columns are ranked by the target on
+        # the samples of each tree (in _grow_group), so that its out-of-bag
+        # samples see nothing learned from their own targets.
+        target = ranking_target(y_checked[rows], getattr(self, "classes_", None))
+        data = template._training_data(
+            validated, database, rows, weight[rows], target=target
+        )
         self._copy_validation_state(template)
         # Criterion channels of every sample at unit weight, shared by all trees.
         unit_stats, labels, offset = make_stats(y_checked[rows])
@@ -259,7 +266,9 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
             samples_per_tree.append(np.flatnonzero(counts > 0))
             if not self.bootstrap:
                 tree_weight = np.ones(n) if draw_weight is None else draw_weight
-                sizes = weight
+                # In units of the mean weight per distinct sample, as the
+                # tree's; draw counts need none.
+                sizes = weight / data.weight_unit
             elif bootstrap_subsample:
                 tree_weight = counts * compute_sample_weight(
                     "balanced", y_checked, indices=indices
@@ -283,7 +292,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # one end here, in the main process, whatever the number of workers.
         size = _group_size(len(jobs), self.n_jobs, len(rows), unit_stats.shape[1])
         tasks = [
-            delayed(_grow_group)(data, unit_stats, labels, jobs[lo : lo + size])
+            delayed(_grow_group)(data, unit_stats, labels, jobs[lo : lo + size], target)
             for lo in range(0, len(jobs), size)
         ]
         try:
@@ -528,10 +537,21 @@ def _grow_group(
     unit_stats: np.ndarray,
     labels: np.ndarray | None,
     jobs: list[tuple[int, np.ndarray, np.ndarray, GrowParams]],
+    target: np.ndarray | None,
 ) -> list[tuple[RelationalTree, list[Expression]]]:
-    """Grow the tree structures of some trees of a forest (runs in a worker)."""
+    """Grow the tree structures of some trees of a forest (runs in a worker).
+
+    With a ``target``, each tree ranks the categories of high-cardinality
+    columns on its own samples, weighted by their draws (see
+    :func:`~sklink.tree._data.rank_categories`).
+    """
+    tree_data: TrainingData | list[TrainingData] = (
+        data
+        if target is None
+        else [rank_categories(data, target, sizes) for _, _, sizes, _ in jobs]
+    )
     return grow_trees(
-        data,
+        tree_data,
         [
             (unit_stats * weight[:, None], labels, params, seed, sizes)
             for seed, weight, sizes, params in jobs
@@ -624,13 +644,19 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
         lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. ``0`` keeps conditions on the last table of the path.
-        A numeric column of a looked-up table gets
-        ``max(2, max_condition_bins // 4)`` candidate cuts.
+        as hops of it. The columns of the looked-up tables are also
+        aggregated without conditions, such as
+        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
+        and aggregates on the last table of the path. A numeric column of a
+        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
+        cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -638,7 +664,12 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         quarter of it, at least 2, for a column of a looked-up table (see
         ``max_lookup_depth``).
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. In regression
+        and binary classification, a column with more categories also gets
+        conditions on sets of categories ranked by the mean target, as in
+        :class:`~sklink.tree.RelationalDecisionTreeClassifier`. Each tree
+        ranks them on its own bootstrap sample, so that its out-of-bag
+        samples take no part in the ranking.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator (see the tree). ``0`` keeps none.
@@ -751,7 +782,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -966,13 +997,19 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
         lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. ``0`` keeps conditions on the last table of the path.
-        A numeric column of a looked-up table gets
-        ``max(2, max_condition_bins // 4)`` candidate cuts.
+        as hops of it. The columns of the looked-up tables are also
+        aggregated without conditions, such as
+        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
+        and aggregates on the last table of the path. A numeric column of a
+        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
+        cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
-    max_conditions : int, default=1
-        Conditions learned inside an aggregate: 0, 1 or 2.
+    max_conditions : int, default=2
+        Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
+        condition is searched for the best few first ones, such as
+        ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
+        twice as fast.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -980,7 +1017,12 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         quarter of it, at least 2, for a column of a looked-up table (see
         ``max_lookup_depth``).
     max_categories : int, default=32
-        Most frequent categories tried in conditions.
+        Most frequent categories tried in ``==`` conditions. In regression
+        and binary classification, a column with more categories also gets
+        conditions on sets of categories ranked by the mean target, as in
+        :class:`~sklink.tree.RelationalDecisionTreeClassifier`. Each tree
+        ranks them on its own bootstrap sample, so that its out-of-bag
+        samples take no part in the ranking.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator (see the tree). ``0`` keeps none.
@@ -1057,7 +1099,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         max_relationship_depth: int = 2,
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
-        max_conditions: int = 1,
+        max_conditions: int = 2,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,

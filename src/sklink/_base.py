@@ -312,11 +312,23 @@ class RelationalMixin:
         Category conditions are on the categorical columns of the last table of
         each path and, up to ``max_lookup_depth`` many-to-one hops away, of the
         tables its rows look up (see :func:`~sklink.expressions.enumerate_lookups`).
+        With ``conditional``, the numeric columns of the last table are also
+        aggregated with ``mean`` and ``sum`` (those of them that a list of
+        ``primitives`` names) over the rows of each category of the columns
+        whose reachable rows have at most ``max_categories`` categories (a
+        complete vocabulary), which bounds the catalog on tables with many
+        high-cardinality columns.
         """
         assert self.entity is not None
         schema = database.schema
         visibility = self._visibility()
         temporal = visibility.time
+        conditional_primitives = [
+            name
+            for name in ("mean", "sum")
+            if isinstance(primitives, str) or name in primitives
+        ]
+        conditional = conditional and bool(conditional_primitives)
         base = enumerate_expressions(
             schema,
             entity=self.entity,
@@ -324,6 +336,7 @@ class RelationalMixin:
             primitives=primitives,
             allow_reverse_paths=visibility.allow_reverse_paths,
             temporal=temporal,
+            max_lookup_depth=max_lookup_depth,
         )
         extra: list[Expression] = []
         if max_categories > 0:
@@ -361,23 +374,27 @@ class RelationalMixin:
                     if column.semantic_type == "categorical"
                 ]
                 for lookup, column in categorical:
+                    # One label more tells whether the vocabulary is complete.
                     labels = session.column_stats(
                         path,
                         column.name,
                         resolved,
                         visibility,
                         kind="top_k",
-                        k=max_categories,
+                        k=max_categories + 1 if conditional else max_categories,
                         **lookup_keywords(lookup),
-                    )
-                    for label in labels.tolist():
+                    ).tolist()
+                    complete = len(labels) <= max_categories
+                    for label in labels[:max_categories]:
                         condition = (Condition(column.name, "==", label, lookup),)
                         for name in category_primitives:
                             extra.append(Aggregate(name, path, None, condition))
-                        if conditional:
+                        if conditional and complete:
                             for other in numeric:
-                                extra.append(Aggregate("mean", path, other, condition))
-                                extra.append(Aggregate("sum", path, other, condition))
+                                extra.extend(
+                                    Aggregate(name, path, other, condition)
+                                    for name in conditional_primitives
+                                )
         catalog = base + extra
         if windows:
             if not temporal:

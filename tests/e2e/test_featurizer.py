@@ -12,10 +12,14 @@ import pytest
 import sklearn
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import (
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+)
 from sklearn.model_selection import GridSearchCV, cross_val_score
 from sklearn.pipeline import make_pipeline, make_union
 
+from sklink import Database
 from sklink.datasets import make_relational_classification
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import assert_features_equal  # noqa: PLC2701
@@ -36,18 +40,95 @@ def test_relational_features_beat_entity_attributes_alone(signal):
 
     The baseline is the same pipeline restricted to the attributes of the
     entity table (``max_relationship_depth=0``). The multihop signal sits three
-    relationships away (orders, items, products), one more than the default.
+    relationships away (orders, items, products): the products are looked up
+    from the items, which the default depth of 2 reaches.
     """
     database, X, y = make_relational_classification(
         n_entities=300, signal=signal, output="numpy", random_state=0
     )
-    depth = {"max_relationship_depth": 3} if signal == "multihop" else {}
-    relational = cross_val_score(pipeline(database, **depth), X, y, cv=3).mean()
+    relational = cross_val_score(pipeline(database), X, y, cv=3).mean()
     baseline = cross_val_score(
         pipeline(database, max_relationship_depth=0), X, y, cv=3
     ).mean()
     assert relational > 0.8
     assert relational > baseline + 0.15
+
+
+def test_conditional_aggregates_are_default_features():
+    """The default catalog aggregates numeric columns over the rows of each
+    category (``sum(orders.amount[type == 'express'])``), which carries most of
+    a conditional rule that the unconditioned catalog misses."""
+    database, X, y = make_relational_classification(
+        n_entities=300, signal="conditional", output="numpy", random_state=0
+    )
+    default = cross_val_score(pipeline(database), X, y, cv=3).mean()
+    without = cross_val_score(pipeline(database, conditional=False), X, y, cv=3)
+    # 0.94 to 0.95 against 0.55 to 0.67 on four seeds.
+    assert default > 0.9
+    assert default > without.mean() + 0.2
+
+
+def drifting_amounts(n_customers, seed):
+    """Orders whose amounts drift over time at a rate of their customer's.
+
+    The target is the amount expected two weeks after the cutoff, so the
+    latest amount and the trend predict it; the mean of every past order lags
+    behind by half the customer's history.
+    """
+    rng = np.random.default_rng(seed)
+    start = np.datetime64("2024-01-01T00:00:00", "s")
+    level = rng.normal(50.0, 15.0, n_customers)
+    drift = rng.normal(0.0, 0.15, n_customers)
+    n_orders = rng.integers(3, 30, n_customers)
+    customer = np.repeat(np.arange(n_customers), n_orders)
+    day = rng.uniform(0.0, 365.0, customer.size)
+    amount = level[customer] + drift[customer] * day + rng.normal(0, 4, customer.size)
+    database = Database(
+        {
+            "customers": {"customer_id": np.arange(n_customers)},
+            "orders": {
+                "order_id": np.arange(customer.size),
+                "customer_id": customer,
+                "amount": amount,
+                "created_at": start + (day * 86_400).astype("timedelta64[s]"),
+            },
+        },
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+        time_columns={"orders": "created_at"},
+    )
+    cutoff = start + np.timedelta64(300 * 86_400, "s")
+    X = np.empty((n_customers, 2), dtype=object)
+    X[:, 0] = np.arange(n_customers)
+    X[:, 1] = np.full(n_customers, cutoff)
+    y = level + drift * 315 + rng.normal(0, 2, n_customers)
+    return database, X, y
+
+
+def test_latest_value_and_trend_predict_where_a_series_is_going():
+    """In temporal mode, ``last`` and ``trend`` of numeric columns are default
+    features: they follow a drifting series that ``mean`` and the other
+    order-free aggregates only lag behind."""
+    database, X, y = drifting_amounts(400, seed=0)
+
+    def score(**params):
+        model = make_pipeline(
+            RelationalFeaturizer(database, entity="customers", key=0, time=1, **params),
+            HistGradientBoostingRegressor(max_iter=100, random_state=0),
+        )
+        return cross_val_score(model, X, y, cv=3, scoring="r2").mean()
+
+    default = score()
+    names = RelationalFeaturizer(database, entity="customers", key=0, time=1)
+    assert {"last(orders.amount)", "trend(orders.amount)"} <= set(
+        names.fit(X).get_feature_names_out()
+    )
+    without = score(
+        primitives=["count", "sum", "mean", "min", "max", "std", "time_since_last"]
+    )
+    # Unexplained variance drops by about half (0.54 or less on four seeds).
+    assert default > 0.9
+    assert 1 - default < 0.7 * (1 - without)
 
 
 @pytest.fixture(scope="module")
@@ -114,7 +195,9 @@ def test_set_output_returns_frames_with_canonical_names(problem, library):
             assert dtype == (lib.BooleanDtype() if library == "pandas" else lib.Boolean)
         else:
             assert dtype == (np.float64 if library == "pandas" else lib.Float64), name
-    assert featurizer.categorical_features_.sum() == 2
+    # mode(orders.type), mode(orders.noise_child_1) and the looked-up
+    # mode(orders.order_items.products.category).
+    assert featurizer.categorical_features_.sum() == 3
     with sklearn.config_context(transform_output=library):
         global_frame = clone(featurizer).fit_transform(X)
     assert_features_equal(_decoded(global_frame, featurizer), expected)
@@ -142,7 +225,7 @@ def test_hist_gradient_boosting_reads_categories_from_the_dtype(problem, library
     np.testing.assert_array_equal(
         booster.is_categorical_, featurizer.categorical_features_
     )
-    assert booster.is_categorical_.sum() == 2
+    assert booster.is_categorical_.sum() == 3
     assert cross_val_score(model, X, y, cv=3).mean() > 0.8
 
 

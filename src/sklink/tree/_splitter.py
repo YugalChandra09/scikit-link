@@ -32,6 +32,11 @@ __all__ = [
 
 Array = npt.NDArray[np.float64]
 
+# Size a category of a node needs to be ordered in a categorical split (see
+# best_categorical_split), as MIN_CAT_SUPPORT in scikit-learn's
+# HistGradientBoosting.
+_MIN_CATEGORY_SIZE = 10.0
+
 
 @dataclass(frozen=True)
 class NodeStats:
@@ -681,12 +686,21 @@ def best_categorical_split(
     min_samples_leaf: float,
     min_weight_leaf: float,
     classification: bool,
+    sizes: Array | None = None,
 ) -> SplitResult:
     """Best subset split of one categorical column (missing code ``n_categories``).
 
     Categories are ordered by a target statistic and split as a prefix of that
     order, which is exact for binary classification and regression. For
     multiclass targets each class gives one order (one-versus-rest).
+
+    With ``sizes`` (how many samples each sample stands for, see
+    ``TrainingData.weight_unit``), a category of the
+    node whose samples stand for fewer than ``_MIN_CATEGORY_SIZE`` is not
+    ordered: it goes right, as the categories absent from the node do.
+    Ordered by their own targets, categories of a sample or two each would
+    otherwise give a split that sorts the samples by their target and only
+    memorizes them, such as the merchant most of a customer's orders are at.
     """
     hist, counts = _histograms(
         codes.reshape(-1, 1).astype(np.int64), n_categories + 1, node
@@ -694,8 +708,19 @@ def best_categorical_split(
     hist, counts = hist[0], counts[0]
     cats, miss = hist[:-1], hist[-1]
     cat_n, miss_n = counts[:-1], counts[-1]
+    rare = np.zeros(cats.shape[1])
+    rare_n = 0.0
+    if sizes is not None:
+        support = np.bincount(
+            codes.astype(np.int64), weights=sizes, minlength=n_categories + 1
+        )[:-1]
+        # A relative margin: sizes summed in another order must not move a
+        # category across the limit.
+        few = (cat_n > 0) & (support < _MIN_CATEGORY_SIZE * (1 - 1e-9))
+        rare, rare_n = cats[few].sum(axis=0), float(cat_n[few].sum())
+        cat_n = np.where(few, 0.0, cat_n)
     present = np.flatnonzero(cat_n > 0)
-    if present.size < 1 or (present.size < 2 and miss_n == 0):
+    if present.size < 1 or (present.size < 2 and miss_n == 0 and rare_n == 0):
         return SplitResult(-np.inf, 0, False)
     weights = criterion.weight(cats[present])
     if classification:
@@ -710,7 +735,7 @@ def best_categorical_split(
         order = present[np.lexsort((present, score))]
         left = np.cumsum(cats[order], axis=0)
         left_n = np.cumsum(cat_n[order])
-        total, total_n = left[-1], left_n[-1]
+        total, total_n = left[-1] + rare, left_n[-1] + rare_n
         candidates = []
         for side in (False, True):
             ln = left_n + (miss_n if side else 0.0)

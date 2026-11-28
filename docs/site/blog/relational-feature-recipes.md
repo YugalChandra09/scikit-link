@@ -74,9 +74,9 @@ print(deep[-1])
 
 <!-- output -->
 ```text
-15 features reach products, for example:
+23 features reach products, for example:
 count(orders.order_items.products[category == 'books'])
-sum(orders.order_items.products.price)
+sum(orders.order_items.products.price[category == 'kitchen'])
 ```
 
 ## 4. Keep only some tables or columns
@@ -92,9 +92,17 @@ print("\n".join(names(max_relationship_depth=3, include=["*products.price*"])))
 ```text
 max(orders.order_items.products.price)
 mean(orders.order_items.products.price)
+mean(orders.order_items.products.price[category == 'books'])
+mean(orders.order_items.products.price[category == 'games'])
+mean(orders.order_items.products.price[category == 'garden'])
+mean(orders.order_items.products.price[category == 'kitchen'])
 min(orders.order_items.products.price)
 std(orders.order_items.products.price)
 sum(orders.order_items.products.price)
+sum(orders.order_items.products.price[category == 'books'])
+sum(orders.order_items.products.price[category == 'games'])
+sum(orders.order_items.products.price[category == 'garden'])
+sum(orders.order_items.products.price[category == 'kitchen'])
 ```
 
 ## 5. Limit the aggregation functions {#_5-use-only-the-primitives-you-trust}
@@ -106,8 +114,8 @@ print(len(names(primitives=["count", "sum"])), "with count and sum only")
 
 <!-- output -->
 ```text
-33 default features
-20 with count and sum only
+54 default features
+28 with count and sum only
 ```
 
 ## 6. Set a limit on the number of features {#_6-guard-against-an-exploding-catalog}
@@ -124,7 +132,7 @@ except ValueError as error:
 
 <!-- output -->
 ```text
-The catalog has 54 expressions, more than max_features=50. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
+The catalog has 54 expressions, more than max_features=50. Reduce max_relationship_depth, max_lookup_depth or max_categories, pass conditional=False, or narrow it with include/exclude.
 ```
 
 ## 7. Short names for downstream tools
