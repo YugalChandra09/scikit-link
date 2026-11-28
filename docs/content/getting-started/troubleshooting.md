@@ -77,8 +77,9 @@ except IntegrityError as error:
 IntegrityError: Relationship 'orders.customer_id->customers' has 1 rows in 'orders' whose key has no matching row in 'customers'. Pass orphans='ignore' to keep them.
 ```
 
-These are **orphan** rows. Exports often have a few. `orphans="warn"` or
-`orphans="ignore"` keeps them; no sample ever reaches them.
+These are **orphan** rows. Exports often have a few. Pass `orphans="warn"` or
+`orphans="ignore"` to `Database(...)` to keep them; no sample ever reaches
+them.
 
 ### A column or table name that does not exist
 
@@ -135,9 +136,7 @@ UnknownEntityError: 1 rows of X have keys that do not exist in table 'customers'
 
 A new customer whose row is not in the database yet cannot be looked up.
 Add the row, or pass `handle_unknown_entity="empty"` to predict it as a
-customer without orders. Inside `BaggingClassifier`, keep `max_features=1.0` and
-`bootstrap_features=False`: otherwise the columns of `X` are subsampled and
-the key column can be dropped or moved.
+customer without orders.
 
 ### The key column is missing from X
 
@@ -155,6 +154,10 @@ ValueError: key column 'id' not found in X. Available columns: ['customer_id'].
 
 `key` names the column of `X` that holds the entity's key, which need not
 have the same name as the primary key in the database.
+
+Inside `BaggingClassifier`, keep `max_features=1.0` and
+`bootstrap_features=False`: otherwise the columns of `X` are subsampled and
+the key column can be dropped or moved.
 
 ### A saved model without its tables
 

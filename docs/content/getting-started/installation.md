@@ -33,9 +33,9 @@ Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
 loops of relational trees and forests with [Numba](https://numba.pydata.org/).
 The models and predictions are exactly the same as without it. The first fit
 in a new environment compiles the loops once and caches them on disk. Each
-process that uses them loads Numba once, about a second and 100 MB, so a small
-forest fitted with `n_jobs` can be faster with
-`sklink.set_config(tree_kernels="numpy")`. Free-threaded Python builds and
+worker process loads Numba once, which takes about a second and 100 MB. For a
+small forest fitted with `n_jobs`, that cost can outweigh the speedup;
+`sklink.set_config(tree_kernels="numpy")` skips Numba. Free-threaded Python builds and
 Intel Macs, where Numba has no wheels, use the NumPy loops. See
 [fit faster](../cookbook/performance) for the other ways to save time.
 

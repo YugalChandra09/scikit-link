@@ -81,7 +81,8 @@ print(featurizer.get_feature_names_out()[:6])
  "count(orders[type == 'pickup'])" "count(orders[type == 'standard'])"]
 ```
 
-The result has one row per customer and one column per feature. For example,
+The result has one row per customer and one column per feature. `region` and
+`segment` are columns of the `customers` table itself, used as they are. For example,
 `count(orders[type == 'express'])` counts just that customer's express orders.
 A customer who places another order still occupies a single row.
 

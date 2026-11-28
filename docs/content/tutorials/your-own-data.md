@@ -7,8 +7,8 @@ description: "Turn your own related tables into X and y for scikit-link: one row
 
 **`X` has one row per prediction you want to make and holds the key of the
 entity, plus a cutoff date when the prediction is made at a point in time.
-`y` holds the answer for each row of `X`. The related tables stay in the
-`Database`; only the label must never be in it.** This tutorial builds both
+`y` holds the answer for each row of `X`. The related tables go in the
+`Database`; the label must not be in any of them.** This tutorial builds both
 for a churn problem, starting from two plain pandas tables.
 
 The other tutorials use generated data where `X` and `y` are given. On your
@@ -91,7 +91,8 @@ print(X.head(3))
 2            0 2024-06-01
 ```
 
-At each cutoff, the model sees only the orders created before it. A customer
+Once you pass `time="cutoff"` to the estimator, as below, the model sees at
+each cutoff only the orders created before it. A customer
 can appear many times in `X`, once per cutoff, and the same customer with a
 later cutoff sees more orders.
 
@@ -183,8 +184,9 @@ print(export_text(tree))
 ```
 
 The tree predicts churn for customers whose last order is more than about a
-month old at the cutoff. That matches how the data was made: churners stop
-ordering.
+month old at the cutoff. The second-level splits change the predicted
+probability, not the class. That matches how the data was made: churners
+stop ordering.
 
 ## When there is no date
 
@@ -207,7 +209,8 @@ print(X_static.shape, y_static.shape)
 ```
 
 If the label is a column of one of your tables, take it out of the table
-before building the `Database`, or list it in `exclude`. Otherwise the model
+before building the `Database`, or list it in
+`Database(..., exclude={"customers": ["churned"]})`. Otherwise the model
 reads the answer. The same goes for any column filled in only after the
 outcome, such as a cancellation reason.
 

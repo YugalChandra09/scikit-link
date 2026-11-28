@@ -117,8 +117,11 @@ scikit-link requires Python 3.12 or later. Until the first release, install the
 development version from the repository:
 
 ```bash
-pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
+pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
 ```
+
+The extra installs pandas, which the examples use; `[polars]`, `[pyarrow]` and
+`[numba]` are the other extras.
 
 The distribution is called `scikit-link` and the import is `sklink`:
 
