@@ -10,6 +10,9 @@ tables: a scikit-learn pipeline fed with relational features, and a decision
 tree that reads the related tables itself.** It takes about five minutes and
 needs pandas: see [installation](./installation).
 
+To run a similar example in the browser without installing anything, open the
+[quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb).
+
 ## 1. Load a relational database
 
 `load_shop` returns a tiny database of invented data: customers, their orders,

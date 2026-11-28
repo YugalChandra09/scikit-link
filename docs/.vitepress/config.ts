@@ -83,6 +83,10 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
+    text: 'Guides',
+    items: [{ text: 'Migrate from Featuretools', link: '/guides/migrate-from-featuretools' }],
+  },
+  {
     text: 'API reference',
     collapsed: true,
     items: [{ text: 'Reference overview', link: '/api/' }, ...apiSidebarItems()],

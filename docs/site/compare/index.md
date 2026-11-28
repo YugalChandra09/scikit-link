@@ -34,7 +34,9 @@ Choose Featuretools if you need its large catalog of primitives today.
 scikit-link differs in three ways: the featurizer is a scikit-learn transformer
 that is fitted inside each cross-validation fold, conditions inside
 aggregations can be learned instead of listed, and it adds native relational
-trees and forests.
+trees and forests. The
+[migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+maps each Featuretools step to its scikit-link equivalent.
 
 ## getML
 

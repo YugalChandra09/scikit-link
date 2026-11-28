@@ -37,6 +37,8 @@ scikit-link does that step for you, inside a normal scikit-learn workflow.
 
 ## Example
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb)
+
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import cross_val_score
