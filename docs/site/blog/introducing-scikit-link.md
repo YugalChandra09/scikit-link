@@ -1,14 +1,15 @@
 ---
 title: "Introducing scikit-link: scikit-learn for related tables"
-description: Why we are building scikit-link, what problem it solves, and what the first release will include.
+description: Why we are building scikit-link, the multi-table problem it solves for scikit-learn users, and what it can do today.
 date: 2026-11-27
 ---
 
 # Introducing scikit-link
 
 **scikit-link is an open source Python library for training scikit-learn
-models on related tables.** You can compute features in a pipeline or fit
-relational trees and forests that split on related records.
+models on related tables.** You can compute features in a pipeline, fit
+relational trees, forests and gradient boosting models that split on related
+records, or cluster entities and flag anomalies by their related rows.
 
 ## The gap
 
@@ -27,7 +28,9 @@ relational tree can learn which orders to count.
   with the key that links it to the database.
 - Compute features such as `count(orders[type == 'express'])`, or fit a
   relational decision tree or forest that learns conditions on orders from
-  the labels.
+  the labels. Gradient boosting adds trees that correct each other.
+- Cluster customers (`RelationalKMeans`, `RelationalClusteringTree`) or score
+  anomalies (`RelationalIsolationForest`) from their related rows.
 - Use scikit-learn cross-validation and hyperparameter search. Each fit
   learns from the training samples. For temporal data, give samples a cutoff
   so features only use events visible at prediction time.

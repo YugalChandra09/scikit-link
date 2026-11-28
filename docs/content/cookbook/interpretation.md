@@ -38,8 +38,8 @@ forest = RelationalRandomForestClassifier(
 
 ## Rank the expressions in a fitted forest {#importances-as-a-dataframe}
 
-`aggregate_importances` sums how much an expression improved splits during
-training. Its result is ordered from largest to smallest. Use `by="table"`
+`aggregate_importances` reports each expression's share of the total split
+improvement during training, so the values sum to 1. Its result is ordered from largest to smallest. Use `by="table"`
 for a breakdown by source table, or `by="column"` to group expressions by
 the raw columns they use. To measure how much a feature affects model scores
 on new data, use the held-out recipe below.
@@ -61,12 +61,17 @@ proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])     0.020
 Name: importance, dtype: float64
 ```
 
+Near-identical expressions, such as the two `noise_child_2` thresholds
+above, split their importance between them; `by="column"` or
+`by="primitive"` groups them. `noise_child_2` is noise added by the
+generator.
+
 ## Which tables and columns does a model need?
 
 Start with `forest.schema_` before renaming or dropping an upstream column.
 It includes keys used in relationships and columns used in filters, as well
-as columns the forest aggregates. Use `describe_expressions` to see how an
-individual expression uses those columns.
+as columns the forest aggregates. Use `describe_expressions` to find the
+expressions that use filters, such as the first one below.
 
 ```python
 from sklink.inspection import describe_expressions

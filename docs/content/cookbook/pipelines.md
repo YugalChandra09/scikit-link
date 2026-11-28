@@ -102,7 +102,8 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 0.827
 ```
 
-Relational trees and forests handle missing values themselves.
+Relational trees, forests and gradient boosting models handle missing values
+themselves, so they need no imputer.
 
 ## Calibrated probabilities
 

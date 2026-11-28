@@ -188,7 +188,10 @@ on all the data so you can inspect it.
 ## Build on the example {#try-it}
 
 The [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
-uses a shop dataset. For model selection and deployment, see the
+uses a shop dataset. To go further, fit a
+[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests)
+or [gradient boosting](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-gradient-boosting).
+For model selection and deployment, see the
 [tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/).
 Questions about your own schema are welcome in
 [GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).

@@ -112,14 +112,17 @@ sum(orders.order_items.products.price[category == 'kitchen'])
 
 ```python
 print(len(names()), "default features")
-print(len(names(primitives=["count", "sum"])), "with count and sum only")
+print(len(names(primitives=["count", "sum"])), "with count and sum")
 ```
 
 <!-- output -->
 ```text
 54 default features
-28 with count and sum only
+28 with count and sum
 ```
+
+Frequent categories still get their `count` and `proportion` columns, and
+conditional aggregates use only `sum` here, since `mean` is not in the list.
 
 ## 6. Set a limit on the number of features {#_6-guard-against-an-exploding-catalog}
 
@@ -128,7 +131,7 @@ the limit. Narrow the paths, categories or expression names and fit again.
 
 ```python
 try:
-    names(max_relationship_depth=3, max_features=50)
+    names(max_features=50)
 except ValueError as error:
     print(error)
 ```

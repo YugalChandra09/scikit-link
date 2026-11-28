@@ -94,8 +94,8 @@ information unavailable when the prediction is made.
 2. **Split by time.** `TemporalCutoffSplit` puts every training cutoff before
    every test cutoff. `label_horizon` drops training samples whose label
    period reaches the test period, and `gap` adds a safety margin.
-3. **Fit learned choices inside each fold.** Category vocabularies, bins and
-   thresholds come from the training samples only. scikit-link learns these
+3. **Fit learned choices inside each fold.** Category vocabularies and rankings,
+   bins and thresholds come from the training samples only. scikit-link learns these
    in `fit`. In your own pipeline, apply the same rules to feature selection,
    encoders and any statistics shared across samples.
 
@@ -110,6 +110,7 @@ correct cutoffs.
 ## Learn more
 
 - [Time, cutoffs and temporal cross-validation](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
-  with windows such as the last 30 days and recency features.
+  with windows such as the last 30 days and recency features such as `last`
+  and `trend`.
 - [What is relational machine learning?](../relational-machine-learning), including
   the leakage pitfalls of multi-table data.
