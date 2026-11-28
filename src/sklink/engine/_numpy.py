@@ -165,6 +165,7 @@ class NumpySession:
                 rows = order[np.repeat(starts, counts) + within]
             else:
                 parents = self.db._parent_index(hop.relationship)[rows]
+                parents = parents.astype(np.int64, copy=False)
                 linked = parents >= 0
                 groups, rows = groups[linked], parents[linked]
             keep = self._visible(hop.target, rows, groups, resolved, visibility)
@@ -214,7 +215,7 @@ class NumpySession:
         out = np.asarray(rows, dtype=np.int64)
         for hop in lookup.hops:
             parents = self.db._parent_index(hop.relationship)
-            out = np.where(out >= 0, parents[np.maximum(out, 0)], -1)
+            out = np.where(out >= 0, parents[np.maximum(out, 0)], -1).astype(np.int64)
             current = hop.target
             linked = np.flatnonzero(out >= 0)
             keep = self._visible(

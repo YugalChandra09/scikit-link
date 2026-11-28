@@ -420,7 +420,7 @@ class Database:
             ordered[name] = {c: columns.pop(c).take(order) for c in list(columns)}
         return ordered
 
-    def _link(self, rel: Relationship) -> npt.NDArray[np.int64]:
+    def _link(self, rel: Relationship) -> npt.NDArray[np.signedinteger[Any]]:
         child = [self._storage[rel.child_table][c] for c in rel.child_columns]
         index = self._key_indexes[rel.parent_table]
         if not index.compatible([c.values for c in child]):
@@ -440,6 +440,9 @@ class Database:
             if policy == "error":
                 raise IntegrityError(message + " Pass orphans='ignore' to keep them.")
             _warn(message, SklinkWarning)
+        if self._n_rows[rel.parent_table] < np.iinfo(np.int32).max:
+            # Half the memory; gathers through it give int64 rows again.
+            parents = parents.astype(np.int32)
         return parents
 
     def _make_fingerprint(self, tables: Mapping[str, Any]) -> str:
@@ -753,7 +756,7 @@ class Database:
             self._schema.table(table).column(column)
             raise
 
-    def _parent_index(self, relationship: str) -> npt.NDArray[np.int64]:
+    def _parent_index(self, relationship: str) -> npt.NDArray[np.signedinteger[Any]]:
         """Parent row of every child row, ``-1`` without parent."""
         return self._parent_indexes[relationship]
 

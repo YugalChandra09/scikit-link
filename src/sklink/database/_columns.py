@@ -61,6 +61,13 @@ class ColumnData:
                 view = array.view()
                 view.flags.writeable = False
                 object.__setattr__(self, field, view)
+        missing = self.missing
+        if missing.ndim == 1 and missing.strides != (0,) and not missing.any():
+            # A column without missing values stores no mask: a read-only
+            # view of one ``False`` reads the same and takes no memory.
+            object.__setattr__(
+                self, "missing", np.broadcast_to(np.False_, missing.shape)
+            )
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         # Unpickled arrays are writable again.
