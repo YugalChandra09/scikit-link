@@ -92,6 +92,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Pipelines', link: '/cookbook/pipelines' },
       { text: 'Evaluation and tuning', link: '/cookbook/evaluation' },
       { text: 'Interpretation', link: '/cookbook/interpretation' },
+      { text: 'Other libraries', link: '/cookbook/ecosystem' },
     ],
   },
   {
