@@ -64,6 +64,21 @@ PROSE = {
         "To run the examples, install scikit-link with pandas."
     ),
     '<small v-if="i === 0">in development</small>': "",
+    " The examples use the development version from GitHub.": "",
+    # The roadmap: the first release is done.
+    "What the first release of scikit-link will include, what comes next": (
+        "What the first release of scikit-link includes, what comes next"
+    ),
+    "**The first release is planned to include a `Database` for related tables,": (
+        "**The first release includes a `Database` for related tables,"
+    ),
+    (
+        "shows how to try the development version from GitHub before the first PyPI\n"
+        "release."
+    ): "shows how to install it from PyPI.",
+    "phase: 'First release',\n    status: 'In progress',": (
+        "phase: 'First release',\n    status: 'Released',"
+    ),
     "The matrix describes the current development version of scikit-link.": (
         "The matrix describes the latest release of scikit-link."
     ),

@@ -52,8 +52,10 @@ products 12
 Keep the roles of these three objects separate when using your own data:
 
 - `shop.database` holds the tables and how their keys link them.
-- `shop.X` has **one row per sample**, here one row per customer, with the key
-  `customer_id`. It is the table you would pass to any scikit-learn model.
+- `shop.X` has **one row per sample**, that is, per prediction: here one row
+  per customer, with the key `customer_id`. It is the table you would pass to
+  any scikit-learn model. The table whose rows you predict for, `customers`,
+  is the **entity**.
 - `shop.y` holds one label for each row of `shop.X`, in the same order. The
   first three customers shown above all have label `1`.
 

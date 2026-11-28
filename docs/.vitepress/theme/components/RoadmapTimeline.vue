@@ -11,6 +11,7 @@ const milestones = [
       'Relational random forests, classification and regression',
       'Leakage-safe fitting, optional dates and TemporalCutoffSplit',
       'Text and JSON export, per-sample explanations',
+      'Figures of schemas, trees, forests and predictions',
       'Synthetic datasets with a known rule',
     ],
   },
