@@ -51,6 +51,7 @@ keep the earlier choices fixed while you search the later ones.
 | 2. Questions | How detailed one question about related rows can be | `max_conditions`, `condition_penalty`, `max_categories`, `max_bins`, `max_condition_bins` |
 | 3. Size | How many questions the model asks | `max_depth`, `min_samples_leaf`, `max_leaf_nodes` |
 | 4. Ensemble | How the trees combine | `n_estimators`, `max_features`, `learning_rate`, `subsample`, `l2_regularization` |
+| Speed | How many samples a large node searches its learned conditions on | `max_search_samples` |
 
 Reach comes first because a table the model cannot read cannot help,
 whatever the rest. The default depth of 2, with one lookup, reaches the

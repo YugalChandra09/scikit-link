@@ -75,6 +75,7 @@ _TREE_PARAMS = (
     "primitives",
     "max_conditions",
     "condition_penalty",
+    "max_search_samples",
     "max_bins",
     "max_condition_bins",
     "max_categories",
@@ -114,6 +115,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -145,6 +147,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.primitives = primitives
         self.max_conditions = max_conditions
         self.condition_penalty = condition_penalty
+        self.max_search_samples = max_search_samples
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
@@ -160,6 +163,8 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         state.setdefault("max_lookup_depth", 0)
         # Models pickled before ``condition_penalty`` existed learned without it.
         state.setdefault("condition_penalty", 0.0)
+        # Models pickled before ``max_search_samples`` searched on all samples.
+        state.setdefault("max_search_samples", None)
         super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
@@ -703,6 +708,14 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         pay for themselves is not asked. Improvements and importances stay the
         impurity decrease itself. Higher values prefer aggregates without
         conditions on small or noisy data; ``0`` disables it.
+    max_search_samples : int or None, default=None
+        Samples on which a node searches its aggregates with learned
+        conditions. A node with more samples searches them on this many, drawn
+        at random once per tree, with the leaf limits scaled to that share,
+        then scores the best few on all its samples, so that the condition
+        search costs the same at any size of the data. With
+        ``record_candidates``, such a node records only those few among the
+        questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -830,6 +843,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -862,6 +876,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
             primitives=primitives,
             max_conditions=max_conditions,
             condition_penalty=condition_penalty,
+            max_search_samples=max_search_samples,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
@@ -1069,6 +1084,14 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         pay for themselves is not asked. Improvements and importances stay the
         impurity decrease itself. Higher values prefer aggregates without
         conditions on small or noisy data; ``0`` disables it.
+    max_search_samples : int or None, default=None
+        Samples on which a node searches its aggregates with learned
+        conditions. A node with more samples searches them on this many, drawn
+        at random once per tree, with the leaf limits scaled to that share,
+        then scores the best few on all its samples, so that the condition
+        search costs the same at any size of the data. With
+        ``record_candidates``, such a node records only those few among the
+        questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -1160,6 +1183,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -1192,6 +1216,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
             primitives=primitives,
             max_conditions=max_conditions,
             condition_penalty=condition_penalty,
+            max_search_samples=max_search_samples,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,

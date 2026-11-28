@@ -189,6 +189,7 @@ criterion=squared_error train 1.000  test 0.965
 | `condition_penalty` | `2.0` | 0 to 6 | Higher on small or noisy data |
 | `max_conditions` | `2` | 0 to 2 | |
 | `max_features` | `None` | 0.3 to 1.0 | Mostly a speed setting: faster, usually a little less accurate |
+| `max_search_samples` | `2000` | 1000 to 5000, or `None` | A speed setting that only acts on nodes with more samples; `None` searches on all of them |
 
 ## Next steps
 

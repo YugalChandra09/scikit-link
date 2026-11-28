@@ -19,12 +19,13 @@ the exact CART threshold of the resulting per-sample values.
 
 import contextlib
 import functools
+import hashlib
 import heapq
 import json
 import math
 import zlib
 from collections.abc import Callable, Generator, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol, TypeVar
 
 import numpy as np
@@ -485,7 +486,8 @@ class GrowParams:
     n_channels: int
     max_depth: float
     min_samples_split: int
-    min_samples_leaf: int
+    # A float when scaled to the share of a screened node's samples.
+    min_samples_leaf: float
     min_weight_leaf: float
     max_features: int | None
     max_leaf_nodes: int | None
@@ -494,6 +496,9 @@ class GrowParams:
     max_conditions: int
     # Gain a learned condition must pay (see _Builder.condition_cost).
     condition_penalty: float = 0.0
+    # Search the conditions of a larger node on this many of its samples, then
+    # score the best questions found on all of them (0: all samples).
+    screen_samples: int = 0
     beam_width: int = 4
     n_refine: int = 3
     refine_bins: int = 64
@@ -673,6 +678,42 @@ class _Node:
     reported: bool = False  # began as a subtask of the observer, not yet ended
 
 
+@dataclass(frozen=True)
+class _Screen:
+    """Samples a large node searches its related rows on (see ``screening``).
+
+    Empty (``params`` is ``None``) when the node searches on all its samples.
+    """
+
+    params: "GrowParams | None" = None
+    node: "_Node | None" = None
+    stats: "NodeStats | None" = None
+    cost: float = 0.0
+
+
+def _independent_stream(
+    rng: np.random.Generator | np.random.RandomState,
+) -> np.random.Generator:
+    """Return a generator seeded by ``rng``'s state, without drawing from it."""
+    if isinstance(rng, np.random.RandomState):
+        state: Any = rng.get_state(legacy=False)
+    else:
+        state = rng.bit_generator.state
+    digest = hashlib.sha256(repr(_state_words(state)).encode()).digest()
+    return np.random.default_rng(np.frombuffer(digest, dtype=np.uint32))
+
+
+def _state_words(state: Any) -> Any:
+    """Return a generator state as nested tuples of Python ints and strings."""
+    if isinstance(state, dict):
+        return tuple((k, _state_words(state[k])) for k in sorted(state))
+    if isinstance(state, np.ndarray):
+        return tuple(state.ravel().tolist())
+    if isinstance(state, np.generic):
+        return state.item()
+    return state
+
+
 # A primitive of a family: ``(prim, aggregated column or None)``.
 _Key = tuple[str, int | None]
 # Outer histograms of a condition scan, per primitive: statistics
@@ -845,6 +886,7 @@ class _Builder:
     _distinct: dict[int, np.ndarray] = field(default_factory=dict)
     _n_conditions: dict[int, int] = field(default_factory=dict)
     _node_cost: "tuple[_Node, float] | None" = None
+    _priority: np.ndarray | None = None
     _proportion_tables: dict[int, tuple[np.ndarray, np.ndarray]] = field(
         default_factory=dict
     )
@@ -871,6 +913,7 @@ class _Builder:
     _categorical: list[bool] | None = None
 
     # ------------------------------------------------------------ helpers
+
     def is_small(self, samples: np.ndarray) -> bool:
         """Whether a node is scored exactly by sorting (see ``_SORT_LIMIT``).
 
@@ -1091,13 +1134,35 @@ class _Builder:
         if pool is not None:
             pool.extend(extra)
         derived: list[_Candidate] = []
+        screen: _Screen | None = None
         for f, family in enumerate(self.data.families):
             allowed = groups.get(("family", f))
             if groups and allowed is None:
                 continue
-            derived.extend(
-                self.family_candidates(f, family, node, stats, parent_cost, allowed)
-            )
+            if screen is None:
+                screen = self.screening(node)
+            if screen.params is None:
+                found = self.family_candidates(
+                    f, family, node, stats, parent_cost, allowed
+                )
+            else:
+                assert screen.node is not None
+                assert screen.stats is not None
+                full, self.params = self.params, screen.params
+                try:
+                    found = self.family_candidates(
+                        f,
+                        family,
+                        screen.node,
+                        screen.stats,
+                        screen.cost,
+                        allowed,
+                        screening=True,
+                    )
+                finally:
+                    self.params = full
+            derived.extend(found)
+        screened = screen is not None and screen.params is not None
         n_refine = 1 if self.is_small(samples) else p.n_refine
         chosen = _leading(
             [c.gain for c in derived], n_refine, tol, lambda i: derived[i].order()
@@ -1105,7 +1170,12 @@ class _Builder:
         for candidate in (derived[i] for i in chosen):
             refined = self.refine(candidate, samples, stats, parent_cost)
             refined.penalty = candidate.penalty
-            refined.gain -= candidate.penalty
+            if screened and candidate.family is not None:
+                # The cost at this node, not at its screened samples.
+                family = self.data.families[candidate.family]
+                cost = self.condition_cost(family, node)
+                refined.penalty = cost * len(refined.conds)
+            refined.gain -= refined.penalty
             if refined.penalty > 0.0 and not refined.gain > tol:
                 # Conditions that do not pay for themselves make no question.
                 refined.gain = -np.inf
@@ -1113,7 +1183,8 @@ class _Builder:
                 pool.append(refined)
             if _better(refined, best, tol):
                 best = refined
-        if pool is not None:
+        if pool is not None and not screened:
+            # Screened questions were scored on some samples only: not recorded.
             refined_ones = set(chosen)
             # Like the refined ones, questions whose conditions do not pay for
             # themselves are not recorded: they could not be asked.
@@ -1125,6 +1196,41 @@ class _Builder:
         if best is None or not np.isfinite(best.gain):
             return None
         return best
+
+    def screening(self, node: _Node) -> "_Screen":
+        """Return the samples a large node searches its learned conditions on.
+
+        Every tree draws one random priority per sample, from a stream of its
+        own so that the other random draws of the tree do not move, and a node
+        searches its aggregates with learned conditions on its
+        ``screen_samples`` (``max_search_samples``) samples of smallest
+        priority, so that this search costs the same at any size of the data.
+        The leaf limits shrink to the share of the samples (and of their
+        weight) searched on. The best questions found are then scored on all
+        the node's samples. A node small enough to search on all its samples
+        gets an empty screen.
+        """
+        p = self.params
+        cap = p.screen_samples
+        samples = node.samples
+        if cap <= 0 or len(samples) <= cap:
+            return _Screen()
+        if self._priority is None:
+            # Drawn from a stream of its own: the other draws of the tree
+            # (``max_features``) stay those of a tree that does not screen.
+            stream = _independent_stream(self.rng)
+            self._priority = stream.random(len(self.counts))
+        priority = self._priority[samples]
+        sub = np.sort(samples[np.argpartition(priority, cap)[:cap]])
+        sub_node = self.make_node(sub, node.depth, node.parent, node.is_left)
+        sub_stats = self.node_stats(sub)
+        weight_share = sub_node.weight / node.weight if node.weight > 0 else 0.0
+        params = replace(
+            p,
+            min_samples_leaf=p.min_samples_leaf * len(sub) / len(samples),
+            min_weight_leaf=p.min_weight_leaf * weight_share,
+        )
+        return _Screen(params, sub_node, sub_stats, sub_node.cost)
 
     def _go_left(self, candidate: _Candidate, values: Array) -> npt.NDArray[np.bool_]:
         missing = np.isnan(values)
@@ -1294,6 +1400,8 @@ class _Builder:
         stats: NodeStats,
         parent_cost: float,
         allowed: set[Any] | None,
+        *,
+        screening: bool = False,
     ) -> list[_Candidate]:
         p = self.params
         samples = node.samples
@@ -1313,7 +1421,12 @@ class _Builder:
         if specs:
             # Sibling subtraction needs every primitive and the binned scan.
             store = self.histograms
-            keep = store.enabled and allowed is None and not self.is_small(samples)
+            keep = (
+                store.enabled
+                and allowed is None
+                and not screening
+                and not self.is_small(samples)
+            )
 
             def sibling_hists(sibling: _Node) -> _Hists:
                 other_rows, other_local = _gather(family.offsets, sibling.samples)

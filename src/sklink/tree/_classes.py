@@ -62,6 +62,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -87,6 +88,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         self.primitives = primitives
         self.max_conditions = max_conditions
         self.condition_penalty = condition_penalty
+        self.max_search_samples = max_search_samples
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
@@ -101,6 +103,9 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
         # Models pickled before ``condition_penalty`` existed learned without it.
         if "condition_penalty" in self._get_param_names():
             state.setdefault("condition_penalty", 0.0)
+        # Models pickled before ``max_search_samples`` searched on all samples.
+        if "max_search_samples" in self._get_param_names():
+            state.setdefault("max_search_samples", None)
         super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
@@ -150,6 +155,12 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
             raise ValueError(
                 f"condition_penalty must be a finite number >= 0, got {penalty!r}."
             )
+        _check_int(
+            getattr(self, "max_search_samples", None),
+            "max_search_samples",
+            1,
+            allow_none=True,
+        )
         if self.max_conditions > _MAX_CONDITIONS:
             raise ValueError(
                 f"max_conditions={self.max_conditions} is not supported: version 0.1 "
@@ -287,6 +298,7 @@ class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator): 
             max_conditions=int(self.max_conditions),
             # The clustering tree learns no supervised gain to correct.
             condition_penalty=float(getattr(self, "condition_penalty", 0.0)),
+            screen_samples=int(getattr(self, "max_search_samples", None) or 0),
             record_candidates=int(self.record_candidates),
             numba=use_numba(),
         )
@@ -547,6 +559,14 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         pay for themselves is not asked. Improvements and importances stay the
         impurity decrease itself. Higher values prefer aggregates without
         conditions on small or noisy data; ``0`` disables it.
+    max_search_samples : int or None, default=None
+        Samples on which a node searches its aggregates with learned
+        conditions. A node with more samples searches them on this many, drawn
+        at random once per tree, with the leaf limits scaled to that share,
+        then scores the best few on all its samples, so that the condition
+        search costs the same at any size of the data. With
+        ``record_candidates``, such a node records only those few among the
+        questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
         Thresholds per base feature, as quantiles of the training samples.
     max_condition_bins : int, default=32
@@ -676,6 +696,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -702,6 +723,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             primitives=primitives,
             max_conditions=max_conditions,
             condition_penalty=condition_penalty,
+            max_search_samples=max_search_samples,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
@@ -888,6 +910,14 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         pay for themselves is not asked. Improvements and importances stay the
         impurity decrease itself. Higher values prefer aggregates without
         conditions on small or noisy data; ``0`` disables it.
+    max_search_samples : int or None, default=None
+        Samples on which a node searches its aggregates with learned
+        conditions. A node with more samples searches them on this many, drawn
+        at random once per tree, with the leaf limits scaled to that share,
+        then scores the best few on all its samples, so that the condition
+        search costs the same at any size of the data. With
+        ``record_candidates``, such a node records only those few among the
+        questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -973,6 +1003,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
         condition_penalty: float = 0.0,
+        max_search_samples: int | None = None,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -999,6 +1030,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             primitives=primitives,
             max_conditions=max_conditions,
             condition_penalty=condition_penalty,
+            max_search_samples=max_search_samples,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,

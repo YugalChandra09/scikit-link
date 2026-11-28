@@ -183,6 +183,7 @@ max_features=0.5    train 1.000  test 0.940
 | `max_relationship_depth` | `2` | 1 to 3 | Changes the expressions: costs a full fit per value |
 | `max_conditions` | `2` | 0 to 2 | Compare 0 on small data |
 | `condition_penalty` | `0` | 0 to 6 | Higher on small or noisy data |
+| `max_search_samples` | `None` | 1000 to 5000 on large data | A speed setting that only acts on nodes with more samples |
 | `max_categories` | `32` | 8 to 64 | Larger columns are ranked either way, except in multiclass classification |
 | `max_features` | `"sqrt"` (classifier), `1.0` (regressor) | `"sqrt"`, 0.3, 0.5, 1.0 | Forests |
 | `n_estimators` | `100` | Until the out-of-bag score settles | Forests; do not search it |

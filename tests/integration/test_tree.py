@@ -22,10 +22,12 @@ backend written before lookups existed still fits trees and forests, and a
 model pickled before lookups existed loads as one without them.
 """
 
+import copy
 import dataclasses
 import hashlib
 import json
 import pickle
+import re
 import tracemalloc
 
 import numpy as np
@@ -341,6 +343,101 @@ def test_condition_penalty_takes_conditions_out_of_the_tree():
         splits.append(len(names))
     assert conditioned[0] > conditioned[1] > conditioned[2] == 0
     assert splits[2] > 0
+
+
+@pytest.mark.parametrize(
+    ("model", "leaves"),
+    [
+        (RelationalDecisionTreeClassifier, {}),
+        (RelationalGradientBoostingClassifier, {}),
+        (RelationalDecisionTreeClassifier, {"min_samples_leaf": 0.1}),
+        (RelationalDecisionTreeClassifier, {"min_weight_fraction_leaf": 0.1}),
+    ],
+    ids=["tree", "boosting", "fraction-leaves", "weight-leaves"],
+)
+def test_searching_on_a_sample_still_finds_the_conditions(model, leaves):
+    """With ``max_search_samples`` below the number of samples, large nodes
+    search their related rows on a random sample of that size and score the
+    best questions on all their samples: the planted conditional signal is
+    still found, and its improvement is measured on all samples. The leaf
+    limits shrink with the share of samples searched on, or a sample of 200
+    rows could never hold two leaves of 10 % of 2000. With the cap at least the
+    number of samples, the model is the one that searches on all of them."""
+    database, X, y = make_relational_classification(
+        2000, signal="conditional", random_state=0
+    )
+    params = {
+        "entity": "customers",
+        "key": 0,
+        "max_depth": 3,
+        "random_state": 0,
+        **leaves,
+    }
+    if model is RelationalGradientBoostingClassifier:
+        params["n_estimators"] = 5
+
+    def fit(search):
+        return model(database, max_search_samples=search, **params).fit(X, y)
+
+    def nodes(fitted):
+        trees = np.ravel(getattr(fitted, "estimators_", [fitted]))
+        return [n for t in trees for n in export_dict(t)["nodes"]]
+
+    exact, sampled = fit(None), fit(200)
+    assert _rounded(nodes(sampled)) != _rounded(nodes(exact))
+    root = next(n for n in nodes(sampled) if not n["leaf"])
+    assert "[" in root["expression_name"]
+    assert sampled.score(X, y) >= exact.score(X, y) - 0.02
+    assert _rounded(nodes(fit(len(y)))) == _rounded(nodes(exact))
+
+
+@pytest.mark.parametrize(
+    "random_state",
+    [0, np.random.RandomState(np.random.PCG64(0))],
+    ids=["seed", "pcg64-random-state"],
+)
+def test_the_search_sample_moves_no_other_random_draw(random_state):
+    """The search sample has a random stream of its own, seeded by the tree's
+    without drawing from it, whatever its bit generator. With the cap just
+    below the number of samples only the root searches on a sample; its
+    question is on the entity's own columns, so the children get the same
+    samples, and their ``max_features`` draws are those of a tree that never
+    searches on a sample."""
+    database, X, y = make_relational_classification(800, signal="root", random_state=0)
+
+    def fit(search):
+        tree = RelationalDecisionTreeClassifier(
+            database,
+            entity="customers",
+            key=0,
+            max_depth=4,
+            max_features=0.5,
+            max_search_samples=search,
+            record_candidates=0,
+            random_state=copy.deepcopy(random_state),
+        ).fit(X, y)
+        return _rounded(export_dict(tree)["nodes"])
+
+    exact, sampled = fit(None), fit(len(y) - 1)
+    assert "[" not in exact[0]["expression_name"]
+    assert sampled == exact
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        RelationalDecisionTreeClassifier,
+        RelationalRandomForestClassifier,
+        RelationalGradientBoostingClassifier,
+    ],
+)
+@pytest.mark.parametrize("value", [0, -1, 1.5, True, "5"])
+def test_max_search_samples_must_be_a_positive_integer_or_none(model, value):
+    database, X, y = make_relational_classification(60, random_state=0)
+    estimator = model(database, entity="customers", key=0, max_search_samples=value)
+    message = f"max_search_samples must be an integer >= 1 or None, got {value!r}."
+    with pytest.raises(ValueError, match=re.escape(message)):
+        estimator.fit(X, y)
 
 
 def test_duplicated_child_rows_leave_a_mean_tree_unchanged():
@@ -836,18 +933,22 @@ def test_a_backend_without_lookups_fits_with_max_lookup_depth_zero(
 
 @pytest.mark.parametrize("estimator", ["tree", "forest", "boosting", "featurizer"])
 def test_a_model_pickled_before_lookups_loads_without_them(estimator):
-    """A model pickled before ``max_lookup_depth`` or ``condition_penalty``
-    existed has no such attribute: it loads as ``max_lookup_depth=0`` and
-    ``condition_penalty=0``, which is what it learned, so that it predicts (or
-    transforms), exports and clones as before."""
+    """A model pickled before ``max_lookup_depth``, ``condition_penalty`` or
+    ``max_search_samples`` existed has no such attribute: it loads as
+    ``max_lookup_depth=0``, ``condition_penalty=0`` and
+    ``max_search_samples=None``, which is what it learned, so that it predicts
+    (or transforms), exports and clones as before."""
     database, X, y = make_relational_classification(150, signal="mixed", random_state=0)
     params = {"entity": "customers", "key": 0, "max_lookup_depth": 0}
     added = {"max_lookup_depth": 0}
     if estimator != "featurizer":
         params["condition_penalty"] = 0.0
         added["condition_penalty"] = 0.0
+        params["max_search_samples"] = None
+        added["max_search_samples"] = None
     if estimator == "boosting":
-        # Of the two, only the penalty came after boosting.
+        # Of the three, only the penalty and the search sample came after
+        # boosting.
         del params["max_lookup_depth"], added["max_lookup_depth"]
         model = RelationalGradientBoostingClassifier(
             database, n_estimators=3, max_depth=3, random_state=0, **params

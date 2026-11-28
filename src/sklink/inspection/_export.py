@@ -257,7 +257,10 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     improvement), then the others by decreasing ``"improvement"``, one entry
     per distinct question (with ``condition_penalty``, the node asks the best
     question net of the cost of its conditions, so another may show a larger
-    improvement). Each is a dictionary with ``"expression"`` (the
+    improvement; with ``max_search_samples``, a node with more samples records
+    only the few questions with learned conditions that it scored on all its
+    samples).
+    Each is a dictionary with ``"expression"`` (the
     canonical name), ``"kind"`` (``"numeric"`` or ``"categorical"``),
     ``"threshold"`` (a number, or ``None`` for a categorical question and for
     a numeric one that only separates missing values), ``"categories"`` (the
