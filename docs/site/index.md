@@ -15,7 +15,6 @@ const { theme } = useData()
 <main class="atlas-home">
 <section class="atlas-intro" aria-labelledby="intro-title">
 <div class="atlas-intro-copy">
-  <p class="atlas-eyebrow"><span class="atlas-dot" aria-hidden="true"></span>Open source · scikit-learn API · in development</p>
   <h1 id="intro-title">Machine learning<br>on <em>related tables.</em></h1>
   <p>Keep customers and orders in separate tables. Use their keys to compute a feature such as mean order amount for each customer.</p>
   <div class="atlas-actions">

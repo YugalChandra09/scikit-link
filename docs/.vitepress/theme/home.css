@@ -87,30 +87,6 @@
   font: .86em var(--vp-font-family-mono);
 }
 
-.atlas-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: .6rem;
-  margin-bottom: 1.4rem;
-  padding: .35rem .8rem .35rem .65rem;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 999px;
-  color: var(--vp-c-text-2);
-  font-size: .8rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.atlas-dot {
-  flex: none;
-  display: block;
-  width: .5rem;
-  height: .5rem;
-  border-radius: 50%;
-  background: var(--sl-sample);
-}
-
-
 .atlas-primary {
   background: var(--sl-ink);
   border-color: var(--sl-ink);
@@ -285,6 +261,5 @@
 }
 
 @media (max-width: 560px) {
-  .atlas-eyebrow { white-space: normal; max-width: 100%; }
   .atlas-split-code, .atlas-split > figure { min-width: 0; }
 }

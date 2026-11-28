@@ -18,7 +18,7 @@ estimators can use different representations.
 | --- | --- |
 | README header | [Full illustration](/brand/atlas-latente.svg) on the left and the lowercase [scikit-link wordmark](/brand/scikit-link-wordmark.svg) on the right |
 | Website hero, large illustrations | [Full illustration](/brand/atlas-latente.svg) with both tables, the sample trace and the contour map |
-| Navigation, favicon, small figures that need a project mark | [Compact mark](/brand/atlas-mark.svg) with three stepped sheets, one contour and one point |
+| Navigation, favicon, small figures that need a project mark | [Compact mark](/brand/atlas-mark.svg) with two gridded tables behind a eucalyptus contour and a coral sample point |
 
 The editable SVGs live in `docs/content/public/brand/`. Each includes light
 and dark colors and has a transparent outer background. Keep the aspect ratio
@@ -75,11 +75,10 @@ and [Nielsen Norman Group’s visual hierarchy principles](https://media.nngroup
 The landing page (`docs/site/index.md`, styles in `home.css`) reads as one
 editorial column of numbered sections. Keep this order when adding content:
 
-1. **Hero.** A status pill (coral dot, three facts separated by `·`), the
-   headline in Instrument Serif with one italic phrase, a two-sentence answer
-   to "what is this", one filled ink button for the documentation, plain
-   underlined links for secondary actions, and the install command as a code
-   block with a copy button. The full illustration sits beside the copy.
+1. **Hero.** Lead with the headline in Instrument Serif and set one phrase in
+   italics. Follow it with a short example, a filled ink button for the
+   documentation, underlined secondary links and a copyable install command.
+   The full illustration sits beside the copy.
 2. **Numbered sections.** Each starts with a kicker in coral monospace capitals
    (`01 · The idea`), a serif heading and a short paragraph. Sections are
    separated by a hairline rule, not by background bands.

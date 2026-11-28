@@ -4,6 +4,11 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const site = new URL('../.vitepress/dist/_site/', import.meta.url)
+test('the landing page introduces the project with its headline', () => {
+  const html = readFileSync(new URL('index.html', site), 'utf8')
+  assert.ok(/<div class="atlas-intro-copy">\s*<h1\b/.test(html), 'expected the headline first in the hero')
+})
+
 for (const page of ['index.html', 'dev/getting-started/installation.html']) {
   test(`the navigation and favicon share the compact mark on ${page}`, () => {
     const html = readFileSync(new URL(page, site), 'utf8')
