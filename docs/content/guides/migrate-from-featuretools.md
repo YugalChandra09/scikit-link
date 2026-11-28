@@ -21,7 +21,7 @@ Then refit your model with the new features and score the held-out rows again.
 | `time_index=` on a dataframe | `time_columns={"orders": "created_at"}` on the `Database` |
 | `ft.dfs(target_dataframe_name=...)` | `RelationalFeaturizer(db, entity=..., key=...)` |
 | `agg_primitives=[...]` | `primitives=[...]` |
-| `max_depth` | `max_relationship_depth` limits how many relationships scikit-link follows |
+| `max_depth` | `max_relationship_depth` limits how many relationships scikit-link follows; `max_lookup_depth` lets conditions read parent columns, such as a product's category, without an extra hop |
 | `where_primitives` and `add_interesting_values` | `conditional=True` and `max_categories` |
 | `cutoff_time` data frame | a cutoff column in `X` and `time="cutoff"` |
 | `training_window="30 days"` | `windows=["30D"]` adds 30-day features alongside full-history ones |
