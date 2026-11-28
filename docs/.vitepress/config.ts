@@ -101,7 +101,12 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
   },
   {
     text: 'Guides',
-    items: [{ text: 'Migrate from Featuretools', link: '/guides/migrate-from-featuretools' }],
+    items: [
+      { text: 'Tune models: where to start', link: '/guides/tuning' },
+      { text: 'Tune trees and forests', link: '/guides/tune-trees-and-forests' },
+      { text: 'Tune gradient boosting', link: '/guides/tune-gradient-boosting' },
+      { text: 'Migrate from Featuretools', link: '/guides/migrate-from-featuretools' },
+    ],
   },
   {
     text: 'API reference',

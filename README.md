@@ -38,7 +38,7 @@ each entity, inside ordinary scikit-learn pipelines and cross-validation.
 | Predict at a point in time without leakage | Give each sample a cutoff date so only earlier rows are used, and validate on later periods with `TemporalCutoffSplit`. Every fold learns its categories and thresholds from its training samples only. |
 | Explain a prediction | `sklink.inspection` traces the decision path of one sample, groups feature importances by table or column, and exports fitted rules as text or JSON. |
 | Plot the schema and the model | `sklink.plotting` draws the tables and keys, a fitted tree, importances and the path of one prediction, as in the gallery below. |
-| Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, or dictionaries of NumPy columns, with composite keys, several levels of relationships and dated rows. |
+| Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, dictionaries of NumPy columns, or Parquet file paths, read one column at a time to keep memory low on large tables. Composite keys, several levels of relationships and dated rows are supported. |
 | Add your own aggregations | Register a custom primitive, such as the spread between the largest and smallest value, and request it by name. |
 | Save and deploy a model | `sklink.detach` drops the tables before pickling, and `sklink.rebind` attaches fresh tables to score new entities. |
 | Fit faster | Install the `numba` extra to compile the tree loops, and set `n_jobs` to grow forest trees in parallel, with the same fitted model. |
