@@ -87,6 +87,16 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
+    text: 'Case studies',
+    items: [
+      { text: 'All case studies', link: '/case-studies/' },
+      { text: 'Churn, end to end', link: '/case-studies/subscription-churn' },
+      { text: 'scikit-learn toolbox', link: '/case-studies/scikit-learn-toolbox' },
+      { text: 'Forecasts with intervals', link: '/case-studies/machine-condition-intervals' },
+      { text: 'Segments and anomalies', link: '/case-studies/segment-and-flag-accounts' },
+    ],
+  },
+  {
     text: 'Cookbook',
     collapsed: false,
     items: [
@@ -383,6 +393,7 @@ export default defineConfig({
       : [
           { text: 'Get started', link: '/getting-started/quickstart', activeMatch: '/getting-started/' },
           { text: 'Tutorials', link: '/tutorials/', activeMatch: '/tutorials/' },
+          { text: 'Case studies', link: '/case-studies/', activeMatch: '/case-studies/' },
           { text: 'Cookbook', link: '/cookbook/', activeMatch: '/cookbook/' },
           { text: 'API', link: '/api/', activeMatch: '/api/' },
           {

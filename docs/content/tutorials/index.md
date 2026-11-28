@@ -40,5 +40,12 @@ happens next. Then choose the example that matches your model.
 and attach a compatible database for prediction. If you need an aggregation
 outside the built-in set, [write a custom primitive](./custom-primitives).
 
+## Put it together {#case-studies}
+
+The [case studies](../case-studies/) solve complete problems: churn from
+usage and support tickets, a cost-based decision with scikit-learn's
+ensembles and threshold tuning, forecasts with calibrated intervals, and
+segments and anomalies without labels.
+
 For a short, self-contained answer to a particular task, browse the
 [cookbook](../cookbook/).
