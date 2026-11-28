@@ -87,15 +87,17 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 keeps falling while the test loss rises means the model has started to fit
 noise.
 
-`ForestDisplay.from_estimator(boosting, X_test=X_test, y_test=y_test)` draws
+`ForestDisplay.from_estimator(boosting, X_test=X_test, y_test=y_test)`, from
+`sklink.plotting`, draws
 the test accuracy after each iteration, the size of each tree and where the
 trees ask each expression.
 
 ## Stop early
 
 With `n_iter_no_change`, the model sets aside `validation_fraction` of the
-training rows (stratified by class) and stops once the loss on them has not
-improved by `tol` for that many trees.
+training rows (stratified by class) and stops as soon as the loss of the
+latest tree is not `tol` below any of the last `n_iter_no_change` losses, as
+scikit-learn does. All the trees fitted so far are kept.
 
 ```python
 early = RelationalGradientBoostingClassifier(
@@ -143,8 +145,9 @@ noise_0      0.011
 `estimators_` has one row per iteration. For more than two classes, each
 iteration fits one tree per class, in the columns of that array. Each tree is
 a fitted [`RelationalDecisionTreeRegressor`](../api/sklink.tree#sklink.tree.RelationalDecisionTreeRegressor)
-whose leaf values are steps on the log-odds scale, before the learning rate,
-so `export_text` prints its rules.
+whose leaf values are steps on the log-odds scale, before the learning rate.
+`export_text(boosting.estimators_[0, 0])`, from `sklink.inspection`, prints the
+rules of the first tree.
 
 ## Explain one prediction
 
@@ -177,8 +180,10 @@ class 0
 ```
 
 No single expression decides for this customer: the three largest effects
-pull in opposite directions, and the many others, some from the noise
-tables, each move the log-odds a little. A positive effect pushes toward the
+pull in opposite directions, and the many others each move the log-odds a
+little. Many of them come from the noise tables: each is small, but together
+they matter, which is why `aggregate_importances` still gives those tables a
+share. `x_root_0` and `x_root_1` are columns of the `customers` table itself. A positive effect pushes toward the
 last class of `classes_`. With more than two classes, `effect` has one entry
 per class. For a regressor, the effects
 are in the units of the target. `ExplanationDisplay.from_estimator(boosting,

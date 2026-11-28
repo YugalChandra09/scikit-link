@@ -1,6 +1,6 @@
 ---
 title: "Cookbook: pipelines and meta-estimators with related tables"
-description: "Recipes for scikit-link in scikit-learn pipelines: native categorical features, missing values, calibration, bagging, stacking, imbalanced classes and lookalike customers."
+description: "Recipes for scikit-link in scikit-learn pipelines: categorical features, missing values, calibration, bagging, stacking, imbalance and lookalikes."
 ---
 
 # Pipelines and meta-estimators
@@ -226,13 +226,15 @@ print(f"{scores.mean():.3f}")
 
 To find lookalikes of a customer, describe every customer by aggregates of
 their orders and search the nearest ones with scikit-learn's
-`NearestNeighbors`. Scale the features first so that a count and an amount
-weigh the same, and fill the missing values, such as the mean amount of a
-customer without orders or the deviation of a single order. The
-`include` patterns keep the order counts and amounts, which are the features
-a person would compare. The pipeline cannot call `kneighbors`, so transform
-with every step but the last and then ask the last step. The first neighbor
-is the customer itself.
+`NearestNeighbors`. The `include` patterns keep the order counts and amounts,
+which are the features a person would compare. Fill the missing values
+first, such as the mean amount of a customer without orders, then scale so
+that a count and an amount weigh the same.
+
+A `Pipeline` has no `kneighbors`, so transform with every step but the last
+(`lookalikes[:-1]`) and query the last one. The first neighbor is the
+customer itself; the others are its lookalikes, shown with their unscaled
+features.
 
 ```python
 from sklearn.impute import SimpleImputer

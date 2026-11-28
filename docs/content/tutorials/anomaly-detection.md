@@ -68,7 +68,8 @@ flagged: 6
 ```
 
 With `contamination="auto"` (the default), the threshold is the one of the
-original isolation forest paper, which flags more customers; rank by
+original isolation forest paper, which usually flags more customers than
+were planted; rank by
 `score_samples` when you only need the most unusual ones.
 
 ## What it looks at
@@ -107,3 +108,6 @@ customers on their history.
 | `max_features` | `1.0` | Features drawn for each tree |
 | `max_relationship_depth` | `2` | Relationships followed from the entity table |
 | `include`, `exclude` | `None` | Patterns that select the features |
+
+Next, group the other customers with [clustering](./clustering), or see which
+aggregates describe them in [relational features](./relational-features).

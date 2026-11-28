@@ -117,8 +117,8 @@ The path from the root to a leaf defines its cluster. Clusters are numbered
 in the order of the printout, and `labels_`, `predict` and
 `cluster_centers_` use those numbers. `min_samples_leaf` keeps a single
 unusual customer from becoming a cluster of its own.
-`TreeDisplay.from_estimator(tree)` draws the tree with one color per cluster,
-and `explain(tree, X)` gives each customer's path to its cluster.
+`TreeDisplay.from_estimator(tree)`, from `sklink.plotting`, draws the tree with
+one color per cluster, and `explain(tree, X)`, from `sklink.inspection`, gives each customer's path to its cluster.
 
 ## Which one to use
 
@@ -133,8 +133,10 @@ k-means inertia 28,774
 tree inertia    29,012
 ```
 
-Both inertias are measured in the same standardized space, because no column
-here has more categories than either model's `max_categories`. K-means is free
+Both inertias are measured on the same standardized features. That holds
+because no column here has more than 10 categories: `max_categories`
+defaults to 10 in `RelationalKMeans` and 32 in the tree, so set it equal in
+both when you compare them on your data. K-means is free
 to draw any boundary, so its clusters are usually tighter; here the tree's
 four rules come within 1% of it. The tree draws
 boundaries that are questions about the database, which you can read, share
@@ -169,6 +171,10 @@ for k in (2, 3, 4, 6, 8):
 8 25,634
 ```
 
+Choose the smallest number of clusters you can still tell apart and
+describe; with no sharp elbow, readable clusters matter more than the last
+bit of inertia.
+
 The models are scikit-learn clusterers, so tools such as
 `sklearn.metrics.adjusted_rand_score` compare two clusterings, and
 `fit_predict` works in a `Pipeline`.
@@ -181,6 +187,8 @@ The models are scikit-learn clusterers, so tools such as
 | `n_components` | `None` | Principal components to keep; a float keeps that share of the variance |
 | `max_relationship_depth` | `2` | Relationships followed from the entity table |
 | `min_samples_leaf` | `1` | Smallest cluster of the tree |
+| `max_depth`, `max_conditions` | `None`, `1` | Depth of the tree and conditions per question, which bound how long a cluster's definition gets |
+| `max_categories` | `10` (k-means), `32` (tree) | Most frequent categories of a column that get their own features or questions |
 | `n_init`, `init`, `max_iter`, `tol` | as `KMeans` | K-means runs (`RelationalKMeans`) |
 | `include`, `exclude` | `None` | Patterns that select the features (`RelationalKMeans`) |
 
