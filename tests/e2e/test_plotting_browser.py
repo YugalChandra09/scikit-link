@@ -3,7 +3,8 @@ and interaction.
 
 Layout is computed in Python with an estimated width for monospace text; only a
 browser, with real fonts, can check that every label fits in its card. The tests
-need Playwright and a Chromium build, and are skipped without them. Set
+need Playwright and a Chromium build (``uv run nox -s tests_browser`` installs
+both) and are skipped without them, except in that session. Set
 ``SKLINK_CHROMIUM`` to the path of a Chromium executable to use one that
 Playwright did not install.
 """
@@ -27,7 +28,12 @@ from sklink.tree import (
     RelationalDecisionTreeRegressor,
 )
 
-sync_api = pytest.importorskip("playwright.sync_api")
+#: Set by ``nox -s tests_browser`` so that a missing browser fails instead of skipping.
+REQUIRED = bool(os.environ.get("SKLINK_REQUIRE_BROWSER"))
+if REQUIRED:
+    import playwright.sync_api as sync_api
+else:
+    sync_api = pytest.importorskip("playwright.sync_api")
 
 RELATIONAL = {"entity": "customers", "key": 0}
 #: Class labels longer than a leaf card shows, one of them in wide characters.
@@ -48,6 +54,8 @@ def browser():
                 executable_path=os.environ.get("SKLINK_CHROMIUM") or None
             )
         except Exception as error:
+            if REQUIRED:
+                raise
             pytest.skip(f"Chromium is not available: {error}")
         yield browser
         browser.close()
