@@ -220,6 +220,11 @@ uv run --group benchmarks --with relbench python -m benchmarks.leaderboard class
 uv run --group benchmarks --with relbench python -m relbench.submit benchmarks/predictions/sklink_featurizer_lightgbm/seed0
 ```
 
+Submit one fixed seed, never the best one: by rule the `seed0` folder (or,
+when several seeds were run, a folder holding the mean of their predictions).
+Seeds are always `0 .. N-1`, shared by every method, and never searched; the
+results files report the mean and standard deviation over all of them.
+
 The last command scores the folder again and, for each family that is
 complete and valid, writes the zip to attach to a submission issue on
 `stanford-star/relbench` (method name, link and whether it is in-context are
