@@ -158,8 +158,9 @@ Limit which paths and expressions the featurizer considers.
 - **`max_relationship_depth`**: how many relationships a path may follow.
   Depth 1 reads `orders`, depth 2 also reaches `order_items` through `orders`,
   and depth 3 makes `products` part of the path.
-- **`max_lookup_depth`**: how many many-to-one steps the longest paths may
-  take to the row each of their rows points to. With the default 1 and depth
+- **`max_lookup_depth`**: how many many-to-one steps a path of full depth may
+  take from each of its rows to the row it points to, such as from an order
+  line to its product. With the default 1 and depth
   2, the order items are counted by the category of their product, as in
   `count(orders.order_items[products.category == 'toys'])`, and the product
   columns are aggregated, as in `mean(orders.order_items.products.price)`;
@@ -167,7 +168,10 @@ Limit which paths and expressions the featurizer considers.
 - **`primitives`**: `"default"` picks aggregations from each column's type,
   and in temporal mode adds `last` and `trend` for the numeric columns of
   tables with a time column.
-  A list keeps only those, as in `["count", "mean", "sum"]`.
+  A list limits the aggregations to those, as in `["count", "mean", "sum"]`.
+  The entity table's own columns, and `count` and `proportion` for each
+  frequent category, are still added; `max_categories=0` drops the
+  per-category ones.
 - **`include`** and **`exclude`**: glob patterns over canonical names, table
   names or relationship names.
 - **`max_features`**: a safety limit. Fitting fails with a clear message when
@@ -262,7 +266,8 @@ customer has 20 orders and their mean amount is 103.4575.
 At prediction time, `X` can hold a new customer that is not yet in the
 database. By default that is an error. With `handle_unknown_entity="empty"`,
 unknown keys are treated as entities without related rows: counts are 0 and
-means are missing.
+means are missing. Below, the first row is a known customer and the second
+is unknown; the first two columns are attributes of `customers`.
 
 ```python
 import pandas as pd

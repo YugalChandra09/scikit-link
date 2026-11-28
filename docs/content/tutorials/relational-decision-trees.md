@@ -119,10 +119,11 @@ for max_lookup_depth in [0, 1]:
 1 0.995 proportion(orders.order_items[products.category == 'toys'])
 ```
 
-Lookups start where `max_relationship_depth` stops: with three hops the same
-question is the path `orders.order_items.products[category == 'toys']`, and
-lookups continue from `products` instead. An order line without a product, or
-whose product does not exist yet at the cutoff in temporal mode, has a missing
+Lookups only extend paths that already use all `max_relationship_depth`
+hops. With `max_relationship_depth=3`, `products` is part of the path itself,
+`orders.order_items.products[category == 'toys']`, and lookups start from
+`products`. An order line without a product, or whose product does not exist
+yet at the cutoff (see [time and cutoffs](./time-and-cutoffs)), has a missing
 value there, so only `is null` holds for it.
 
 ## Read the rules
@@ -268,7 +269,7 @@ The relational search has its own parameters:
 | `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
-| `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories |
+| `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories. Not the featurizer's `max_categories` (default 10) |
 | `record_candidates` | `5` | Top split candidates saved per node for inspection |
 | `allow_reverse_paths` | `False` | Allow paths through shared tables to other entities |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for unknown keys |

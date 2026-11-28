@@ -82,7 +82,7 @@ tables.
 ```python
 orders_today = db.table("orders", output="pandas")
 orders_today.loc[0, "amount"] = 120.0
-X_today = orders_today.loc[[0], ["customer_id"]]
+X_today = orders_today.loc[[0], ["customer_id"]]  # the customer of that order
 
 today = db.with_tables(orders=orders_today)
 predictions = sklink.rebind(loaded, today).predict(X_today)
@@ -151,3 +151,6 @@ the tree or forest that another system can evaluate. See
 
 To load tables from files for a prediction job, see the
 [data-loading recipes](../cookbook/loading-data).
+
+Next, add an aggregation of your own with
+[custom primitives](./custom-primitives).

@@ -141,16 +141,16 @@ inside each training fold of an outer cross-validation.
 
 For unseen customers, grouping keeps every row for one customer on the same
 side of a split. To measure future predictions, split by cutoff so the
-training samples come from earlier times. Choose splits that enforce both
-constraints when your evaluation needs to cover future predictions for
-unseen customers.
+training samples come from earlier times. `TemporalCutoffSplit` ignores
+`groups`: to test unseen customers at later cutoffs, hold out a set of
+customers first, then split the remaining samples by cutoff.
 
 ## Meta-estimators
 
 Relational estimators also work inside `BaggingClassifier`,
 `CalibratedClassifierCV`, `StackingClassifier` and `VotingClassifier`. Some
-meta-estimators pass an array in place of a DataFrame. Use positional keys
-when your wrapper drops column names. See the examples in
+meta-estimators pass an array in place of a DataFrame. Pass `key=0` (and `time=1` in
+temporal mode) when your wrapper drops column names. See the examples in
 [Pipelines and meta-estimators](../cookbook/pipelines).
 
 After selecting a model, [inspect what it learned](./inspect-and-explain).

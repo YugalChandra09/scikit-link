@@ -110,8 +110,9 @@ sqrt 0.824
 0.5 0.936
 ```
 
-In this run, trying more groups improved held-out accuracy. The earlier fit
-with `max_features=None` tried every group and scored 0.928. On your own data,
+In this run, `0.5` beat `"sqrt"`, and the earlier fit with
+`max_features=None`, which tried every group, did not beat `0.5`: more groups
+is not always better. On your own data,
 choose `max_features` and `max_conditions` on training folds before scoring on
 a held-out set. See [Model selection](./model-selection).
 
@@ -166,6 +167,7 @@ probabilities: [0.962, 0.038]
 0.03  mean(orders.amount[amount > 100.86 & type == 'express']) = None
 ```
 
+`None` means the customer has no matching orders, so the mean is missing.
 For this customer, pickup-order proportion accounts for about 12% of the
 weighted split usage along their paths. The forest predicts class 0 with
 probability 0.962. The usage share describes how often the forest relies on a

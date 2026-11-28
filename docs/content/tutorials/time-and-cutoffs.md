@@ -129,6 +129,8 @@ In this dataset, future orders deliberately follow a different pattern, and
 including them lowers the static model's accuracy. A temporal split alone
 leaves those orders visible to the static model. Use the estimator's cutoff
 as well as the time-aware splitter when evaluating this kind of prediction.
+The static tree gets only the key column of `X`; otherwise it would keep
+`cutoff` as a feature of its own.
 
 The cutoff applies as the estimator follows each path. Here `order_items`
 has no time column, but an item can only be reached through an order that

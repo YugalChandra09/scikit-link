@@ -28,7 +28,8 @@ categorical columns get ('nunique', 'mode')
 ```
 
 `list_primitives()` shows what's available. `default_primitives()` shows
-what the featurizer chooses for a semantic type. To use an optional
+what the featurizer chooses for a semantic type; `last` and `trend` apply only
+in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
 ## Write a kernel
@@ -100,6 +101,7 @@ True
 | `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
+| `defaults` | Default values of `params`, as `(name, value)` pairs |
 
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
@@ -107,7 +109,9 @@ back on.
 ## Use it on order amounts {#use-it}
 
 Load the bundled shop dataset and request `spread` in the featurizer's
-primitive list. The last output column is the range of order amounts.
+primitive list. The last output column is the range of order amounts. Besides `count` and
+`spread`, the catalog keeps the customers' own columns and the per-category
+counts and proportions of `type`.
 
 ```python
 from sklink.datasets import load_shop
