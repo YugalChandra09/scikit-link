@@ -165,3 +165,4 @@ notebook, display `TreeDisplay.from_estimator(tree, customer)` in a cell.
 - [Plot a model](../tutorials/plotting) draws the schema, the tree and one
   prediction.
 - The [cookbook](../cookbook/) has short recipes for common tasks.
+- [Common errors](./troubleshooting) explains each error message and its fix.

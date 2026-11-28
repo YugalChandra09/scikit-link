@@ -53,6 +53,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Installation', link: '/getting-started/installation' },
       { text: 'Quickstart', link: '/getting-started/quickstart' },
       { text: 'Core concepts', link: '/getting-started/concepts' },
+      { text: 'Common errors', link: '/getting-started/troubleshooting' },
       { text: 'Choose a tutorial', link: '/tutorials/' },
     ],
   },
@@ -187,6 +188,42 @@ const softwareJsonLd = {
   ],
 }
 
+// A page with `faq: true` is a list of questions, one per h2, each answered by
+// the text that follows it: the same text goes into FAQPage structured data.
+function plainText(html: string) {
+  return html
+    .replace(/<a [^>]*class="header-anchor"[^>]*>.*?<\/a>/g, '')
+    .replace(/<button[^>]*>.*?<\/button>|<span class="lang">.*?<\/span>/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\u200B/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([,.:;?!)])/g, '$1')
+    .trim()
+}
+
+function faqJsonLd(html: string) {
+  // The page body ends where the theme's footer starts.
+  const body = html.split(/<footer|class="VPDocFooter/)[0]
+  const sections = body.split(/<h2[\s>]/).slice(1)
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: sections.map((section) => {
+      const [heading, answer] = section.split(/<\/h2>/)
+      return {
+        '@type': 'Question',
+        name: plainText(`<h2 ${heading}`),
+        acceptedAnswer: { '@type': 'Answer', text: plainText(answer ?? '') },
+      }
+    }),
+  }
+}
+
 function pageTitle(title: string, suffix: string) {
   return /scikit-link/i.test(title) || (title + suffix).length > 60 ? title : title + suffix
 }
@@ -291,7 +328,7 @@ export default defineConfig({
     ...analyticsHead,
   ],
 
-  transformHead({ pageData }) {
+  transformHead({ pageData, content }) {
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
     const path = pagePath(pageData.relativePath)
     const title = pageData.title ? pageTitle(pageData.title, ' | scikit-link') : 'scikit-link'
@@ -304,6 +341,7 @@ export default defineConfig({
     ]
     const jsonLd = articleJsonLd(pageData, path)
     if (jsonLd) head.push(['script', { type: 'application/ld+json' }, JSON.stringify(jsonLd)])
+    if (pageData.frontmatter.faq) head.push(['script', { type: 'application/ld+json' }, JSON.stringify(faqJsonLd(content))])
     if (IS_ROOT && path === '') head.push(['script', { type: 'application/ld+json' }, JSON.stringify(softwareJsonLd)])
     return head
   },
@@ -328,6 +366,7 @@ export default defineConfig({
           { text: 'Compare', link: '/compare/', activeMatch: '/compare/' },
           { text: 'Benchmarks', link: '/benchmarks' },
           { text: 'Roadmap', link: '/roadmap' },
+          { text: 'FAQ', link: '/faq' },
           { text: 'Blog', link: '/blog/' },
         ]
       : [
