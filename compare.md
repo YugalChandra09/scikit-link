@@ -1,0 +1,62 @@
+---
+url: /compare.md
+description: >-
+  How scikit-link relates to other Python tools for machine learning on multiple
+  tables, and when to use each one.
+---
+
+# scikit-link compared with other tools
+
+**Use scikit-link to compute relational features inside a scikit-learn
+pipeline or fit a decision tree that splits directly on related rows.
+Both run on CPU.**
+
+The matrix describes the current development version of scikit-link. See the
+[installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+to try it.
+
+## Capabilities by tool {#summary}
+
+## Featuretools
+
+Featuretools uses Deep Feature Synthesis to compose aggregations and
+transformations as it follows relationships. It provides a catalog of
+primitives and supports conditional aggregations over specified values.
+See the [Featuretools guide to tuning DFS](https://featuretools.alteryx.com/en/stable/guides/tuning_dfs.html).
+
+`RelationalFeaturizer` also follows relationships and can fit inside a
+scikit-learn pipeline. A scikit-link tree or forest can search for split
+conditions on related rows using the labels. See the
+[Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+for a side-by-side workflow.
+
+## getML
+
+getML offers its own engine and Python API for relational feature learning.
+Community includes FastProp. Enterprise includes additional feature learners
+such as Multirel and Relboost. See the [getML edition comparison](https://getml.com/latest/enterprise/feature-list/).
+The Community engine runs in Docker on Windows and macOS. See the [getML
+Docker installation guide](https://getml.com/latest/install/packages/docker/).
+
+## skrub
+
+skrub's `AggJoiner` aggregates an auxiliary dataframe before joining it to a
+base dataframe. It is useful when you have a particular join and aggregation
+in mind. DataOps lets you combine those steps with other dataframe operations
+and validate the resulting plan. See the [skrub joining reference](https://skrub-data.org/stable/reference/joining.html)
+and [DataOps guide](https://skrub-data.org/stable/data_ops.html).
+
+## Relational deep learning
+
+Graph neural networks and graph transformers learn representations of related
+rows. Examples include [RelGNN](https://arxiv.org/abs/2502.06784) and
+[RelGT](https://arxiv.org/abs/2505.10960). Pretrained relational foundation
+models such as [KumoRFM-2](https://arxiv.org/abs/2604.12596) can also adapt to
+new tasks. Compare scores on your task alongside hardware requirements and
+the explanations you need for individual predictions. The
+[benchmarks page](../benchmarks) lists published RelBench scores by task.
+
+## Related reading
+
+* [What is relational machine learning?](../relational-machine-learning)
+* [Roadmap](../roadmap)

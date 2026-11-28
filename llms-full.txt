@@ -1,0 +1,957 @@
+---
+url: /blog/relational-feature-recipes.md
+description: >-
+  Copyable Python recipes for multi-table features: counts, aggregates per
+  category, multi-hop paths, catalog control, short names and a tree that picks
+  features.
+---
+
+# 8 relational feature recipes for Python
+
+**Use `RelationalFeaturizer` to count orders per customer, aggregate amounts
+by order type and follow order items to products.** Use `load_shop()` to run
+the examples in the same session. `names()` fits a featurizer and lists the
+columns it would return from `transform` for the customers in `X`.
+
+```python
+from sklink.datasets import load_shop
+from sklink.feature_extraction import RelationalFeaturizer
+
+shop = load_shop()
+db, X = shop.database, shop.X
+
+
+def names(**params):
+    featurizer = RelationalFeaturizer(
+        db, entity="customers", key="customer_id", **params
+    )
+    return list(featurizer.fit(X).get_feature_names_out())
+```
+
+## 1. Count the related rows
+
+```python
+order_counts = [
+    name
+    for name in names(max_relationship_depth=1, primitives=["count"])
+    if name == "count(orders)" or name.startswith("count(orders[")
+]
+print(order_counts[:3])
+```
+
+```text
+['count(orders)', "count(orders[type == 'express'])", "count(orders[type == 'pickup'])"]
+```
+
+`count(orders)` counts all orders for a customer. The names with brackets
+count orders of one type. This prints the first three matching columns.
+
+## 2. Aggregate a numeric column per category
+
+```python
+for name in names(max_relationship_depth=1, conditional=True):
+    if name.startswith("mean(orders.amount["):
+        print(name)
+```
+
+```text
+mean(orders.amount[type == 'express'])
+mean(orders.amount[type == 'pickup'])
+mean(orders.amount[type == 'standard'])
+```
+
+## 3. Reach tables several relationships away
+
+Products are three relationships away from customers: through orders and
+order items.
+
+```python
+deep = [name for name in names(max_relationship_depth=3) if ".products" in name]
+print(len(deep), "features reach products, for example:")
+print(deep[0])
+print(deep[-1])
+```
+
+```text
+15 features reach products, for example:
+count(orders.order_items.products[category == 'books'])
+sum(orders.order_items.products.price)
+```
+
+## 4. Keep only some tables or columns
+
+Pass `include` glob patterns to keep matching expression names, table names
+or relationship names. This example keeps aggregations of product prices.
+
+```python
+print("\n".join(names(max_relationship_depth=3, include=["*products.price*"])))
+```
+
+```text
+max(orders.order_items.products.price)
+mean(orders.order_items.products.price)
+min(orders.order_items.products.price)
+std(orders.order_items.products.price)
+sum(orders.order_items.products.price)
+```
+
+## 5. Limit the aggregation functions {#\_5-use-only-the-primitives-you-trust}
+
+```python
+print(len(names()), "default features")
+print(len(names(primitives=["count", "sum"])), "with count and sum only")
+```
+
+```text
+33 default features
+20 with count and sum only
+```
+
+## 6. Set a limit on the number of features {#\_6-guard-against-an-exploding-catalog}
+
+`max_features` raises an error if the number of generated expressions exceeds
+the limit. Narrow the paths, categories or expression names and fit again.
+
+```python
+try:
+    names(max_relationship_depth=3, conditional=True, max_features=50)
+except ValueError as error:
+    print(error)
+```
+
+```text
+The catalog has 54 expressions, more than max_features=50. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
+```
+
+## 7. Short names for downstream tools
+
+```python
+print(names(max_relationship_depth=1, feature_names="safe")[:3])
+```
+
+```text
+['f0_1171b3d5', 'f1_b3166a4d', 'f2_c8e48c60']
+```
+
+The output names and `sklink.inspection.describe_expressions(featurizer)`
+are in the same order. Use that order to look up what an alias computes.
+
+## 8. Let a tree pick the features
+
+Fit a relational tree when you want the labels to guide which aggregations
+become splits. This tree classifies a customer by whether they placed at least
+three orders.
+
+```python
+from sklink.inspection import export_text
+from sklink.tree import RelationalDecisionTreeClassifier
+
+tree = RelationalDecisionTreeClassifier(
+    db, entity="customers", key="customer_id", max_depth=2
+)
+print(export_text(tree.fit(X, shop.y)))
+```
+
+```text
+|--- count(orders) <= 2.500
+|   |--- class: 0
+|--- count(orders) >  2.500
+|   |--- class: 1
+```
+
+## Further reading on relational features
+
+* [Relational features tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-features),
+  for combining the transformer with a scikit-learn model.
+* [Time and cutoffs](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
+  for windows such as the last 30 days.
+* [Custom primitives](https://scikit-link.rodrigo-arenas.com/dev/tutorials/custom-primitives),
+  to add your own aggregation.
+
+---
+
+---
+url: /benchmarks.md
+description: >-
+  Datasets, baselines, splits and tuning budgets for scikit-link benchmarks on
+  Home Credit, Elo, PKDD'99 and RelBench.
+---
+
+# Benchmarks
+
+**The benchmark harness compares scikit-link estimators with gradient-boosted
+decision trees (GBDTs) on the entity table alone, with hand-built relational
+features, or with features generated by Featuretools.** Methods run by the
+harness use the same splits and tuning budget.
+
+## Published RelBench reference scores {#current-published-results-on-relbench}
+
+The scores below come from the RelBench and RelGNN papers. LightGBM uses
+the entity table alone, while the graph models also use relationships between
+rows. The scores reflect differences in both the input and the model.
+
+The KumoRFM-2 paper also reports LightGBM with hand-built relational features.
+On 12 RelBench v1 binary classification tasks, mean ROC AUC was 63.67% with
+entity-table inputs and 75.62% with the hand-built features. See [Table 3 of
+the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
+
+## What scikit-link is compared with
+
+| Family | What it is |
+|---|---|
+| Entity table + GBDT | Uses the main table as a baseline for measuring the value of related tables |
+| Manual features + GBDT | Uses task-specific aggregations based on public solutions and published recipes, where available |
+| Deep Feature Synthesis + GBDT | Featuretools features at depth 2, with tuned gradient boosting |
+| AutoML (planned) | AutoGluon Tabular on the manual features, and TabPFN on small datasets |
+| scikit-link | `RelationalFeaturizer` with tuned gradient boosting, and the relational random forest and decision tree |
+
+## Datasets
+
+| Dataset | Tables | Task | Metric |
+|---|---|---|---|
+| Home Credit Default Risk | 7 | Loan default | ROC AUC |
+| Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE |
+| PKDD'99 Financial (Berka) | 8 | Loan default | ROC AUC |
+| RelBench: rel-f1, rel-avito, rel-stack, rel-amazon, rel-hm | Varies by database | Supported classification and regression tasks | Official task metric |
+
+Home Credit and Elo use cross-validation on the labeled Kaggle training data.
+Kaggle's leaderboard uses hidden labels on a separate test set. For data
+access, follow the [benchmark setup instructions](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks#get-the-data).
+
+## Rules for a fair comparison
+
+1. **Use the same splits for every method.** The harness follows official
+   splits where defined, time-based splits where required by the task, and
+   k-fold cross-validation otherwise. K-fold splits are stratified for
+   binary classification and group repeated entity keys. The defaults are
+   five folds for cross-validation and five seeds.
+2. **Fit preprocessing inside each training fold.** This includes category
+   vocabularies and feature catalogs. The harness records corrections to
+   public feature recipes in the result metadata.
+3. **Tune on an inner validation split.** Refit the selected configuration
+   on the outer training split, then score it on the outer test split. The
+   same budget applies to gradient boosting, relational trees and forests.
+4. **Measure the whole pipeline.** Fit and prediction times include feature
+   computation. Search time is reported separately, and peak memory covers
+   the fit when memory measurement is available.
+
+## Reproduce
+
+Run these commands from a clone of the repository. `--list` shows available
+datasets, tasks and methods. The Home Credit command needs the dataset in
+the benchmark cache.
+
+```bash
+uv run python -m benchmarks.run --list
+uv run --group benchmarks python -m benchmarks.run home_credit
+```
+
+The runner writes JSON files to `benchmarks/results/`. The benchmark board
+uses those files, which record the splits, tuning budget, versions and hardware.
+
+---
+
+---
+url: /blog.md
+description: News, design notes and benchmarks from the scikit-link project.
+---
+
+# Blog
+
+**Find worked Python examples and design notes on learning from related
+tables.** Start with the [customer and orders walkthrough](./scikit-learn-multiple-tables)
+to fit a model from separate tables.
+
+---
+
+---
+url: /blog/leakage-multi-table-features.md
+description: >-
+  Why aggregating child tables leaks future data into a model, how to measure it
+  with temporal cross-validation, and how per-sample cutoffs prevent it.
+---
+
+# Data leakage in multi-table feature engineering, and how to avoid it
+
+**If a feature includes orders placed after the prediction date, validation
+uses information the model would never see at prediction time. Give each
+sample a cutoff and aggregate only earlier orders, in training and validation.**
+
+## Where the leak hides
+
+A typical churn or fraud dataset has an entity table and event tables.
+
+* `customers`: one row per customer.
+* `orders`: one row per order, with a date.
+
+Suppose you predict at the start of April. A `groupby` over the full orders
+table can include a purchase made in May. A chronological split alone cannot
+fix that feature, because it has already mixed past and future records into
+each customer's row.
+
+## A dataset that punishes the leak
+
+`make_relational_classification(with_time=True)` builds such a dataset. Each
+customer is observed at four cutoffs, 90 days apart. The label at a cutoff
+depends on the orders created before it, and after each cutoff the generator
+adds orders that follow the pattern of the opposite class. A model that reads
+those orders is misled.
+
+```python
+from sklearn.model_selection import cross_val_score
+from sklink.datasets import make_relational_classification
+from sklink.model_selection import TemporalCutoffSplit
+from sklink.tree import RelationalDecisionTreeClassifier
+
+db, X, y = make_relational_classification(
+    n_entities=600,
+    signal="child_categorical",
+    with_time=True,
+    n_cutoffs=4,
+    random_state=0,
+)
+print(X.head(3))
+splits = list(TemporalCutoffSplit(time="cutoff", n_splits=3).split(X))
+```
+
+```text
+   customer_id     cutoff
+0            0 2024-03-31
+1            1 2024-03-31
+2            2 2024-03-31
+```
+
+## Measure the damage
+
+Fit the same tree twice on the same temporal splits. The first ignores the
+cutoff, like a `groupby` over all orders. The second only reads orders created
+strictly before each sample's cutoff. Order items inherit visibility from
+their parent orders, so an item in a future order is hidden too.
+
+```python
+leaky = RelationalDecisionTreeClassifier(
+    db, entity="customers", key="customer_id", max_depth=3
+)
+safe = RelationalDecisionTreeClassifier(
+    db, entity="customers", key="customer_id", time="cutoff", max_depth=3
+)
+print(
+    f"ignores the cutoff:  {cross_val_score(leaky, X[['customer_id']], y, cv=splits).mean():.3f}"
+)
+print(f"respects the cutoff: {cross_val_score(safe, X, y, cv=splits).mean():.3f}")
+```
+
+```text
+ignores the cutoff:  0.687
+respects the cutoff: 0.998
+```
+
+Ignoring the cutoff lowers accuracy here because the generator adds later
+orders with the opposite class pattern. On another dataset, later orders
+might reveal the target and inflate accuracy. In both cases the score uses
+information unavailable when the prediction is made.
+
+## Three rules that prevent it
+
+1. **Give event tables a time column**, and every sample a cutoff. In
+   scikit-link: `Database(..., time_columns={"orders": "created_at"})` and
+   `time="cutoff"` on the estimator.
+2. **Split by time.** `TemporalCutoffSplit` puts every training cutoff before
+   every test cutoff. `label_horizon` drops training samples whose label
+   period reaches the test period, and `gap` adds a safety margin.
+3. **Fit learned choices inside each fold.** Category vocabularies, bins and
+   thresholds come from the training samples only. scikit-link learns these
+   in `fit`. In your own pipeline, apply the same rules to feature selection,
+   encoders and any statistics shared across samples.
+
+## When to use static mode {#static-data-is-fine}
+
+Static mode is the default. Use it when the related tables already describe
+what was available for each prediction. An untimed table that changes over
+time, such as a product catalog, needs special care. A current price can
+leak a later change into an earlier prediction even when the orders have
+correct cutoffs.
+
+## Learn more
+
+* [Time, cutoffs and temporal cross-validation](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
+  with windows such as the last 30 days and recency features.
+* [What is relational machine learning?](../relational-machine-learning), including
+  the leakage pitfalls of multi-table data.
+
+---
+
+---
+url: /blog/scikit-learn-multiple-tables.md
+description: >-
+  Step-by-step Python tutorial: train a scikit-learn model on customers and
+  orders, from groupby and merge to relational features and trees, without
+  leakage.
+---
+
+# How to train a scikit-learn model on multiple tables
+
+**A tabular scikit-learn estimator expects one feature row per sample.** You
+can build those rows with `groupby` and `merge` or with a relational featurizer
+inside a scikit-learn `Pipeline`. A relational tree can search the related
+rows during `fit` and use what it finds in its splits.
+
+To run the examples, install the development version with pandas. Run the
+Python blocks in order in the same session.
+
+```bash
+pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+```
+
+## The problem: customers and their orders
+
+We want to predict which customers will upgrade to a premium plan. Each
+customer has one row in `customers` and can have several rows in `orders`.
+The `customer_id` column links the two tables.
+
+```python
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(0)
+n_customers = 1000
+customers = pd.DataFrame(
+    {
+        "customer_id": np.arange(n_customers),
+        "country": rng.choice(["CO", "PE", "MX", "CL"], n_customers),
+    }
+)
+n_orders = 9000
+orders = pd.DataFrame(
+    {
+        "order_id": np.arange(n_orders),
+        "customer_id": rng.integers(0, n_customers, n_orders),
+        "type": rng.choice(
+            ["express", "standard", "pickup"], n_orders, p=[0.15, 0.6, 0.25]
+        ),
+        "amount": rng.gamma(2.0, 40.0, n_orders).round(2),
+    }
+)
+# Customers upgrade when they place at least one large express order.
+large_express = orders[(orders["type"] == "express") & (orders["amount"] > 100)]
+y = customers["customer_id"].isin(large_express["customer_id"]).astype(int).to_numpy()
+print(customers.shape, orders.shape, f"positive rate {y.mean():.2f}")
+```
+
+```text
+(1000, 2) (9000, 4) positive rate 0.32
+```
+
+These labels come from a rule built into the example. The scores show which
+features recover that rule on this dataset.
+
+## The usual way: groupby, merge, then fit
+
+Aggregate the orders per customer, merge the result into the customer table,
+and fit a model.
+
+```python
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.model_selection import cross_val_score
+
+features = orders.groupby("customer_id").agg(
+    n_orders=("order_id", "count"),
+    mean_amount=("amount", "mean"),
+    max_amount=("amount", "max"),
+    n_express=("type", lambda t: (t == "express").sum()),
+)
+flat = customers.merge(features, on="customer_id", how="left").fillna(
+    {"n_orders": 0, "n_express": 0}
+)
+X_flat = flat[["n_orders", "mean_amount", "max_amount", "n_express"]]
+score = cross_val_score(
+    HistGradientBoostingClassifier(random_state=0), X_flat, y, cv=5, scoring="roc_auc"
+).mean()
+print(f"hand-written features, ROC AUC: {score:.3f}")
+```
+
+```text
+hand-written features, ROC AUC: 0.797
+```
+
+The maximum order amount could come from a standard order. The number of
+express orders gives no information about their amounts. To record the joint
+condition by hand, add a feature such as the maximum express order amount.
+
+## The scikit-link way: describe the tables once
+
+Describe the source tables, primary keys and relationships in a `Database`.
+The database is a parameter of the estimator. `X` has one row per customer
+and carries the key used to find their related rows.
+
+```python
+from sklink import Database
+
+db = Database(
+    tables={"customers": customers, "orders": orders},
+    primary_keys={"customers": "customer_id", "orders": "order_id"},
+    relationships=[("orders.customer_id", "customers.customer_id")],
+)
+X = customers[["customer_id"]]
+```
+
+## Relational features in a pipeline
+
+`RelationalFeaturizer` uses the schema to choose which aggregates to compute.
+With `conditional=True` it computes aggregates for frequent categories, such
+as `max(orders.amount[type == 'express'])`. Gradient boosting can then split
+on that feature.
+
+```python
+from sklearn.pipeline import make_pipeline
+from sklink.feature_extraction import RelationalFeaturizer
+
+pipe = make_pipeline(
+    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
+    HistGradientBoostingClassifier(random_state=0),
+)
+print(
+    f"relational features, ROC AUC: {cross_val_score(pipe, X, y, cv=5, scoring='roc_auc').mean():.3f}"
+)
+```
+
+```text
+relational features, ROC AUC: 0.988
+```
+
+The featurizer is refitted on each training fold, so category vocabularies
+never come from the test fold.
+
+## A tree that learns the condition
+
+A relational decision tree does not need the feature to exist in advance. It
+searches the category, the threshold and the aggregate while it grows.
+
+```python
+from sklink.inspection import export_text
+from sklink.tree import RelationalDecisionTreeClassifier
+
+tree = RelationalDecisionTreeClassifier(
+    db,
+    entity="customers",
+    key="customer_id",
+    max_depth=2,
+    max_conditions=2,
+    random_state=0,
+)
+print(
+    f"relational tree, ROC AUC: {cross_val_score(tree, X, y, cv=5, scoring='roc_auc').mean():.3f}"
+)
+print(export_text(tree.fit(X, y)))
+```
+
+```text
+relational tree, ROC AUC: 0.999
+|--- exists(orders[amount > 99.97 & type == 'express']) <= 0.500
+|   |--- class: 0
+|--- exists(orders[amount > 99.97 & type == 'express']) >  0.500
+|   |--- class: 1
+```
+
+The fitted split recovers the rule up to a learned amount threshold near 100.
+The score comes from cross-validation. The printed tree was fitted separately
+on all the data so you can inspect it.
+
+## What changes in practice
+
+| | Hand-written `groupby` | scikit-link |
+| --- | --- | --- |
+| Features | Aggregates specified in code | A catalog from the schema, or searched by the tree |
+| Conditions such as `amount > 100 & type == 'express'` | Specified in code | A relational tree searches both predicates during `fit` |
+| Cross-validation | Fit any data-dependent preprocessing inside each fold | Pipeline refits the featurizer inside each fold |
+| Names | Column names supplied by the author | Canonical names, such as `count(orders[...])` |
+| Works with `Pipeline`, `GridSearchCV` | After flattening | Directly, `X` has one row per sample |
+
+## Build on the example {#try-it}
+
+The [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
+uses a shop dataset. For model selection and deployment, see the
+[tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/).
+Questions about your own schema are welcome in
+[GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+
+---
+
+---
+url: /blog/introducing-scikit-link.md
+description: >-
+  Why we are building scikit-link, what problem it solves, and what the first
+  release will include.
+---
+
+# Introducing scikit-link
+
+**scikit-link is an open source Python library for training scikit-learn
+models on related tables.** You can compute features in a pipeline or fit
+relational trees and forests that split on related records.
+
+## The gap
+
+Suppose the customer table is the input to a churn model. A customer's order
+count and average order amount both belong in that customer's feature row,
+but the amounts live in a separate table. For a new question, such as how
+many express orders exceeded a threshold, the aggregation changes again.
+
+We built scikit-link to do that work inside a scikit-learn estimator. A
+pipeline can compute the aggregates during each training fold, and a
+relational tree can learn which orders to count.
+
+## What scikit-link does
+
+* Describe the tables and keys in a `Database`. `X` has one row per sample
+  with the key that links it to the database.
+* Compute features such as `count(orders[type == 'express'])`, or fit a
+  relational decision tree or forest that learns conditions on orders from
+  the labels.
+* Use scikit-learn cross-validation and hyperparameter search. Each fit
+  learns from the training samples. For temporal data, give samples a cutoff
+  so features only use events visible at prediction time.
+
+The library is available from GitHub ahead of its first PyPI release. Follow
+the [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+and [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
+to run a small example. See the [roadmap](../roadmap) for release plans.
+
+## Follow along
+
+The code is on [GitHub](https://github.com/rodrigo-arenas/scikit-link). If you
+work with multi-table data, or moved away from Featuretools, we would like to
+hear about your use case in
+[Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+
+---
+
+---
+url: /blog/relational-decision-trees.md
+description: >-
+  How relational decision trees learn conditions on related tables, why they
+  find interactions flat features miss, and how to fit and tune them in Python.
+---
+
+# Relational decision trees: splits that learn conditions on related tables
+
+**A relational decision tree can ask questions about related rows, such as
+whether a customer has an express order above 100.** When a node splits, the
+tree can choose an aggregation, conditions on its input rows and a threshold
+for sending the sample down one branch or the other.
+
+## The idea in one example
+
+A tree that gets only `max(amount)` and `count(express orders)` has lost track
+of which order was both large and express. Two customers can have identical
+values for both features. If their largest purchases have different order
+types, they can still need different predictions.
+
+A relational tree keeps the rows. At each node it considers questions of the
+form
+
+```text
+primitive(table[condition & condition]) <= threshold
+```
+
+The conditions inside the brackets select rows. The primitive summarizes those
+rows, and the threshold outside the brackets tests the result for the sample.
+
+## See it on data with a known rule
+
+```python
+from sklearn.model_selection import train_test_split
+from sklink.datasets import make_relational_classification
+from sklink.inspection import export_text
+from sklink.tree import RelationalDecisionTreeClassifier
+
+db, X, y, rule = make_relational_classification(
+    n_entities=1000, signal="conditional", return_rule=True, random_state=0
+)
+print("rule:", rule)
+X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, random_state=0)
+
+for max_conditions in [0, 1, 2]:
+    tree = RelationalDecisionTreeClassifier(
+        db,
+        entity="customers",
+        key="customer_id",
+        max_depth=3,
+        max_conditions=max_conditions,
+        random_state=0,
+    ).fit(X_train, y_train)
+    print(f"max_conditions={max_conditions}: accuracy {tree.score(X_test, y_test):.3f}")
+print(export_text(tree))
+```
+
+```text
+rule: count(orders[amount > 100.0 & type == 'express']) >= 1
+max_conditions=0: accuracy 0.652
+max_conditions=1: accuracy 0.928
+max_conditions=2: accuracy 0.996
+|--- exists(orders[amount > 99.935 & type == 'express']) <= 0.500
+|   |--- class: 0
+|--- exists(orders[amount > 99.935 & type == 'express']) >  0.500
+|   |--- class: 1
+```
+
+`max_conditions` limits the filters inside one aggregation. With one condition
+the tree can ask about express orders or about large orders. With two, the
+example tree can check both on the same order. `exists` returns 0 when no
+order qualifies and 1 when one does, so a split at 0.5 separates those cases.
+
+## How the search stays fast
+
+The tree limits the candidates it tests and shares computations.
+
+* **Binning.** Numeric columns are cut at up to `max_condition_bins` candidate
+  thresholds, refined around the best one; categorical columns try their
+  `max_categories` most frequent values.
+* **Decomposable aggregates.** Learned conditions are combined with primitives
+  that can be computed from running sums, such as `count`, `sum`, `mean`,
+  `exists` and `proportion`, so that many thresholds are scored in one pass.
+* **Shared candidates.** In a random forest, candidate expressions are
+  evaluated and binned once and shared by all the trees.
+
+## Tuning in a few lines
+
+The parameters that matter most are `max_depth`, `max_conditions` and
+`min_samples_leaf`. They are ordinary hyperparameters:
+
+```python
+from sklearn.model_selection import GridSearchCV
+
+search = GridSearchCV(
+    RelationalDecisionTreeClassifier(
+        db, entity="customers", key="customer_id", random_state=0
+    ),
+    {"max_depth": [2, 3], "max_conditions": [1, 2]},
+    cv=3,
+).fit(X_train, y_train)
+print(search.best_params_, f"{search.score(X_test, y_test):.3f}")
+```
+
+```text
+{'max_conditions': 2, 'max_depth': 2} 0.996
+```
+
+You can also fit a
+[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests).
+It averages the trees' predictions. You can still inspect a rule in an
+individual tree.
+
+## Where this comes from
+
+Relational trees are not new: TILDE and multi-relational decision trees were
+studied in inductive logic programming in the late 1990s, and getML offers
+condition learning in its paid editions. scikit-link brings the idea to the
+scikit-learn API, with readable canonical names, missing value handling and
+leakage-safe fitting.
+
+## Learn more
+
+* [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-decision-trees),
+  for choosing split conditions and tracing a customer's path.
+* [What is relational machine learning?](../relational-machine-learning)
+* [How to train a scikit-learn model on multiple tables](./scikit-learn-multiple-tables)
+
+---
+
+---
+url: /roadmap.md
+description: >-
+  What the first release of scikit-link will include, what comes next, and what
+  is out of scope.
+---
+
+# Roadmap
+
+**The first release is planned to include a `Database` for related tables,
+a relational featurizer, and relational trees and forests for classification
+and regression.** The [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+shows how to try the development version from GitHub before the first PyPI
+release.
+
+## Out of scope
+
+* Deep learning models and GPU training.
+* Hosting or managing databases. scikit-link reads tables you pass to it.
+
+## Influence the roadmap
+
+Tell us about your data and your use case in
+[GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+
+---
+
+---
+url: /compare.md
+description: >-
+  How scikit-link relates to other Python tools for machine learning on multiple
+  tables, and when to use each one.
+---
+
+# scikit-link compared with other tools
+
+**Use scikit-link to compute relational features inside a scikit-learn
+pipeline or fit a decision tree that splits directly on related rows.
+Both run on CPU.**
+
+The matrix describes the current development version of scikit-link. See the
+[installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+to try it.
+
+## Capabilities by tool {#summary}
+
+## Featuretools
+
+Featuretools uses Deep Feature Synthesis to compose aggregations and
+transformations as it follows relationships. It provides a catalog of
+primitives and supports conditional aggregations over specified values.
+See the [Featuretools guide to tuning DFS](https://featuretools.alteryx.com/en/stable/guides/tuning_dfs.html).
+
+`RelationalFeaturizer` also follows relationships and can fit inside a
+scikit-learn pipeline. A scikit-link tree or forest can search for split
+conditions on related rows using the labels. See the
+[Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+for a side-by-side workflow.
+
+## getML
+
+getML offers its own engine and Python API for relational feature learning.
+Community includes FastProp. Enterprise includes additional feature learners
+such as Multirel and Relboost. See the [getML edition comparison](https://getml.com/latest/enterprise/feature-list/).
+The Community engine runs in Docker on Windows and macOS. See the [getML
+Docker installation guide](https://getml.com/latest/install/packages/docker/).
+
+## skrub
+
+skrub's `AggJoiner` aggregates an auxiliary dataframe before joining it to a
+base dataframe. It is useful when you have a particular join and aggregation
+in mind. DataOps lets you combine those steps with other dataframe operations
+and validate the resulting plan. See the [skrub joining reference](https://skrub-data.org/stable/reference/joining.html)
+and [DataOps guide](https://skrub-data.org/stable/data_ops.html).
+
+## Relational deep learning
+
+Graph neural networks and graph transformers learn representations of related
+rows. Examples include [RelGNN](https://arxiv.org/abs/2502.06784) and
+[RelGT](https://arxiv.org/abs/2505.10960). Pretrained relational foundation
+models such as [KumoRFM-2](https://arxiv.org/abs/2604.12596) can also adapt to
+new tasks. Compare scores on your task alongside hardware requirements and
+the explanations you need for individual predictions. The
+[benchmarks page](../benchmarks) lists published RelBench scores by task.
+
+## Related reading
+
+* [What is relational machine learning?](../relational-machine-learning)
+* [Roadmap](../roadmap)
+
+---
+
+---
+url: /relational-machine-learning.md
+description: >-
+  Relational machine learning trains models on several tables linked by keys,
+  such as customers and their orders, instead of a single flat table. A
+  practical introduction for scikit-learn users.
+---
+
+# What is relational machine learning?
+
+**Relational machine learning uses records from tables linked by keys to make
+a prediction for each sample.** For a customer, the model can use the
+customer's country together with the amounts and types of their orders.
+
+## From related records to one feature row {#why-one-table-is-not-enough}
+
+A model that predicts once per customer needs one feature row per customer.
+The source tables describe different things, so they have different numbers
+of rows linked to that customer.
+
+| Table | Rows per customer | Example columns |
+|---|---|---|
+| `customers` | 1 | `customer_id`, `country`, `signup_channel` |
+| `orders` | 0 to hundreds | `customer_id`, `amount`, `type` |
+| `order_items` | many per order | `order_id`, `product_id`, `quantity` |
+| `products` | 0 or more through order items, shared across customers | `product_id`, `category`, `price` |
+
+A model that only sees `customers` can use `country` but has no order history.
+An aggregation can add that history as a feature, such as the number of express
+orders or the mean order amount. A direct join to `orders` would repeat the
+customer row and its label for every order. Before training a tabular model,
+summarize those orders at the level you predict for.
+
+## The three main approaches
+
+1. **Propositionalization (flattening).** Compute aggregations along each
+   relationship, such as `count`, `mean`, `mode` or `nunique`, and join them
+   into one row per sample. Use those features to fit a tabular model. The
+   choice of features determines which information the model gets. For
+   example, the number of express orders and the largest order amount leave
+   out whether the largest order was express.
+2. **Relational learners.** Models whose splits or rules are themselves
+   relational, like first-order decision trees (TILDE), multi-relational
+   decision trees and first-order random forests. A split can learn to check
+   whether a customer placed an express order over 100. The fitted rule names
+   the rows and values it uses.
+3. **Relational deep learning.** Graph neural networks and transformers that
+   treat rows as nodes and foreign-key links as edges. These models learn
+   numerical representations from the graph. Explaining a prediction requires
+   tools that can work with those representations. See task-level
+   scores and the protocols behind them on the [benchmarks page](./benchmarks).
+
+## The main pitfall: leakage
+
+Information can leak through the training split or the records used to
+compute a feature.
+
+* **Between folds.** When the training step chooses categories, thresholds or
+  features, it can learn from held-out customers if it sees their rows first.
+  Fit those choices inside each training fold. A fixed per-customer count can
+  be computed in advance if it uses only records available for that sample.
+* **Across time.** If a sample uses orders placed after the prediction
+  cutoff, its evaluation score comes from information the model would lack
+  when making that prediction.
+
+The split defines which samples may teach the model. The cutoff defines which
+timestamped records each sample can see. A temporal task usually needs both.
+
+## Where scikit-link fits
+
+scikit-link covers the first two approaches with the scikit-learn API:
+
+* `RelationalFeaturizer` produces a table of features for the samples in `X`.
+  Each column has a name such as `mean(orders.amount)`.
+* Relational decision trees and random forests learn conditions across tables
+  directly.
+* Both fit within scikit-learn cross-validation. They learn from rows reachable
+  from the training samples and use per-sample cutoffs when configured.
+
+scikit-link is in early development. See the [roadmap](./roadmap) and the
+[comparison with other libraries](./compare/).
+
+## Further reading
+
+* [How to train a scikit-learn model on multiple tables](./blog/scikit-learn-multiple-tables),
+  a step-by-step tutorial from `groupby` to a relational tree.
+* [Relational decision trees](./blog/relational-decision-trees): how splits
+  learn conditions on related tables.
+* [Data leakage in multi-table feature engineering](./blog/leakage-multi-table-features),
+  measured on a dataset where the future contradicts the past.
+* [8 relational feature recipes for Python](./blog/relational-feature-recipes).
+* The [documentation tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/),
+  from installation to random forests and custom primitives.
+
+## Glossary
+
+* **Entity table**. One row per entity, such as `customers`.
+* **Population table (`X`)**. One row per sample. Each row names its entity
+  and can carry a prediction cutoff. Several samples can refer to the same
+  entity.
+* **Relationship**. A foreign key from a child table to a parent table, such
+  as `orders.customer_id → customers.customer_id`.
+* **Aggregation**. A function that summarizes related rows for a sample,
+  such as `count(orders)` or `mean(orders.amount)`.
+* **Cutoff time**. The point in time a prediction represents. scikit-link
+  excludes timestamped rows at or after the cutoff by default.
