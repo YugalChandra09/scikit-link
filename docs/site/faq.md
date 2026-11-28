@@ -9,7 +9,7 @@ faq: true
 
 **Short answers about training models on several related tables with
 scikit-link and scikit-learn.** Each answer links to the page that covers it
-in depth.
+in depth, and the [glossary](./glossary) defines the terms.
 
 ## Can scikit-learn train on multiple tables?
 

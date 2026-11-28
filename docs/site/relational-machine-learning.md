@@ -98,6 +98,9 @@ scikit-link is in early development. See the [roadmap](./roadmap) and the
 
 ## Glossary
 
+The [glossary](./glossary) defines these and more terms, each with a link you
+can cite.
+
 - **Entity table**. One row per entity, such as `customers`.
 - **Population table (`X`)**. One row per sample. Each row names its entity
   and can carry a prediction cutoff. Several samples can refer to the same
