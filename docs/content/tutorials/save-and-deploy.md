@@ -34,7 +34,7 @@ print(f"{len(with_data):,} bytes with the tables, {len(without_data):,} without"
 
 <!-- output -->
 ```text
-1,475,024 bytes with the tables, 4,699 without
+1,475,363 bytes with the tables, 5,045 without
 ```
 
 `detach` returns a copy; the original model keeps its database. It works on any
