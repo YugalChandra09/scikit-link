@@ -209,13 +209,15 @@ TREE = {
         {"max_conditions": 1},
         {"max_conditions": 2},
         {"max_conditions": 2, "max_categories": 1, "max_condition_bins": 3},
+        {"max_conditions": 2, "condition_penalty": 2.0},
     ],
-    ids=["one-condition", "two-conditions", "ranked-categories"],
+    ids=["one-condition", "two-conditions", "ranked-categories", "penalized"],
 )
 def test_integer_sample_weight_is_repeating_rows(task, params):
     """A-TREE-5, TREE-03: a tree fitted with integer weights is the tree fitted
     on ``X`` with each row repeated that many times, also when categories are
-    ranked and get fewer cuts than ranks. Gains equal in exact arithmetic but
+    ranked and get fewer cuts than ranks, and when conditions pay a cost in
+    units of the mean weight per row. Gains equal in exact arithmetic but
     summed in another order are tied, not decided by rounding: in regression,
     ``argmax`` over such gains grew another tree on most seeds."""
     if task == "classification":
@@ -314,6 +316,31 @@ def test_the_scale_of_sample_weights_changes_nothing(model):
     # The forest draws its samples with probabilities set by any given weights.
     unit = np.ones(len(y)) if hasattr(model, "bootstrap") else None
     assert trees(np.full(len(y), 0.01)) == trees(unit)
+
+
+def test_condition_penalty_takes_conditions_out_of_the_tree():
+    """Each learned condition pays a cost before it is chosen: the higher the
+    penalty, the fewer splits on conditioned aggregates, down to none, while
+    the questions without conditions still split. A question whose conditions
+    do not pay for themselves is not asked."""
+    database, X, y = make_relational_classification(300, signal="mixed", random_state=0)
+    conditioned, splits = [], []
+    for penalty in [0.0, 8.0, 1000.0]:
+        tree = RelationalDecisionTreeClassifier(
+            database,
+            entity="customers",
+            key=0,
+            max_conditions=2,
+            condition_penalty=penalty,
+            random_state=0,
+        ).fit(X, y)
+        names = [
+            n["expression_name"] for n in export_dict(tree)["nodes"] if not n["leaf"]
+        ]
+        conditioned.append(sum("[" in name for name in names))
+        splits.append(len(names))
+    assert conditioned[0] > conditioned[1] > conditioned[2] == 0
+    assert splits[2] > 0
 
 
 def test_duplicated_child_rows_leave_a_mean_tree_unchanged():
@@ -576,7 +603,7 @@ def test_fixed_seed_fit_is_pinned(max_leaf_nodes, max_lookup_depth, expected):
     platforms (in the generated data or in NumPy's sums) do not count, any
     real change of a split does. A deliberate change of what is learned updates
     the digests. Without lookups the digests are those pinned before lookups
-    existed."""
+    existed, and without ``condition_penalty`` those pinned before it."""
     database, X, y = make_relational_classification(
         300, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
     )
@@ -587,6 +614,7 @@ def test_fixed_seed_fit_is_pinned(max_leaf_nodes, max_lookup_depth, expected):
         max_conditions=2,
         max_leaf_nodes=max_leaf_nodes,
         max_lookup_depth=max_lookup_depth,
+        condition_penalty=0.0,
         random_state=0,
     ).fit(X, y)
     nodes = _rounded(export_dict(model)["nodes"])
@@ -806,14 +834,25 @@ def test_a_backend_without_lookups_fits_with_max_lookup_depth_zero(
     np.testing.assert_array_equal(predicted, reference.predict_proba(X))
 
 
-@pytest.mark.parametrize("estimator", ["tree", "forest", "featurizer"])
+@pytest.mark.parametrize("estimator", ["tree", "forest", "boosting", "featurizer"])
 def test_a_model_pickled_before_lookups_loads_without_them(estimator):
-    """A model pickled before ``max_lookup_depth`` existed has no such
-    attribute: it loads as ``max_lookup_depth=0``, which is what it learned,
-    so that it predicts (or transforms), exports and clones as before."""
+    """A model pickled before ``max_lookup_depth`` or ``condition_penalty``
+    existed has no such attribute: it loads as ``max_lookup_depth=0`` and
+    ``condition_penalty=0``, which is what it learned, so that it predicts (or
+    transforms), exports and clones as before."""
     database, X, y = make_relational_classification(150, signal="mixed", random_state=0)
     params = {"entity": "customers", "key": 0, "max_lookup_depth": 0}
-    if estimator == "tree":
+    added = {"max_lookup_depth": 0}
+    if estimator != "featurizer":
+        params["condition_penalty"] = 0.0
+        added["condition_penalty"] = 0.0
+    if estimator == "boosting":
+        # Of the two, only the penalty came after boosting.
+        del params["max_lookup_depth"], added["max_lookup_depth"]
+        model = RelationalGradientBoostingClassifier(
+            database, n_estimators=3, max_depth=3, random_state=0, **params
+        )
+    elif estimator == "tree":
         model = RelationalDecisionTreeClassifier(
             database, max_depth=3, random_state=0, **params
         )
@@ -831,12 +870,15 @@ def test_a_model_pickled_before_lookups_loads_without_them(estimator):
         return export_dict(m), m.predict_proba(X)
 
     expected, output = learned(model)
-    for part in [model, *getattr(model, "estimators_", [])]:
-        del part.max_lookup_depth
+    trees = list(np.ravel(getattr(model, "estimators_", [])))
+    for part in [model, *trees]:
+        for name in added:
+            del part.__dict__[name]
     loaded = pickle.loads(pickle.dumps(model))
-    assert loaded.get_params()["max_lookup_depth"] == 0
-    for tree in getattr(loaded, "estimators_", []):
-        assert tree.max_lookup_depth == 0
+    for name, value in added.items():
+        assert loaded.get_params()[name] == value
+        for tree in np.ravel(getattr(loaded, "estimators_", [])):
+            assert getattr(tree, name) == value
     exported, loaded_output = learned(loaded)
     assert exported == expected
     np.testing.assert_array_equal(loaded_output, output)

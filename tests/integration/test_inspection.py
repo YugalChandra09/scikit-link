@@ -459,6 +459,25 @@ def check_candidates(model, nodes, X, y, weight, k):
     return n_split
 
 
+def test_recorded_candidates_with_condition_penalty(mixed):
+    """With ``condition_penalty`` the recorded improvements are still the
+    impurity decrease of each question, as recounted, not the gain net of the
+    cost of its conditions that chose it."""
+    db, X, targets = mixed
+    model = RelationalDecisionTreeClassifier(
+        db,
+        **RELATIONAL,
+        max_depth=3,
+        max_conditions=1,
+        condition_penalty=2.0,
+        random_state=0,
+    ).fit(X, targets["classes"])
+    nodes = export_dict(model)["nodes"]
+    n_split = check_candidates(model, nodes, X, targets["classes"], np.ones(len(X)), 5)
+    assert n_split > 1
+    assert any("[" in c["expression"] for n in nodes for c in n.get("candidates", []))
+
+
 @pytest.mark.parametrize("name", ["tree", "regressor"])
 def test_recorded_candidates_of_a_tree(models, mixed, name):
     """Each split node keeps its best questions (record_candidates=5 by

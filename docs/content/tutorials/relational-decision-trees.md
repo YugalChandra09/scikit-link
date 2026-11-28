@@ -267,6 +267,7 @@ The relational search has its own parameters:
 | `max_lookup_depth` | `1` | Many-to-one steps from the aggregated rows to a parent's columns, for conditions and aggregates |
 | `primitives` | `"default"` | Aggregations of questions without conditions |
 | `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
+| `condition_penalty` | `0.0` | Gain each learned condition must pay, against conditions that only fit noise on small nodes |
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
 | `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories. Not the featurizer's `max_categories` (default 10) |

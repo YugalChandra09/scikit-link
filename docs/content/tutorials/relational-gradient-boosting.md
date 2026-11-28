@@ -55,7 +55,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 
 <!-- output -->
 ```text
-boosting 0.932
+boosting 0.940
 ```
 
 On the same split, the forest of that tutorial scores 0.928. Every tree has
@@ -78,10 +78,10 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 
 <!-- output -->
 ```text
-  1 trees  test log loss 0.623
- 10 trees  test log loss 0.346
- 50 trees  test log loss 0.228
-100 trees  test log loss 0.232
+  1 trees  test log loss 0.625
+ 10 trees  test log loss 0.339
+ 50 trees  test log loss 0.213
+100 trees  test log loss 0.222
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -114,7 +114,7 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 
 <!-- output -->
 ```text
-82 of 500 trees, test 0.936
+61 of 500 trees, test 0.924
 ```
 
 `validation_score_` holds the validation loss after each tree.
@@ -139,12 +139,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.627
-customers    0.303
-noise_1      0.036
-noise_0      0.016
-order_items  0.016
-products     0.001
+orders       0.663
+customers    0.257
+noise_1      0.046
+order_items  0.017
+noise_0      0.010
+products     0.007
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -176,11 +176,11 @@ print(f"class {sample['prediction']}")
 
 <!-- output -->
 ```text
-baseline +0.17
--1.06  proportion(orders[type == 'pickup']) = 0
-+0.92  x_root_0 = -2
-+0.53  x_root_1 = 0.698
-180 expressions, log-odds -2.62
+baseline +0.18
+-1.80  proportion(orders[type == 'pickup']) = 0
++1.60  x_root_0 = -2
++0.49  x_root_1 = 0.698
+116 expressions, log-odds -1.90
 class 0
 ```
 
@@ -226,7 +226,7 @@ print(f"{inside:.0%} of the test targets fall in the 10%-90% interval")
 
 <!-- output -->
 ```text
-71% of the test targets fall in the 10%-90% interval
+72% of the test targets fall in the 10%-90% interval
 ```
 
 The two quantiles are 80 percentage points apart, so about 80% of the
@@ -265,6 +265,7 @@ for each tree. Choose between them, and tune their parameters, with
 | `validation_fraction` | `0.1` | Size of that validation split |
 | `alpha` | `0.9` | Quantile of `"quantile"`, and where `"huber"` turns linear (regressor) |
 | `max_conditions` | `2` | Conditions learned inside an aggregate (0, 1 or 2) |
+| `condition_penalty` | `2.0` | Gain each learned condition must pay, against conditions that only fit noise; `0` turns it off |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
 | `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
 

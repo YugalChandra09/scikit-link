@@ -73,6 +73,7 @@ _TREE_PARAMS = (
     "max_lookup_depth",
     "primitives",
     "max_conditions",
+    "condition_penalty",
     "max_bins",
     "max_condition_bins",
     "max_categories",
@@ -111,6 +112,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
+        condition_penalty: float = 0.0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -141,6 +143,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.max_lookup_depth = max_lookup_depth
         self.primitives = primitives
         self.max_conditions = max_conditions
+        self.condition_penalty = condition_penalty
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
@@ -154,6 +157,8 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
     def __setstate__(self, state: dict[str, Any]) -> None:
         # Models pickled before ``max_lookup_depth`` existed learned no lookups.
         state.setdefault("max_lookup_depth", 0)
+        # Models pickled before ``condition_penalty`` existed learned without it.
+        state.setdefault("condition_penalty", 0.0)
         super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
@@ -681,6 +686,17 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         condition is searched for the best few first ones, such as
         ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
         twice as fast.
+    condition_penalty : float, default=0.0
+        Gain each learned condition must pay before it is chosen: this value
+        times the gain one condition makes by chance at the node (the node
+        impurity for the Gini index and the squared error, a constant for the
+        entropy, times the mean sample weight per row) and the log of the number
+        of conditions its path offers. The best of many conditions gains by
+        chance alone, so this Bonferroni-style correction keeps conditions that
+        only fit noise out of small nodes; a question whose conditions do not
+        pay for themselves is not asked. Improvements and importances stay the
+        impurity decrease itself. Higher values prefer aggregates without
+        conditions on small or noisy data; ``0`` disables it.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -807,6 +823,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
+        condition_penalty: float = 0.0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -838,6 +855,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
             max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
+            condition_penalty=condition_penalty,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
@@ -1034,6 +1052,17 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         condition is searched for the best few first ones, such as
         ``count(orders[amount > 100.0 & type == 'express'])``; 1 fits about
         twice as fast.
+    condition_penalty : float, default=0.0
+        Gain each learned condition must pay before it is chosen: this value
+        times the gain one condition makes by chance at the node (the node
+        impurity for the Gini index and the squared error, a constant for the
+        entropy, times the mean sample weight per row) and the log of the number
+        of conditions its path offers. The best of many conditions gains by
+        chance alone, so this Bonferroni-style correction keeps conditions that
+        only fit noise out of small nodes; a question whose conditions do not
+        pay for themselves is not asked. Improvements and importances stay the
+        impurity decrease itself. Higher values prefer aggregates without
+        conditions on small or noisy data; ``0`` disables it.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -1124,6 +1153,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         max_lookup_depth: int = 1,
         primitives: Literal["default"] | Sequence[str] = "default",
         max_conditions: int = 2,
+        condition_penalty: float = 0.0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -1155,6 +1185,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
             max_lookup_depth=max_lookup_depth,
             primitives=primitives,
             max_conditions=max_conditions,
+            condition_penalty=condition_penalty,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,

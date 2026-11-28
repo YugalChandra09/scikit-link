@@ -255,7 +255,9 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     also has ``"candidates"``: the best questions scored there, the one the
     node asks first (with its exact threshold or categories, missing side and
     improvement), then the others by decreasing ``"improvement"``, one entry
-    per distinct question. Each is a dictionary with ``"expression"`` (the
+    per distinct question (with ``condition_penalty``, the node asks the best
+    question net of the cost of its conditions, so another may show a larger
+    improvement). Each is a dictionary with ``"expression"`` (the
     canonical name), ``"kind"`` (``"numeric"`` or ``"categorical"``),
     ``"threshold"`` (a number, or ``None`` for a categorical question and for
     a numeric one that only separates missing values), ``"categories"`` (the

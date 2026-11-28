@@ -34,7 +34,12 @@ import scipy.sparse
 from sklink._numba import use_numba
 from sklink.expressions import Aggregate, Condition, Expression, SampleFeature
 from sklink.tree._binning import make_edges, short_threshold, short_threshold_sorted
-from sklink.tree._criteria import Criterion
+from sklink.tree._criteria import (
+    Criterion,
+    Entropy,
+    RegularizedSquaredError,
+    SquaredError,
+)
 from sklink.tree._data import CondColumn, Family, TrainingData
 from sklink.tree._splitter import (
     NodeStats,
@@ -103,8 +108,10 @@ class SplitCandidates:
     ``offsets[i + 1] - 1`` of the per-candidate arrays; a leaf has none. The
     first entry of a split node is the question the node asks, with exactly its
     threshold or categories, missing side and ``improvement``; the others
-    follow by decreasing ``improvement``. No two entries of a node ask the same
-    question (same expression and threshold or categories). The table pickles
+    follow by decreasing ``improvement``. With ``condition_penalty``, the node
+    asks the best question net of the cost of its conditions, so another may
+    show a larger improvement. No two entries of a node ask the same question
+    (same expression and threshold or categories). The table pickles
     compressed, so that it adds little to the size of a saved tree.
 
     Attributes
@@ -485,6 +492,8 @@ class GrowParams:
     min_impurity_decrease: float
     total_weight: float
     max_conditions: int
+    # Gain a learned condition must pay (see _Builder.condition_cost).
+    condition_penalty: float = 0.0
     beam_width: int = 4
     n_refine: int = 3
     refine_bins: int = 64
@@ -565,6 +574,9 @@ class _Candidate:
     conds: tuple[_Cond, ...] = ()
     binned: bool = False
     refined: bool = False
+    # Cost of its learned conditions (see _Builder.condition_cost), taken off
+    # ``gain`` for the choice; ``gain + penalty`` is the impurity decrease.
+    penalty: float = 0.0
 
     @property
     def expression(self) -> Expression:
@@ -831,6 +843,8 @@ class _Builder:
     expression_list: list[Expression] = field(default_factory=list)
     _orders: list[tuple[int, int, str]] | None = None
     _distinct: dict[int, np.ndarray] = field(default_factory=dict)
+    _n_conditions: dict[int, int] = field(default_factory=dict)
+    _node_cost: "tuple[_Node, float] | None" = None
     _proportion_tables: dict[int, tuple[np.ndarray, np.ndarray]] = field(
         default_factory=dict
     )
@@ -996,7 +1010,8 @@ class _Builder:
                 break
         if best is None:
             return
-        improvement = max(best.gain, 0.0) / p.total_weight
+        # The impurity decrease itself, before the cost of the conditions.
+        improvement = max(best.gain + best.penalty, 0.0) / p.total_weight
         if improvement + _EPSILON < p.min_impurity_decrease:
             return
         values = best.compute()
@@ -1025,7 +1040,7 @@ class _Builder:
             threshold = np.nan if c.categorical else float(c.threshold)
             key = (c.name, codes) if c.categorical else (c.name, threshold)
             # The same arithmetic as the node improvement in apply_split.
-            improvement = max(c.gain, 0.0) / total * total
+            improvement = max(c.gain + c.penalty, 0.0) / total * total
             entry = (c.name, threshold, codes, bool(c.missing_left))
             return key, (*entry, improvement, c.refined)
 
@@ -1033,7 +1048,7 @@ class _Builder:
         seen = {key}
         out = [chosen]
         others = [c for c in pool if c is not best and np.isfinite(c.gain)]
-        others.sort(key=lambda c: (-c.gain, c.order()))
+        others.sort(key=lambda c: (-(c.gain + c.penalty), c.order()))
         for candidate in others:
             if len(out) >= self.params.record_candidates:
                 break
@@ -1089,13 +1104,24 @@ class _Builder:
         )
         for candidate in (derived[i] for i in chosen):
             refined = self.refine(candidate, samples, stats, parent_cost)
+            refined.penalty = candidate.penalty
+            refined.gain -= candidate.penalty
+            if refined.penalty > 0.0 and not refined.gain > tol:
+                # Conditions that do not pay for themselves make no question.
+                refined.gain = -np.inf
             if pool is not None:
                 pool.append(refined)
             if _better(refined, best, tol):
                 best = refined
         if pool is not None:
             refined_ones = set(chosen)
-            pool.extend(c for i, c in enumerate(derived) if i not in refined_ones)
+            # Like the refined ones, questions whose conditions do not pay for
+            # themselves are not recorded: they could not be asked.
+            pool.extend(
+                c
+                for i, c in enumerate(derived)
+                if i not in refined_ones and (c.penalty == 0.0 or c.gain > tol)
+            )
         if best is None or not np.isfinite(best.gain):
             return None
         return best
@@ -1283,6 +1309,7 @@ class _Builder:
         # Best gain of every first condition and the primitives that reach it.
         first: dict[_Cond, list[tuple[float, tuple[str, int | None]]]] = {}
         specs = [_column_spec(column, c) for c, column in enumerate(family.cond)]
+        cost = self.condition_cost(family, node)
         if specs:
             # Sibling subtraction needs every primitive and the binned scan.
             store = self.histograms
@@ -1344,8 +1371,10 @@ class _Builder:
                         if not np.isfinite(second[i]):
                             continue
                         # A pair replaces a condition alone only for a clearly
-                        # larger gain, not for a rounding difference.
-                        if key not in best or gain[i] > best[key][0] + tol:
+                        # larger gain, not for a rounding difference, that
+                        # also pays for its second condition.
+                        extra = cost * (2 - len(best[key][1])) if key in best else 0.0
+                        if key not in best or gain[i] - extra > best[key][0] + tol:
                             best[key] = (
                                 float(gain[i]),
                                 tuple(sorted((cond1, conds[i]))),
@@ -1354,20 +1383,66 @@ class _Builder:
                             )
         out = []
         for (prim, agg), (top_gain, top_conds, threshold, top_missing) in best.items():
-            out.append(
-                self.family_candidate(
-                    f,
-                    family,
-                    samples,
-                    prim,
-                    agg,
-                    top_conds,
-                    top_gain,
-                    threshold,
-                    top_missing,
-                )
+            candidate = self.family_candidate(
+                f,
+                family,
+                samples,
+                prim,
+                agg,
+                top_conds,
+                top_gain,
+                threshold,
+                top_missing,
             )
+            candidate.penalty = cost * len(top_conds)
+            candidate.gain -= candidate.penalty
+            out.append(candidate)
         return out
+
+    def condition_cost(self, family: Family, node: _Node) -> float:
+        """Cost of one learned condition of ``family`` at ``node``.
+
+        The best of ``K`` conditions gains by chance alone about ``2 log K``
+        times the noise scale of the node: its impurity for the Gini index
+        and the squared error, a constant for the entropy, all per unit of
+        sample weight. So a question pays ``condition_penalty`` times that
+        scale, the mean weight per row and ``log K`` for each of its
+        conditions, a Bonferroni-style correction of the selection among many
+        conditions (as in CHAID). Without it, conditions win on small nodes
+        by the number of tries.
+        """
+        pen = self.params.condition_penalty
+        if pen <= 0.0 or not family.cond:
+            return 0.0
+        n_conds = self._n_conditions.get(id(family))
+        if n_conds is None:
+            n_conds = sum(
+                len(_column_spec(column, c).conds)
+                for c, column in enumerate(family.cond)
+            )
+            self._n_conditions[id(family)] = n_conds
+        if self._node_cost is None or self._node_cost[0] is not node:
+            self._node_cost = (node, self._noise_scale(node))
+        return pen * self._node_cost[1] * math.log(max(n_conds, 2))
+
+    def _noise_scale(self, node: _Node) -> float:
+        """Chance gain of one degree of freedom at ``node``, times the mean weight."""
+        # Weight per row counted (sizes: repeated rows and integer weights alike).
+        rows = float(self.sizes[node.samples].sum())
+        if rows <= 0.0:
+            return 0.0
+        unit = node.weight / rows
+        criterion = self.params.criterion
+        if isinstance(criterion, Entropy):
+            # The G-test: the chance gain in bits is chi2 / (2 ln 2), whatever
+            # the class balance, with a degree of freedom per class beyond one.
+            n_classes = int(np.count_nonzero(np.asarray(node.sums) > 0))
+            return unit * max(n_classes - 1, 1) / (2.0 * math.log(2.0))
+        if isinstance(criterion, RegularizedSquaredError):
+            # Leaf values shrink by w / (w + l2), and so does the chance gain.
+            variance = float(SquaredError().impurity(node.sums[None, :])[0])
+            return unit * variance * node.weight / (node.weight + criterion.l2)
+        return unit * node.impurity
 
     def family_candidate(
         self,
