@@ -7,8 +7,8 @@ date: 2026-11-27
 # Roadmap
 
 **The first release is planned to include a `Database` for related tables,
-a relational featurizer, and relational trees and forests for classification
-and regression.** The [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+a relational featurizer, relational trees, forests and gradient boosting for
+classification and regression, and relational clustering.** The [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
 shows how to try the development version from GitHub before the first PyPI
 release.
 

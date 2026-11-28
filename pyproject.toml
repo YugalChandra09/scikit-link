@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "scikit-link"
 dynamic = ["version"]
-description = "Machine learning on multiple related tables, with the scikit-learn API: relational features, decision trees and random forests"
+description = "Machine learning on multiple related tables, with the scikit-learn API: relational features, decision trees, random forests, gradient boosting and clustering"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

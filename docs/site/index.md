@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "scikit-link: machine learning on related tables in Python"
-description: "scikit-link is a Python library for machine learning on multiple related tables with the scikit-learn API: relational features, trees and random forests."
+description: "scikit-link is a Python library for machine learning on multiple related tables with the scikit-learn API: relational features, trees, random forests, gradient boosting and clustering."
 ---
 
 <script setup>
@@ -155,7 +155,7 @@ accuracy 0.961
     <li><a :href="withBase('/relational-machine-learning')"><span>What is relational machine learning?</span><small>How models use related tables and where information can leak during evaluation.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/compare/')"><span>Compared with other tools</span><small>Featuretools, getML, skrub and relational deep learning, and when to use each one.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/benchmarks')"><span>Benchmarks</span><small>Datasets, training splits and tuning budgets for comparisons with flattened-table baselines.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
-    <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>First release: a relational featurizer, and relational decision trees and random forests.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
+    <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>First release: a relational featurizer, relational trees, forests and gradient boosting, and clustering.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/blog/introducing-scikit-link')"><span>Introducing scikit-link</span><small>Why the project exists and what comes first.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
   </ul>
 </section>

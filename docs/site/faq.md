@@ -26,15 +26,17 @@ walks through both.
 scikit-link (`import sklink`) is an open-source Python library, MIT licensed,
 for machine learning on tables linked by keys. `RelationalFeaturizer` turns
 the related rows of each sample into columns for any estimator, and
-relational decision trees and random forests learn aggregates and conditions,
-such as `count(orders[type == 'express'])`, while they fit. It runs on a CPU.
+relational decision trees, random forests and gradient boosting learn
+aggregates and conditions, such as `count(orders[type == 'express'])`, while
+they fit. Relational k-means and clustering trees group entities without a
+label. It runs on a CPU.
 
 ## How is scikit-link different from Featuretools?
 
 Both compute aggregates of related rows, an idea Featuretools popularized as
 Deep Feature Synthesis. scikit-link's featurizer is a scikit-learn
 transformer, so it is fitted inside each cross-validation fold and learns its
-categories from the training rows only. Its trees and forests also learn the
+categories from the training rows only. Its trees, forests and boosted models also learn the
 conditions inside an aggregate instead of choosing from a fixed list.
 Featuretools has the larger catalog of primitives. The
 [side-by-side comparison](./compare/featuretools) and the
@@ -85,12 +87,23 @@ back as NumPy arrays, like scikit-learn's.
 Yes. `RelationalFeaturizer` is a transformer: put it in a `Pipeline` before
 any estimator that accepts numeric input with missing values, such as
 `HistGradientBoostingClassifier`, XGBoost or LightGBM; for others, add a
-`SimpleImputer` first. The relational trees and forests are estimators of their own.
+`SimpleImputer` first. The relational trees, forests and gradient boosting models are estimators of
+their own.
 
 ## Does it handle regression and more than two classes?
 
-Yes. There are classifiers and regressors for trees and forests, and the
-classifiers handle any number of classes, as in scikit-learn.
+Yes. There are classifiers and regressors for trees, forests and gradient
+boosting, and the classifiers handle any number of classes, as in
+scikit-learn. Gradient boosting also offers quantile regression, to predict a
+range: see [relational gradient boosting](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-gradient-boosting).
+
+## Can it group customers without a label?
+
+Yes. `RelationalKMeans` runs k-means on aggregates of each customer's related
+rows, and `RelationalClusteringTree` finds clusters that each have a short
+definition on the related tables, such as `count(orders) > 2.5`, which you
+can turn into a SQL filter. See
+[cluster entities](https://scikit-link.rodrigo-arenas.com/dev/tutorials/clustering).
 
 ## How do I install it?
 

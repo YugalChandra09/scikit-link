@@ -76,8 +76,9 @@ scikit-link covers the first two approaches with the scikit-learn API:
 
 - `RelationalFeaturizer` produces a table of features for the samples in `X`.
   Each column has a name such as `mean(orders.amount)`.
-- Relational decision trees and random forests learn conditions across tables
-  directly.
+- Relational decision trees, random forests and gradient boosting learn
+  conditions across tables directly.
+- Relational k-means and clustering trees group entities without a label.
 - Both fit within scikit-learn cross-validation. They learn from rows reachable
   from the training samples and use per-sample cutoffs when configured.
 

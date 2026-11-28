@@ -27,7 +27,7 @@ step.
 | When categories and features are chosen | Once, on the data passed to `dfs` (often all of it), unless you split it yourself | In `fit`, from the training rows of each fold |
 | Conditions inside aggregates | `where_primitives` on values you mark as interesting | `conditional=True`, or learned by relational trees and forests |
 | Point-in-time features | `cutoff_time` data frame, `training_window` | A cutoff column in `X` with `time=`, and `windows=["30D"]` |
-| Models that read the tables | None; you pick a model for the matrix | Relational decision trees and random forests |
+| Models that read the tables | None; you pick a model for the matrix | Relational decision trees, random forests and gradient boosting |
 | Catalog of primitives | Large, including transform primitives such as `month` | Aggregations; add transforms as columns, or register a primitive |
 
 ## The same feature in both

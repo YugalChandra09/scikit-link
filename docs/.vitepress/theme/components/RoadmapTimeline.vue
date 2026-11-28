@@ -3,12 +3,14 @@ const milestones = [
   {
     phase: 'First release',
     status: 'In progress',
-    title: 'Relational features, trees and forests',
+    title: 'Relational features, trees, forests and boosting',
     items: [
       'sklink.Database: tables, keys and relationships',
       'RelationalFeaturizer for any scikit-learn estimator',
       'Relational decision trees, classification and regression',
       'Relational random forests, classification and regression',
+      'Relational gradient boosting, with early stopping and quantile loss',
+      'Relational k-means and clustering trees',
       'Leakage-safe fitting, optional dates and TemporalCutoffSplit',
       'Text and JSON export, per-sample explanations',
       'Figures of schemas, trees, forests and predictions',
@@ -18,8 +20,8 @@ const milestones = [
   {
     phase: 'Next',
     status: 'Planned',
-    title: 'Boosting and benchmarks',
-    items: ['Relational gradient boosting', 'Loaders for RelBench tasks', 'Public, reproducible benchmarks'],
+    title: 'Benchmarks',
+    items: ['Loaders for RelBench tasks', 'Public, reproducible benchmarks'],
   },
 ]
 </script>

@@ -112,6 +112,20 @@ Many relational decision trees, each fitted on a bootstrap sample of `X` with
 a random subset of candidate questions at each node, whose predictions are
 averaged.
 
+### Relational gradient boosting {#relational-gradient-boosting}
+
+Shallow relational decision trees added one after another, each fitted to
+correct the errors the previous trees left on the training samples. In
+scikit-link, `RelationalGradientBoostingClassifier` and `Regressor`, which
+follow scikit-learn's `GradientBoosting*`.
+
+### Relational clustering {#relational-clustering}
+
+Grouping entities by their related rows, without a label. scikit-link's
+`RelationalKMeans` runs k-means on aggregates of those rows;
+`RelationalClusteringTree` asks relational questions chosen to make each
+cluster tight, so every cluster is a rule such as `count(orders) > 2.5`.
+
 ### Relational deep learning {#relational-deep-learning}
 
 Neural networks, usually graph neural networks, that learn from the rows and

@@ -129,11 +129,13 @@ const analyticsHead: HeadConfig[] = GA_TAG
 
 // What an assistant should know first about the project (llms.txt).
 const LLMS_DETAILS = [
-  'scikit-link (import sklink) is an open-source Python library, MIT licensed, for supervised machine learning',
+  'scikit-link (import sklink) is an open-source Python library, MIT licensed, for machine learning',
   'when the data is in several tables linked by keys, such as customers, orders and products. It follows the',
   'scikit-learn API: RelationalFeaturizer turns related tables into columns for any estimator, and',
-  'RelationalDecisionTreeClassifier/Regressor and RelationalRandomForestClassifier/Regressor learn aggregates and',
-  'conditions on the related rows while they fit, such as count(orders[type == "express"]). Per-sample cutoff',
+  'RelationalDecisionTreeClassifier/Regressor, RelationalRandomForestClassifier/Regressor and',
+  'RelationalGradientBoostingClassifier/Regressor learn aggregates and conditions on the related rows while they',
+  'fit, such as count(orders[type == "express"]). RelationalKMeans and RelationalClusteringTree group entities',
+  'without labels. Per-sample cutoff',
   'dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or',
   'a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation.',
   latestRelease()
