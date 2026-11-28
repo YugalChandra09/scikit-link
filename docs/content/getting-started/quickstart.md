@@ -160,4 +160,8 @@ notebook, display `TreeDisplay.from_estimator(tree, customer)` in a cell.
   canonical names.
 - [Describe your own database](../tutorials/describe-your-database) starts the
   tutorials with your tables.
+- [From your own tables to X and y](../tutorials/your-own-data) shows how to
+  build one row per prediction and a label without leakage.
+- [Plot a model](../tutorials/plotting) draws the schema, the tree and one
+  prediction.
 - The [cookbook](../cookbook/) has short recipes for common tasks.

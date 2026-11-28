@@ -341,5 +341,6 @@ print(recent.n_rows("orders"))
 | `orphans` | `"error"` | `"error"`, `"warn"` or `"ignore"` foreign keys without a parent |
 | `validate` | `"full"` | `"full"`, `"schema"` or `"none"` |
 
-Learn how to give a model one row per sample in
-[Relational features](./relational-features).
+Next: [turn your own tables into `X` and `y`](./your-own-data), then build
+[relational features](./relational-features) or fit a
+[relational decision tree](./relational-decision-trees).

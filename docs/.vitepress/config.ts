@@ -60,6 +60,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
     text: 'Build a model',
     items: [
       { text: 'Describe your database', link: '/tutorials/describe-your-database' },
+      { text: 'Your own data: X and y', link: '/tutorials/your-own-data' },
       { text: 'Features for a pipeline', link: '/tutorials/relational-features' },
       { text: 'Relational decision trees', link: '/tutorials/relational-decision-trees' },
       { text: 'Relational random forests', link: '/tutorials/relational-random-forests' },
