@@ -6,9 +6,11 @@ date: 2026-11-27
 
 # Roadmap
 
-**The first release of scikit-link will include a `Database` object, a relational featurizer,
-and relational decision trees and random forests for classification and
-regression, all with the scikit-learn API.** The development version is available from the repository.
+**The first release is planned to include a `Database` for related tables,
+a relational featurizer, and relational trees and forests for classification
+and regression.** The [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+shows how to try the development version from GitHub before the first PyPI
+release.
 
 <RoadmapTimeline />
 

@@ -5,10 +5,16 @@ description: "Recipes to read relational models: importances as a DataFrame, the
 
 # Interpretation
 
-**These recipes turn what a model learned into tables and files you can share
-with the people who own the data.** The
-[inspect and explain tutorial](../tutorials/inspect-and-explain) describes each
-function.
+**Rank the patterns a model uses, check which source columns it needs, or
+trace what it read for a specific prediction.** The
+[Inspect and explain tutorial](../tutorials/inspect-and-explain) walks through
+the same questions with figures.
+
+## Setup
+
+Install the [`pandas` extra](../getting-started/installation), then create the
+customer dataset and fit a forest. The permutation importance recipe uses
+the same data and fits its own model on a training subset.
 
 ```python
 import pandas as pd
@@ -16,7 +22,7 @@ from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
 
 db, X, y = make_relational_classification(
-    n_entities=600, signal="mixed", random_state=0
+    n_entities=600, signal="mixed", output="pandas", random_state=0
 )
 forest = RelationalRandomForestClassifier(
     db,
@@ -25,12 +31,18 @@ forest = RelationalRandomForestClassifier(
     n_estimators=30,
     max_features=0.5,
     max_conditions=2,
-    n_jobs=-1,
+    n_jobs=1,
     random_state=0,
 ).fit(X, y)
 ```
 
-## Importances as a DataFrame
+## Rank the expressions in a fitted forest {#importances-as-a-dataframe}
+
+`aggregate_importances` sums how much an expression improved splits during
+training. Its result is ordered from largest to smallest. Use `by="table"`
+for a breakdown by source table, or `by="column"` to group expressions by
+the raw columns they use. To measure how much a feature affects model scores
+on new data, use the held-out recipe below.
 
 ```python
 from sklink.inspection import aggregate_importances
@@ -51,31 +63,36 @@ Name: importance, dtype: float64
 
 ## Which tables and columns does a model need?
 
-Useful before a schema change upstream: list the distinct tables and columns
-the fitted model reads.
+Start with `forest.schema_` before renaming or dropping an upstream column.
+It includes keys used in relationships and columns used in filters, as well
+as columns the forest aggregates. Use `describe_expressions` to see how an
+individual expression uses those columns.
 
 ```python
 from sklink.inspection import describe_expressions
 
+for name in sorted(forest.schema_.table_names):
+    table = forest.schema_.table(name)
+    print(f"{name}: {', '.join(table.column_names)}")
+
 expressions = pd.DataFrame(describe_expressions(forest))
-print(expressions["table"].value_counts())
-print(sorted(set(expressions["column"].dropna())))
+print(expressions.loc[expressions["conditions"].map(bool), "name"].iloc[0])
 ```
 
 <!-- output -->
 ```text
-table
-orders         332
-customers        4
-order_items      3
-Name: count, dtype: int64
-['amount', 'noise_child_0', 'noise_child_2', 'noise_root_0', 'noise_root_1', 'x_root_0', 'x_root_1']
+customers: customer_id, x_root_0, x_root_1, noise_root_0, noise_root_1
+order_items: order_id, quantity
+orders: order_id, customer_id, type, amount, noise_child_0, noise_child_1, noise_child_2
+mean(orders.noise_child_2[amount <= 103.5 & type == 'pickup'])
 ```
 
 ## Most important featurizer columns
 
-For a featurizer pipeline, use permutation importance on held-out data over
-the **output** of the featurizer: transform once, then permute the columns.
+After fitting on the training rows, transform the test rows once. Permutation
+importance shuffles one output feature at a time and measures how much the
+score falls. This ranks derived features such as the mean order amount.
+Shuffling the raw customer IDs would change which records every feature reads.
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -90,7 +107,7 @@ featurizer = RelationalFeaturizer(
     key="customer_id",
     max_relationship_depth=1,
     conditional=True,
-).fit(X_train)
+).set_output(transform="pandas").fit(X_train)
 model = HistGradientBoostingClassifier(random_state=0).fit(
     featurizer.transform(X_train), y_train
 )
@@ -111,17 +128,22 @@ dtype: float64
 
 ## Explanations for a batch of customers
 
-`explain` returns JSON-ready dictionaries. Flatten them into a DataFrame to
-review or store them.
+`explain` returns one dictionary per sample. `sample` gives the row position
+in `X`, and `value` holds the probabilities in the order of `forest.classes_`.
+For a forest, `contributions` ranks the expressions used most on that
+sample's decision paths. A forest that never splits can return an empty list.
 
 ```python
 from sklink.inspection import explain
 
+positive_class = forest.classes_.tolist().index(1)
 rows = [
     {
         "customer_id": X["customer_id"].iloc[item["sample"]],
-        "probability": round(item["value"][1], 3),
-        "main_reason": item["contributions"][0]["expression"],
+        "probability": round(item["value"][positive_class], 3),
+        "most_used_split": (
+            item["contributions"][0]["expression"] if item["contributions"] else None
+        ),
     }
     for item in explain(forest, X, max_samples=4)
 ]
@@ -130,14 +152,17 @@ print(pd.DataFrame(rows))
 
 <!-- output -->
 ```text
-   customer_id  probability main_reason
-0            0        0.967    x_root_1
-1            1        0.100    x_root_1
-2            2        1.000    x_root_1
-3            3        1.000    x_root_1
+   customer_id  probability most_used_split
+0            0        0.967        x_root_1
+1            1        0.100        x_root_1
+2            2        1.000        x_root_1
+3            3        1.000        x_root_1
 ```
 
 ## Rules to JSON
+
+Use `export_json` to save the forest's decision rules for review. For a file
+you can load and use to predict, follow [Save and deploy](../tutorials/save-and-deploy).
 
 ```python
 import json
@@ -145,7 +170,7 @@ import json
 from sklink.inspection import export_json
 
 export_json(forest, "forest.json")
-with open("forest.json") as file:
+with open("forest.json", encoding="utf-8") as file:
     description = json.load(file)
 print(description["estimator"], len(description["estimators"]), "trees")
 ```

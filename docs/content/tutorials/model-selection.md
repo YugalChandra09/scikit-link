@@ -5,19 +5,17 @@ description: Tune relational models with GridSearchCV and cross_validate, choose
 
 # Model selection and hyperparameter search
 
-**scikit-link estimators are ordinary scikit-learn estimators: `X` has one row
-per sample and the database is a hyperparameter. `cross_val_score`,
-`cross_validate`, `GridSearchCV` and the other model selection tools work
-without wrappers.** Each fold fits its own estimator on the training samples.
+**Use scikit-learn's model-selection tools with the population table `X` and
+its labels `y`. Pass the `Database` to the estimator when you construct it,
+then choose a splitter that matches how you will predict.** Each fold fits
+its own estimator on its training samples.
 
-## Why it is safe
+## What each fold sees {#why-it-is-safe}
 
-- **The database is never copied.** `clone` returns an estimator that points at
-  the same `Database` object, so a search with hundreds of candidates does not
-  duplicate your tables.
-- **Each fold learns only from its training samples.** Category vocabularies,
-  bins and conditions are computed in `fit` from the rows reachable from the
-  samples of that fold.
+`clone` leaves the new estimator pointing to the same immutable `Database`.
+The fitted state belongs to each fold. When `fit` learns category
+vocabularies, bins or split conditions, it uses the related rows reachable
+from that fold's training samples.
 
 ```python
 from sklearn.base import clone
@@ -40,8 +38,10 @@ True
 
 ## Tune a pipeline
 
-Name the steps of the pipeline and address their parameters with `step__name`.
-Featurizer parameters, such as `conditional`, are searched like any other.
+Keep the featurizer inside the pipeline so each fold learns its feature
+catalog from its own training rows. Name the steps and use `step__parameter`
+in the grid. This search tries two settings for category-specific aggregates
+and two learning rates for the classifier.
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -77,10 +77,13 @@ print(f"ROC AUC {search.best_score_:.3f}")
 ROC AUC 0.989
 ```
 
+`best_params_` gives the combination with the highest mean cross-validation
+ROC AUC. Here it uses conditional aggregates and a learning rate of 0.1.
+
 ## Tune a relational tree
 
-The parameters that matter most for a relational tree are `max_depth`,
-`max_conditions` and `min_samples_leaf`.
+This grid varies tree depth, the number of conditions a split can learn on
+related rows, and the minimum number of training samples in a leaf.
 
 ```python
 search = GridSearchCV(
@@ -100,10 +103,13 @@ print(f"ROC AUC {search.best_score_:.3f}")
 ROC AUC 0.971
 ```
 
-For forests, add `max_features` to the grid. `RandomizedSearchCV` and the
-successive halving searches work the same way.
+The best tree in this grid uses two conditions, a depth limit of 4 and at
+least 10 samples per leaf. For a forest, you can also search over
+`max_features` to vary the number of candidate groups each node considers.
 
 ## Several metrics at once
+
+Pass a list to `scoring` to report several metrics on the same folds.
 
 ```python
 from sklearn.model_selection import cross_validate
@@ -121,23 +127,30 @@ test_accuracy: 0.932
 test_roc_auc: 0.971
 ```
 
+These folds also selected the tree's settings. To estimate performance after
+tuning, score the selected model on a separate holdout, or run the search
+inside each training fold of an outer cross-validation.
+
 ## Choosing the splitter
 
 | Your data | Splitter |
 | --- | --- |
-| One row per entity, no time | `KFold` or `StratifiedKFold` |
-| Several rows per entity, no time | `GroupKFold(n_splits)` with `groups=X["customer_id"]` |
-| Samples with cutoffs | `TemporalCutoffSplit`, see [time and cutoffs](./time-and-cutoffs) |
+| One row per entity, no time | `KFold` for regression or `StratifiedKFold` for classification |
+| Several rows per entity, predicting for unseen entities | `GroupKFold(n_splits)` with `groups=X["customer_id"]` |
+| Predicting for later cutoffs | `TemporalCutoffSplit`, see [Time and cutoffs](./time-and-cutoffs) |
 
-With several rows per entity, keep all the rows of an entity in the same fold.
-Otherwise the model sees the same customer in training and in test, and the
-score is too optimistic.
+For unseen customers, grouping keeps every row for one customer on the same
+side of a split. To measure future predictions, split by cutoff so the
+training samples come from earlier times. Choose splits that enforce both
+constraints when your evaluation needs to cover future predictions for
+unseen customers.
 
 ## Meta-estimators
 
-Because the relational estimators follow the scikit-learn API, they also work
-inside `BaggingClassifier`, `CalibratedClassifierCV`, `StackingClassifier`,
-`VotingClassifier` and `permutation_importance`. The
-[cookbook](../cookbook/pipelines) has examples.
+Relational estimators also work inside `BaggingClassifier`,
+`CalibratedClassifierCV`, `StackingClassifier` and `VotingClassifier`. Some
+meta-estimators pass an array in place of a DataFrame. Use positional keys
+when your wrapper drops column names. See the examples in
+[Pipelines and meta-estimators](../cookbook/pipelines).
 
-Next: [inspect and explain](./inspect-and-explain) what a model learned.
+After selecting a model, [inspect what it learned](./inspect-and-explain).

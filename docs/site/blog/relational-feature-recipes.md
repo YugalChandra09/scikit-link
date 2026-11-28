@@ -7,9 +7,9 @@ date: 2026-11-27
 # 8 relational feature recipes for Python
 
 **Use `RelationalFeaturizer` to count orders per customer, aggregate amounts
-by order type and follow order items to products.** The
-[cookbook](https://scikit-link.rodrigo-arenas.com/dev/cookbook/) also covers
-loading tables and using these features in pipelines.
+by order type and follow order items to products.** Use `load_shop()` to run
+the examples in the same session. `names()` fits a featurizer and lists the
+columns it would return from `transform` for the customers in `X`.
 
 ```python
 from sklink.datasets import load_shop
@@ -29,7 +29,12 @@ def names(**params):
 ## 1. Count the related rows
 
 ```python
-print(names(max_relationship_depth=1, primitives=["count"])[2:5])
+order_counts = [
+    name
+    for name in names(max_relationship_depth=1, primitives=["count"])
+    if name == "count(orders)" or name.startswith("count(orders[")
+]
+print(order_counts[:3])
 ```
 
 <!-- output -->
@@ -37,8 +42,8 @@ print(names(max_relationship_depth=1, primitives=["count"])[2:5])
 ['count(orders)', "count(orders[type == 'express'])", "count(orders[type == 'pickup'])"]
 ```
 
-For a categorical column such as `orders.type`, the featurizer also counts
-rows for each frequent value.
+`count(orders)` counts all orders for a customer. The names with brackets
+count orders of one type. This prints the first three matching columns.
 
 ## 2. Aggregate a numeric column per category
 
@@ -76,7 +81,8 @@ sum(orders.order_items.products.price)
 
 ## 4. Keep only some tables or columns
 
-Glob patterns over canonical names, table names or relationship names:
+Pass `include` glob patterns to keep matching expression names, table names
+or relationship names. This example keeps aggregations of product prices.
 
 ```python
 print("\n".join(names(max_relationship_depth=3, include=["*products.price*"])))
@@ -91,7 +97,7 @@ std(orders.order_items.products.price)
 sum(orders.order_items.products.price)
 ```
 
-## 5. Use only the primitives you trust
+## 5. Limit the aggregation functions {#_5-use-only-the-primitives-you-trust}
 
 ```python
 print(len(names()), "default features")
@@ -104,7 +110,10 @@ print(len(names(primitives=["count", "sum"])), "with count and sum only")
 12 with count and sum only
 ```
 
-## 6. Guard against an exploding catalog
+## 6. Set a limit on the number of features {#_6-guard-against-an-exploding-catalog}
+
+`max_features` raises an error if the number of generated expressions exceeds
+the limit. Narrow the paths, categories or expression names and fit again.
 
 ```python
 try:
@@ -129,13 +138,14 @@ print(names(max_relationship_depth=1, feature_names="safe")[:3])
 ['f0_1171b3d5', 'f1_b3166a4d', 'f2_c8e48c60']
 ```
 
-`sklink.inspection.describe_expressions` maps each alias back to what it
-computes.
+The output names and `sklink.inspection.describe_expressions(featurizer)`
+are in the same order. Use that order to look up what an alias computes.
 
 ## 8. Let a tree pick the features
 
-When you do not know which aggregates matter, let a relational tree search
-them, and read what it chose.
+Fit a relational tree when you want the labels to guide which aggregations
+become splits. This tree classifies a customer by whether they placed at least
+three orders.
 
 ```python
 from sklink.inspection import export_text
@@ -158,7 +168,7 @@ print(export_text(tree.fit(X, shop.y)))
 ## Further reading on relational features
 
 - [Relational features tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-features),
-  every parameter of `RelationalFeaturizer`.
+  for combining the transformer with a scikit-learn model.
 - [Time and cutoffs](https://scikit-link.rodrigo-arenas.com/dev/tutorials/time-and-cutoffs),
   for windows such as the last 30 days.
 - [Custom primitives](https://scikit-link.rodrigo-arenas.com/dev/tutorials/custom-primitives),

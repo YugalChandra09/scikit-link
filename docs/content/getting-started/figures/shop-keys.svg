@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 230" role="img" aria-labelledby="title desc">
+  <title id="title">Keys in the shop database</title>
+  <desc id="desc">Each customer can place many orders. An order contains order items, and each item refers to one product. The joining keys are customer_id, order_id and product_id.</desc>
+  <style>
+    svg { --ink: #36203d; --paper: #fff; --key: #35877b; }
+    @media (prefers-color-scheme: dark) {
+      svg { --ink: #ead9ec; --paper: #212127; --key: #86cbbb; }
+    }
+    rect { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
+    path { fill: none; stroke: var(--key); stroke-width: 2; }
+    text { text-anchor: middle; fill: var(--ink); font: 16px system-ui, sans-serif; }
+    .name, .key { font-family: ui-monospace, monospace; }
+    .name { font-weight: 600; }
+  </style>
+  <g>
+    <rect x="3" y="9" width="150" height="64" rx="3"/>
+    <text class="name" x="78" y="36">customers</text>
+    <text x="78" y="59">24 customers</text>
+    <rect x="367" y="9" width="150" height="64" rx="3"/>
+    <text class="name" x="442" y="36">orders</text>
+    <text x="442" y="59">56 orders</text>
+    <rect x="367" y="157" width="150" height="64" rx="3"/>
+    <text class="name" x="442" y="184">order_items</text>
+    <text x="442" y="207">119 line items</text>
+    <rect x="3" y="157" width="150" height="64" rx="3"/>
+    <text class="name" x="78" y="184">products</text>
+    <text x="78" y="207">12 products</text>
+  </g>
+  <path d="M154 41h212 M352 41l13-7m-13 7 13 7 M442 74v82m0-14-7 13m7-13 7 13 M154 189h212m-14 0 13-7m-13 7 13 7"/>
+  <text class="key" x="260" y="31">customer_id</text>
+  <text x="260" y="63">one to many</text>
+  <text class="key" x="372" y="110">order_id</text>
+  <text x="372" y="133">one to many</text>
+  <text class="key" x="260" y="179">product_id</text>
+  <text x="260" y="211">one to many</text>
+</svg>

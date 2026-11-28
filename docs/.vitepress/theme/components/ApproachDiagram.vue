@@ -7,25 +7,19 @@ const approaches = [
     key: 'flatten',
     name: 'Propositionalization',
     example: 'Deep Feature Synthesis, Featuretools',
-    text: 'Aggregate each relationship into columns, then train any tabular model on one wide table.',
-    strength: 'Simple and strong',
-    cost: 'Conditions listed by hand',
+    text: 'Compute columns such as order count and mean purchase amount. The model receives one feature row per customer.',
   },
   {
     key: 'learner',
     name: 'Relational learners',
     example: 'TILDE, relational trees and forests',
-    text: 'Search conditions on related rows while fitting, and keep them as readable splits.',
-    strength: 'Learns the condition',
-    cost: 'Few maintained libraries',
+    text: 'At a split, search for an order condition that separates the labels. A customer follows a branch based on how many orders match.',
   },
   {
     key: 'deep',
     name: 'Relational deep learning',
     example: 'Graph neural networks, RelGT',
-    text: 'Treat rows as nodes of a graph and learn embeddings by passing messages along keys.',
-    strength: 'Top accuracy at scale',
-    cost: 'GPU, hard to explain',
+    text: 'Represent customers and orders as nodes connected by keys. A graph model combines information from neighboring nodes to predict for a customer.',
   },
 ]
 </script>
@@ -33,7 +27,7 @@ const approaches = [
 <template>
   <figure class="approaches">
     <div class="grid">
-      <article v-for="(a, i) in approaches" :key="a.key" :class="['plate', a.key]">
+      <article v-for="a in approaches" :key="a.key" :class="['plate', a.key]">
         <div class="art">
           <!-- 1. Tables aggregated into one wide table -->
           <svg v-if="a.key === 'flatten'" viewBox="0 0 260 150" role="img" aria-labelledby="t-flatten">
@@ -105,14 +99,9 @@ const approaches = [
           </svg>
         </div>
         <div class="copy">
-          <span class="num">0{{ i + 1 }}</span>
           <h4>{{ a.name }}</h4>
           <p class="example">{{ a.example }}</p>
           <p class="text">{{ a.text }}</p>
-          <div class="chips">
-            <span class="chip good">{{ a.strength }}</span>
-            <span class="chip cost">{{ a.cost }}</span>
-          </div>
         </div>
       </article>
     </div>
@@ -168,14 +157,9 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .graph .msg { animation: none; } }
 
 .copy { display: grid; align-content: start; gap: .35rem; padding: 1rem 1.1rem 1.15rem; }
-.num { color: var(--sl-sample); font: 600 .7rem/1 var(--vp-font-family-mono); letter-spacing: .06em; }
 h4 { margin: .1rem 0 0; font: 400 1.45rem/1.1 var(--sl-display); color: var(--sl-ink); }
 .example { margin: 0 !important; color: var(--vp-c-text-3); font-size: .78rem; line-height: 1.4 !important; }
 .text { margin: .35rem 0 .2rem !important; color: var(--vp-c-text-2); font-size: .86rem; line-height: 1.55; }
-.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
-.chip { padding: .22rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600; }
-.chip.good { background: color-mix(in srgb, var(--sl-pattern) 16%, transparent); color: var(--vp-c-brand-1); }
-.chip.cost { background: var(--vp-c-bg-soft); color: var(--vp-c-text-2); }
 figcaption { margin-top: .9rem; color: var(--vp-c-text-2); font-size: .85rem; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } .art { padding-inline: 18%; } }
 </style>

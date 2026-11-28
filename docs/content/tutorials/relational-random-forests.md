@@ -1,21 +1,21 @@
 ---
 title: Relational random forests in Python
-description: "Relational random forests for classification and regression: out-of-bag score, max_features, parallel training, importances and every parameter."
+description: "Relational random forests for classification and regression: out-of-bag score, max_features, parallel training and grouped feature importances."
 ---
 
 # Relational random forests
 
-**A relational random forest averages many relational decision trees, each
-grown on a bootstrap sample of `X` by default. Feature importances and
-prediction explanations use the same expression names as a single tree.** Candidate expressions are computed
-once and shared by all the trees.
+**A relational random forest combines predictions from many relational trees.
+By default, each tree sees a sample of the rows of `X` drawn with replacement.
+The classifier averages the class probabilities from those trees.**
 
 ## A harder problem
 
-`signal="mixed"` builds a label from a majority vote of three rules: one on
-columns of the customer, one on the share of pickup orders and one on large
-express orders. Five percent of the labels are flipped, and two extra tables
-carry only noise.
+In this example, the generator assigns class 1 when at least two of three
+rules hold. One uses customer attributes, one checks the share of pickup
+orders, and one checks for a large express order. `flip_y=0.05` replaces a
+fraction of the labels with random classes, and two additional tables contain
+noise.
 
 ```python
 from sklearn.model_selection import train_test_split
@@ -62,7 +62,7 @@ forest = RelationalRandomForestClassifier(
     max_conditions=2,
     min_samples_leaf=3,
     oob_score=True,
-    n_jobs=-1,
+    n_jobs=1,
     random_state=0,
 ).fit(X_train, y_train)
 
@@ -78,16 +78,18 @@ tree   0.900
 forest 0.928  (out of bag 0.905)
 ```
 
-`oob_score=True` scores each training sample with the trees that did not draw
-it, an estimate of accuracy that costs no extra data. Pass a callable, such as
-a metric from `sklearn.metrics`, to use another score.
+Both models are scored on the same held-out customers. The forest also
+reports an out-of-bag accuracy of 0.905. For each training sample,
+`oob_score=True` combines predictions from the trees that left that sample
+out of their bootstrap draws. You can pass a scoring function that accepts
+`y_true` and `y_pred` to use a different metric.
 
 ## Choose `max_features`
 
-At each node, a tree of the forest tries `max_features` candidate **groups**:
-a column of `X`, or a related table with one of its columns. The classifier
-defaults to `"sqrt"`, as in scikit-learn. Relational data often has few
-informative groups among many, so trying more of them per node helps.
+At each node, `max_features` controls how many groups of candidate splits the
+tree tries. A group can be a column of `X` or a table and column with its
+associated expressions. The classifier defaults to `"sqrt"`, the square root
+of the number of groups. A fraction such as `0.5` tries about half of them.
 
 ```python
 for max_features in ["sqrt", 0.5]:
@@ -99,7 +101,7 @@ for max_features in ["sqrt", 0.5]:
         max_features=max_features,
         max_conditions=2,
         min_samples_leaf=3,
-        n_jobs=-1,
+        n_jobs=1,
         random_state=0,
     ).fit(X_train, y_train)
     print(max_features, f"{model.score(X_test, y_test):.3f}")
@@ -111,14 +113,16 @@ sqrt 0.824
 0.5 0.912
 ```
 
-Tune it together with `max_conditions` in a search, as shown in
-[model selection](./model-selection). `None` tries every group: the slowest
-option, and the most accurate on this problem.
+In this run, trying more groups improved held-out accuracy. The earlier fit
+with `max_features=None` tried every group and scored 0.928. On your own data,
+choose `max_features` and `max_conditions` on training folds before scoring on
+a held-out set. See [Model selection](./model-selection).
 
 ## Importances by table
 
-`aggregate_importances` sums the importances of all the questions by table,
-column, relationship or primitive. The noise tables get little weight.
+`aggregate_importances` groups split importances by table, column,
+relationship or primitive. Grouping by table credits each expression to the
+table where its path ends.
 
 ```python
 from sklink.inspection import aggregate_importances
@@ -135,15 +139,17 @@ noise_1      0.035
 noise_0      0.028
 ```
 
-Impurity-based importances are computed on training data and favour
-expressions with many possible cuts. For a less biased view, use
-`sklearn.inspection.permutation_importance` on held-out data: it works with
-every relational estimator, over the columns of `X`.
+Expressions ending at `orders` account for about two-thirds of the forest's
+total split importance. These importances come from training splits and can
+favor expressions with many possible cuts. To measure how shuffling a column
+of held-out `X` changes the score, see
+[Permutation importance](./inspect-and-explain#permutation-importance).
 
 ## Explain a prediction of the forest
 
-For a forest, `explain` lists the expressions the sample's paths use across
-the trees, weighted by how much each one contributed.
+For one sample, `explain` lists the expressions used along its paths across
+the trees. Splits reached by more of a tree's weighted training samples count
+more toward the reported share.
 
 ```python
 from sklink.inspection import explain
@@ -162,31 +168,38 @@ probabilities: [0.962, 0.038]
 0.03  mean(orders.amount[amount > 100.86 & type == 'express']) = None
 ```
 
+For this customer, pickup-order proportion accounts for about 12% of the
+weighted split usage along their paths. The forest predicts class 0 with
+probability 0.962. The usage share describes how often the forest relies on a
+question along the paths and carries no direction or probability units.
+
 ## Parallel and reproducible
 
-`n_jobs` grows trees in parallel worker processes. Results do not depend on it: with the
-same `random_state`, `n_jobs=1` and `n_jobs=-1` give the same forest.
-`verbose` prints the progress of the parallel loop.
+`n_jobs` controls parallel tree growth. Set a `random_state` to reproduce the
+fit. With the same seed, `n_jobs=1` and `n_jobs=-1` give the same results.
+`verbose` prints progress while the trees grow.
 
 ## Regression
 
-`RelationalRandomForestRegressor` has the same parameters without
-`class_weight`. Its `criterion` is `"squared_error"`, `max_features` defaults
-to `1.0` as in scikit-learn, and `oob_score_` is an R².
+`RelationalRandomForestRegressor` averages the trees' numeric predictions.
+Its criterion is `"squared_error"`, `max_features` defaults to `1.0`, and
+`oob_score=True` reports R².
 
 ## Parameters at a glance
 
-The forest accepts every parameter of the
-[relational tree](./relational-decision-trees), plus:
+The [tree tutorial](./relational-decision-trees) explains split conditions and
+depth. Use the settings below to control sampling, training and inspection
+across the forest.
 
 | Parameter | Default | What it does |
 | --- | --- | --- |
 | `n_estimators` | `100` | Number of trees |
 | `max_features` | `"sqrt"` (classifier), `1.0` (regressor) | Candidate groups tried at each node |
 | `bootstrap` | `True` | Draw a bootstrap sample of `X` for each tree |
-| `max_samples` | `None` | Size of each bootstrap sample (all rows when `None`) |
-| `oob_score` | `False` | Score on the rows each tree did not draw; `True` or a callable |
+| `max_samples` | `None` | Size of each bootstrap sample (`len(X)` draws when `None`) |
+| `oob_score` | `False` | Score on rows left out of bootstrap draws. Accepts `True` or a callable and requires `bootstrap=True` |
 | `class_weight` | `None` | `"balanced"`, `"balanced_subsample"` or a dict (classifier only) |
+| `record_candidates` | `0` | Top split candidates saved per node in each tree |
 | `n_jobs` | `None` | Trees grown in parallel worker processes |
 | `random_state` | `None` | Seed for bootstrapping and `max_features` sampling |
 | `verbose` | `0` | Verbosity of the parallel loop |
@@ -196,4 +209,5 @@ rows each tree drew), `expressions_`, `expression_importances_` and
 `feature_importances_`, plus `oob_score_` and `oob_decision_function_`
 (classifier) or `oob_prediction_` (regressor) when `oob_score` is set.
 
-Next: [time and cutoffs](./time-and-cutoffs), for data that arrives over time.
+Tune a forest with [Model selection](./model-selection), or add a date to each
+prediction sample with [Time and cutoffs](./time-and-cutoffs).

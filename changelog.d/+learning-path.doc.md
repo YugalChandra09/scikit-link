@@ -1,0 +1,1 @@
+Reorganized the documentation around a first model, evaluation and deployment. The shop quickstart now diagrams the table keys and one customer's prediction. The API overview links to the plotting displays.

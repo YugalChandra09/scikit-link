@@ -12,56 +12,52 @@ aside: false
 pipeline or fit a decision tree that splits directly on related rows.
 Both run on CPU.**
 
-::: info Status
-scikit-link has no release yet. Its column describes the design for the first
-release.
-:::
+The matrix describes the current development version of scikit-link. See the
+[installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+to try it.
 
-## Summary
+## Capabilities by tool {#summary}
 
 <CompareMatrix />
 
 ## Featuretools
 
-Featuretools popularized Deep Feature Synthesis: aggregations and
-transformations stacked along relationships. scikit-link's
-`RelationalFeaturizer` also follows relationships to generate features.
+Featuretools uses Deep Feature Synthesis to compose aggregations and
+transformations as it follows relationships. It provides a catalog of
+primitives and supports conditional aggregations over specified values.
+See the [Featuretools guide to tuning DFS](https://featuretools.alteryx.com/en/stable/guides/tuning_dfs.html).
 
-Choose Featuretools if you need its large catalog of primitives today.
-
-scikit-link differs in three ways: the featurizer is a scikit-learn transformer
-that is fitted inside each cross-validation fold, conditions inside
-aggregations can be learned instead of listed, and it adds native relational
-trees and forests. The
-[migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
-maps each Featuretools step to its scikit-link equivalent.
+`RelationalFeaturizer` also follows relationships and can fit inside a
+scikit-learn pipeline. A scikit-link tree or forest can search for split
+conditions on related rows using the labels. See the
+[Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
+for a side-by-side workflow.
 
 ## getML
 
-getML is a C++ engine for relational feature learning. Its community
-edition includes FastProp; the algorithms that learn conditions (Multirel,
-Relboost) are in paid editions. On Windows and macOS it runs through Docker.
-
-Choose getML if you want its feature learners and can use its API and runtime.
+getML offers its own engine and Python API for relational feature learning.
+Community includes FastProp. Enterprise includes additional feature learners
+such as Multirel and Relboost. See the [getML edition comparison](https://getml.com/latest/enterprise/feature-list/).
+The Community engine runs in Docker on Windows and macOS. See the [getML
+Docker installation guide](https://getml.com/latest/install/packages/docker/).
 
 ## skrub
 
-skrub is the scikit-learn ecosystem's library for machine learning with
-dataframes. Its `AggJoiner` and DataOps build multi-table pipelines with
-cross-validation and tuning.
-
-skrub orchestrates the joins and aggregations you describe; scikit-link
-searches which paths, aggregations and conditions to use. They are
-complementary: a scikit-link estimator is meant to be usable as a step in a
-skrub pipeline.
+skrub's `AggJoiner` aggregates an auxiliary dataframe before joining it to a
+base dataframe. It is useful when you have a particular join and aggregation
+in mind. DataOps lets you combine those steps with other dataframe operations
+and validate the resulting plan. See the [skrub joining reference](https://skrub-data.org/stable/reference/joining.html)
+and [DataOps guide](https://skrub-data.org/stable/data_ops.html).
 
 ## Relational deep learning
 
-Graph neural networks such as RelGNN and RelGT learn representations of
-related rows. KumoRFM is a relational foundation model. If you are considering
-these approaches, compare predictive performance on your task alongside
-hardware requirements and the explanations you need for individual predictions.
-The [benchmarks page](../benchmarks) lists published RelBench scores by task.
+Graph neural networks and graph transformers learn representations of related
+rows. Examples include [RelGNN](https://arxiv.org/abs/2502.06784) and
+[RelGT](https://arxiv.org/abs/2505.10960). Pretrained relational foundation
+models such as [KumoRFM-2](https://arxiv.org/abs/2604.12596) can also adapt to
+new tasks. Compare scores on your task alongside hardware requirements and
+the explanations you need for individual predictions. The
+[benchmarks page](../benchmarks) lists published RelBench scores by task.
 
 ## Related reading
 

@@ -71,7 +71,7 @@ from sklink.tree import RelationalDecisionTreeClassifier
 
 # A Database of customers, orders, order items and products, and X with one
 # row per customer. Build your own with sklink.Database(tables=...,
-# primary_keys=..., relationships=[("orders.customer_id", "customers.id")]).
+# primary_keys=..., relationships=[("orders.customer_id", "customers.customer_id")]).
 db, X, y = make_relational_classification(1000, signal="conditional", random_state=0)
 
 # 1. Relational features for any scikit-learn estimator.
@@ -102,8 +102,8 @@ accuracy 0.962
 | | scikit-link (in development) | Featuretools | getML community | skrub |
 |---|---|---|---|---|
 | scikit-learn estimator API | Yes | Partial | No | Yes |
-| Learns conditions inside aggregations | Yes | No | Paid editions | No |
-| Native decision tree and forest on related tables | Yes | No | Paid editions | No |
+| Learns conditions inside aggregations | Yes | No | No | No |
+| Native decision tree and forest on related tables | Yes | No | No | No |
 | Install on Windows and macOS without Docker | Yes | Yes | No | Yes |
 
 skrub and scikit-link are meant to work together. The

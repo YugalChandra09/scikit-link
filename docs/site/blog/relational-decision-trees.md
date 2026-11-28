@@ -6,20 +6,17 @@ date: 2026-11-27
 
 # Relational decision trees: splits that learn conditions on related tables
 
-**A relational decision tree is a decision tree whose questions can aggregate
-rows of related tables, such as "does the customer have an express order above
-100?". The aggregate, the conditions inside it and their thresholds are all
-learned while the tree grows.** That lets it find interactions between columns
-of the same related row, which flattened features only capture if someone
-wrote them by hand.
+**A relational decision tree can ask questions about related rows, such as
+whether a customer has an express order above 100.** When a node splits, the
+tree can choose an aggregation, conditions on its input rows and a threshold
+for sending the sample down one branch or the other.
 
 ## The idea in one example
 
-A standard decision tree on a flattened table can only ask about columns that
-exist: `max(amount)`, `count(express orders)`. If the label depends on express
-orders **that are also** large, neither column separates the classes, because
-the information about which order was express and which was large is gone
-after aggregation.
+A tree that gets only `max(amount)` and `count(express orders)` has lost track
+of which order was both large and express. Two customers can have identical
+values for both features. If their largest purchases have different order
+types, they can still need different predictions.
 
 A relational tree keeps the rows. At each node it considers questions of the
 form
@@ -28,7 +25,8 @@ form
 primitive(table[condition & condition]) <= threshold
 ```
 
-and searches the primitive, the conditions and the threshold together.
+The conditions inside the brackets select rows. The primitive summarizes those
+rows, and the threshold outside the brackets tests the result for the sample.
 
 ## See it on data with a known rule
 
@@ -69,14 +67,14 @@ max_conditions=2: accuracy 0.996
 |   |--- class: 1
 ```
 
-With no conditions, the tree is close to what a flattened table gives you.
-With one condition it can ask about express orders or about large orders. With
-two, it finds the rule in a single split and writes it in your column names.
+`max_conditions` limits the filters inside one aggregation. With one condition
+the tree can ask about express orders or about large orders. With two, the
+example tree can check both on the same order. `exists` returns 0 when no
+order qualifies and 1 when one does, so a split at 0.5 separates those cases.
 
 ## How the search stays fast
 
-Trying every condition on every column at every node would be slow. The tree
-keeps it tractable in three ways:
+The tree limits the candidates it tests and shares computations.
 
 - **Binning.** Numeric columns are cut at up to `max_condition_bins` candidate
   thresholds, refined around the best one; categorical columns try their
@@ -110,9 +108,10 @@ print(search.best_params_, f"{search.score(X_test, y_test):.3f}")
 {'max_conditions': 2, 'max_depth': 2} 0.996
 ```
 
-For more accuracy, a
-[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests)
-averages many such trees and keeps the same readable questions.
+You can also fit a
+[relational random forest](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-random-forests).
+It averages the trees' predictions. You can still inspect a rule in an
+individual tree.
 
 ## Where this comes from
 
@@ -125,6 +124,6 @@ leakage-safe fitting.
 ## Learn more
 
 - [Relational decision trees tutorial](https://scikit-link.rodrigo-arenas.com/dev/tutorials/relational-decision-trees),
-  with every parameter.
-- [What is relational machine learning?](/relational-machine-learning)
+  for choosing split conditions and tracing a customer's path.
+- [What is relational machine learning?](../relational-machine-learning)
 - [How to train a scikit-learn model on multiple tables](./scikit-learn-multiple-tables)

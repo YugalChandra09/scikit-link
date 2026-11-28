@@ -8,20 +8,20 @@ const test = new Set(['c05', 'c06'])
   <figure class="leakage">
     <div class="panels">
       <section class="panel bad">
-        <h4><span class="badge">✕</span> Aggregations computed before splitting</h4>
+        <h4><span class="badge">✕</span> Feature catalog fitted before splitting</h4>
         <div class="rows">
           <span v-for="c in customers" :key="c" :class="['row', test.has(c) ? 'test' : 'train']">{{ c }}</span>
         </div>
-        <div class="arrow">vocabulary, thresholds and statistics from <b>all</b> customers</div>
-        <p>Test customers shape the features the model is scored on. The score is optimistic.</p>
+        <div class="arrow">Choose order categories from <b>all six customers</b>.</div>
+        <p>A category seen only for c05 or c06 can enter the catalog used for evaluation.</p>
       </section>
       <section class="panel good">
-        <h4><span class="badge">✓</span> Aggregations learned inside each fold</h4>
+        <h4><span class="badge">✓</span> Feature catalog fitted on the training fold</h4>
         <div class="rows">
-          <span v-for="c in customers" :key="c" :class="['row', test.has(c) ? 'test' : 'train']">{{ c }}</span>
+          <span v-for="c in customers.filter(c => !test.has(c))" :key="c" class="row train">{{ c }}</span>
         </div>
-        <div class="arrow">learned from rows reachable from <b>training</b> customers only</div>
-        <p>Test customers are only transformed. This is what scikit-link does during <code>fit</code>.</p>
+        <div class="arrow">Choose order categories from <b>c01 through c04</b>.</div>
+        <p>Transform c05 and c06 with that catalog. Their orders can supply feature values during prediction.</p>
       </section>
     </div>
     <figcaption><span class="key train"></span> training fold <span class="key test"></span> test fold</figcaption>

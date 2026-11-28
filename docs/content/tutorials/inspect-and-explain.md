@@ -5,9 +5,10 @@ description: "Read fitted relational trees and forests: export rules as text or 
 
 # Inspect and explain relational models
 
-**Use `sklink.inspection` to list the tables a fitted model reads, group
-feature importances by table and trace a prediction through a tree.** The
-exported rules name the columns and conditions used at each split.
+**Use `describe_expressions` to see what a fitted model reads,
+`aggregate_importances` to see what it uses across samples, and `explain`
+to trace one prediction.** Fit a tree and a forest on the same synthetic
+customers to try each view.
 
 ```python
 from sklink.datasets import make_relational_classification
@@ -32,16 +33,16 @@ forest = RelationalRandomForestClassifier(
     n_estimators=30,
     max_features=0.5,
     max_conditions=2,
-    n_jobs=-1,
+    n_jobs=1,
     random_state=0,
 ).fit(X, y)
 ```
 
 ## What a model reads
 
-`describe_expressions` lists every expression of a featurizer, tree or forest
-with its kind, primitive, table, path, column and conditions. Use it to audit
-dependencies, for example before a column is removed upstream.
+Before dropping a column from the source data, check whether an expression
+uses it. `describe_expressions` lists the table and column being aggregated
+as well as any columns used in the conditions.
 
 ```python
 from sklink.inspection import describe_expressions
@@ -62,7 +63,14 @@ aggregate | orders | amount | [{'column': 'amount', 'op': '>', 'value': 82.94}, 
 aggregate | orders | amount | [{'column': 'amount', 'op': '<=', 'value': 77.66}]
 ```
 
+The first expression filters orders using `noise_child_2` and `type`. Its
+`column` is `None` because it computes a proportion of rows. Checking the
+`column` field alone would miss both dependencies.
+
 ## Rules as text
+
+`export_text` puts each expression in its place in the tree. Follow the
+indented branches from the first split to a line that gives a class.
 
 ```python
 from sklink.inspection import export_text
@@ -98,9 +106,10 @@ print(export_text(tree, decimals=1))
 
 ## Importances, grouped
 
-`aggregate_importances` shares the importance of each expression among its
-parts, so the totals are comparable whatever you group by: `"expression"`,
-`"table"`, `"column"`, `"relationship"` or `"primitive"`.
+`aggregate_importances` groups split importance by expression, table, column,
+relationship or primitive. For example, grouping by column splits the
+importance of a mean between the column it averages and the columns in its
+filter.
 
 ```python
 from sklink.inspection import aggregate_importances
@@ -116,15 +125,16 @@ table {'orders': 0.77, 'customers': 0.23, 'order_items': 0.0}
 primitive {'mean': 0.42, 'attribute': 0.23, 'proportion': 0.22, 'exists': 0.05}
 ```
 
-`normalize=False` returns the raw mean decrease in impurity, weighted by the
-fraction of samples of each node, as scikit-learn computes it before
-normalizing.
+Grouping by table credits about 77% of the total to expressions ending at
+`orders`. Grouping by primitive gives `mean` the largest share. Pass
+`normalize=False` to get the mean decrease in impurity weighted by the share
+of training samples reaching each node, before normalization.
 
 ## Permutation importance
 
-Impurity-based importances are computed on the training data. Permutation
-importance on held-out data is less biased. It permutes the columns of `X`,
-so give the model `X` with the columns you want to measure.
+Permutation importance measures how much the score drops when you shuffle a
+column of held-out `X`. In this example, `X` has one column, `customer_id`, so
+shuffling it attaches each row to another customer's relational data.
 
 ```python
 from sklearn.inspection import permutation_importance
@@ -148,16 +158,17 @@ print(f"customer_id: {result.importances_mean[0]:.3f}")
 customer_id: 0.435
 ```
 
-Permuting the key gives each sample the related rows of another customer, so
-its importance measures how much the model relies on the related tables as a
-whole.
+Accuracy drops by 0.435 on average after shuffling the key. This measures the
+effect of changing the customer and the data reached through that lookup
+together. For a pipeline with a featurizer, you can also
+[measure individual output features](../cookbook/interpretation#most-important-featurizer-columns).
 
 ## Explain predictions
 
-`explain` returns one JSON-ready dictionary per sample. For a tree, it is the
-path from the root to the leaf with the value of each expression for that
-sample. For a forest, it is the expressions used across the trees, weighted by
-their contribution.
+`explain` returns one dictionary per sample. A tree explanation records the
+expression value and branch at each split. A forest explanation ranks the
+expressions along all of the sample's paths by how much of the weighted split
+usage they account for.
 
 ```python
 from sklink.inspection import explain
@@ -185,17 +196,37 @@ prediction: 1 [0.006, 0.994]
   0.03 proportion(orders[noise_child_2 <= 1.428 & type == 'pickup']) (2 trees)
 ```
 
-`max_samples` (default 10) limits how many rows are explained. `explain` is
-the only function that returns values computed from your data, because it is
-asked to, and it never logs them.
+The customer's first value, `0.44`, takes the right branch because it exceeds
+the root threshold. The next two steps end at a leaf that predicts class 1
+with probability 0.994. In the forest, `x_root_1` appears on this customer's
+path in 10 trees and accounts for about 8% of weighted split usage. Use
+`max_samples` to control how many rows are explained. The default is 10.
+
+The figure traces those three splits for the same customer. Each marker
+shows the customer's value relative to the threshold at that node. Open the
+diagram to see the full expression names.
+
+<script setup>
+import customerPath from './figures/customer-path.svg?url'
+</script>
+
+<a :href="customerPath"><img :src="customerPath" alt="Three split decisions lead the first customer right, right, then left to class 1."></a>
+
+To generate this view in a notebook or export it:
+
+```python
+from sklink.plotting import ExplanationDisplay
+
+view = ExplanationDisplay.from_estimator(tree, X, sample=0)
+view.save("customer-path.svg")
+```
 
 ## Export to JSON
 
-`export_dict` and `export_json` describe a fitted tree or forest with JSON
-types only: the schema, the expressions with their definitions, and every
-node with its threshold or categories. The description is complete enough to
-reimplement `predict` in another language, and holds no training data beyond
-thresholds, category labels and sample counts.
+`export_dict` returns the fitted schema, expression definitions and split
+rules as JSON-compatible values. `export_json` writes the same description
+to a file. To use it in another language, evaluate the expressions against
+the tables, then apply the exported split rules to those values.
 
 ```python
 from sklink.inspection import export_dict
@@ -212,8 +243,8 @@ print(root["expression_name"], root["threshold"])
 proportion(orders[noise_child_2 > -1.6165 & type == 'pickup']) 0.095
 ```
 
-It is a one-way export. To save a model and load it again, use pickle, as
-shown in [save and deploy](./save-and-deploy).
+The JSON export is for inspection or an external implementation. To load the
+fitted Python estimator again, follow [Save and deploy](./save-and-deploy).
 
 ## Functions at a glance
 
@@ -225,7 +256,5 @@ shown in [save and deploy](./save-and-deploy).
 | `explain` | Tree, forest | Decision path or contributions per sample |
 | `export_dict`, `export_json` | Tree, forest | A JSON description of the fitted model |
 
-All of them accept a `Pipeline` that ends with the model, or a fitted search
-whose `best_estimator_` is one.
-
-Next: [save and deploy](./save-and-deploy) a fitted model.
+You can also pass a `Pipeline` that ends with a supported model or a fitted
+search whose `best_estimator_` is a supported model.

@@ -1,20 +1,20 @@
 ---
 title: Relational decision trees in Python
-description: "Fit relational decision trees that learn conditions on related tables: max_conditions, thresholds, depth, missing values, readable rules and every parameter."
+description: "Fit relational decision trees that learn conditions on related tables: choose split conditions, handle missing values and read the fitted rules."
 ---
 
 # Relational decision trees
 
-**A relational decision tree asks questions about the related tables while it
-grows. At each node it searches aggregates such as `count(orders[...])`, the
-conditions inside the brackets and their thresholds, and keeps the question
-that best separates the classes.** The result is a model you can read as a list
-of rules in your own column names.
+**A relational decision tree can split on a question about related rows, such
+as whether a customer has any expensive express orders. It searches for
+useful aggregates, conditions and thresholds while it fits.** You pass the
+database and the entity key directly to the tree.
 
 ## Fit a tree
 
-The same synthetic problem as in the previous tutorial: class 1 means at least
-one express order above 100.
+In this synthetic dataset, a customer is in class 1 when they have at least
+one express order above 100. Fit the tree on one set of customers and check
+how often it gets the label right on the held-out customers.
 
 ```python
 from sklearn.model_selection import train_test_split
@@ -49,9 +49,10 @@ test accuracy: 0.996
 |   |--- class: 1
 ```
 
-The tree needed one question. It learned the category, the threshold of 99.9
-on the amount, and that "at least one" is what matters. No feature list was
-written by hand.
+The tree found a single split. Within the brackets, both conditions apply to
+each order. `exists(...)` returns 1 if any order matches and 0 otherwise, so the
+split at 0.5 sends those customers to class 1 and everyone else to class 0.
+The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
 
 ## How many conditions to learn
 
@@ -79,14 +80,15 @@ for max_conditions in [0, 1, 2]:
 2 0.996
 ```
 
-With no conditions the tree only sees whole-table aggregates such as
-`max(orders.amount)`. With one, it can ask about express orders or about large
-orders, but not both at once. Two conditions find the rule.
+With no conditions, the tree can use customer attributes and unfiltered
+aggregates such as the maximum of a customer's order amounts. With one
+condition, a split can ask about express orders or large orders. Two
+conditions let a single expression ask for an order that meets both criteria.
 
 ## Read the rules
 
-`export_text` follows the layout of `sklearn.tree.export_text`. Name the
-classes and show how many training samples reached each leaf:
+`export_text` follows the layout of `sklearn.tree.export_text`. Here the leaf
+weights are training sample counts because all samples have equal weight.
 
 ```python
 print(export_text(tree, class_names=["regular", "target"], show_weights=True))
@@ -100,9 +102,10 @@ print(export_text(tree, class_names=["regular", "target"], show_weights=True))
 |   |--- weights: [0.000, 352.000] class: target
 ```
 
-A branch that ends in `or missing` receives the samples whose value is
-missing, for example customers without orders when the aggregate is a mean.
-The tree learns which side they go to.
+If the expression were a mean, a customer with no orders would have a missing
+value. The tree learns which branch receives missing values. A branch marked
+`or missing` in the export takes missing values along with values that meet
+its threshold.
 
 ## Explain one prediction
 
@@ -127,6 +130,9 @@ for step in explain(tree, X_test.iloc[:1])[0]["path"]:
 exists(orders[amount > 99.935 & type == 'express']) <= 0.5 | value: 0.0
 ```
 
+The first held-out customer had no orders matching both conditions. Their
+value of 0 follows the `<= 0.5` branch to class 0.
+
 ## Importances
 
 `expression_importances_` gives the impurity-based importance of every
@@ -146,10 +152,14 @@ print(aggregate_importances(tree, by="column"))
 {'orders.amount': 0.5, 'orders.type': 0.5}
 ```
 
+The tree uses one expression, so it gets all the importance. Grouping by
+column splits that importance evenly between the two columns in its filter.
+
 ## Regression
 
-`RelationalDecisionTreeRegressor` takes the same parameters, without
-`class_weight`, and predicts the mean target of each leaf.
+Use `RelationalDecisionTreeRegressor` for numeric targets. It uses squared
+error to choose splits and predicts the mean target of the training samples
+in each leaf. Here the target depends on how many express orders exceed 100.
 
 ```python
 from sklink.datasets import make_relational_regression
@@ -185,9 +195,10 @@ branches appear as `truncated branch of depth d`, as in scikit-learn.
 
 ## Without a database
 
-With `database=None` the tree is a standard CART tree on the columns of `X`.
-That makes it easy to compare the same model with and without the related
-tables.
+With `database=None` the tree uses the columns of `X` as a tabular model. For
+a tabular baseline, supply the sample-level features you want it to learn
+from. In this tutorial `X` contains customer IDs, which are lookup keys in
+relational mode.
 
 ## Parameters at a glance
 
@@ -217,16 +228,16 @@ The relational search has its own parameters:
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
 | `max_categories` | `32` | Most frequent categories tried in conditions |
+| `record_candidates` | `5` | Top split candidates saved per node for inspection |
 | `allow_reverse_paths` | `False` | Allow paths through shared tables to other entities |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for unknown keys |
 
-`max_features` samples **groups** rather than single features: a column of
-`X`, or one related table with one of its columns. Wide tables therefore do not
-dominate the sampling.
+`max_features` samples **groups** of candidate splits. A group is one column
+of `X`, or a table and column together with the expressions that use them.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other
 primitives, such as `mode` or `nunique`, are asked about without conditions.
 
-Next: [relational random forests](./relational-random-forests) average many
-such trees.
+See how these trees work together in a
+[relational random forest](./relational-random-forests).

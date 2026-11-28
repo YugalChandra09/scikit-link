@@ -5,40 +5,65 @@ description: Recipes to build a scikit-link Database from CSV files, a SQL datab
 
 # Loading relational data
 
-**Every recipe below ends with a `Database` and a population table `X`. Pick
-the one that matches where your tables live.** The
-[describe your database](../tutorials/describe-your-database) tutorial explains
-each parameter in depth.
+**Load each source table into a `Database`, then build `X` with one row for
+each prediction you want to make.** In these recipes, `X` holds customer IDs
+and the database links each customer to their support tickets. For help with
+keys and relationships, see [Describe your database](../tutorials/describe-your-database).
+
+| I have | Start here | Extra packages |
+| --- | --- | --- |
+| CSV files | [CSV](#from-csv-files) | `pandas` |
+| Tables in SQL | [SQL](#from-a-sql-database) | `pandas` |
+| NumPy arrays | [NumPy](#without-pandas) | None |
+| One Parquet file per table | [Parquet](#from-a-folder-of-parquet-files) | `pandas` and `pyarrow` to run the example |
+| Polars DataFrames | [Polars](#from-polars) | `polars` |
+
+Install the packages for your recipe in the same environment as
+[scikit-link](../getting-started/installation).
+
+## Example tables
+
+Run this setup once. The examples share the same customer IDs, ticket IDs and
+relationship. The database uses each table's primary key to identify its
+rows. The relationship pairs `tickets.customer_id` with the primary key in
+`customers`.
+
+```python
+from sklink import Database
+
+customers = {"customer_id": [1, 2, 3], "plan": ["free", "pro", "free"]}
+tickets = {
+    "ticket_id": [1, 2, 3, 4],
+    "customer_id": [1, 1, 3, 3],
+    "priority": ["high", "low", "low", "high"],
+}
+primary_keys = {"customers": "customer_id", "tickets": "ticket_id"}
+relationships = [("tickets.customer_id", "customers.customer_id")]
+```
 
 ## From CSV files
 
-Read each file with pandas and parse key and date columns explicitly, so that
-types do not depend on the first rows.
+If you have files already, start at `pd.read_csv`. Use the same type for
+keys on both sides of the relationship. For IDs with leading zeroes, use
+`dtype={"customer_id": "string"}` on both reads to keep the zeroes.
 
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import pandas as pd
-from sklink import Database
 
-pd.DataFrame({"customer_id": [1, 2, 3], "plan": ["free", "pro", "free"]}).to_csv(
-    "customers.csv", index=False
-)
-pd.DataFrame(
-    {
-        "ticket_id": [1, 2, 3, 4],
-        "customer_id": [1, 1, 3, 3],
-        "priority": ["high", "low", "low", "high"],
+with TemporaryDirectory() as folder:
+    source = Path(folder)
+    pd.DataFrame(customers).to_csv(source / "customers.csv", index=False)
+    pd.DataFrame(tickets).to_csv(source / "tickets.csv", index=False)
+    tables = {
+        "customers": pd.read_csv(source / "customers.csv", dtype={"customer_id": "int64"}),
+        "tickets": pd.read_csv(
+            source / "tickets.csv", dtype={"ticket_id": "int64", "customer_id": "int64"}
+        ),
     }
-).to_csv("tickets.csv", index=False)
-
-tables = {
-    "customers": pd.read_csv("customers.csv"),
-    "tickets": pd.read_csv("tickets.csv"),
-}
-db = Database(
-    tables,
-    primary_keys={"customers": "customer_id", "tickets": "ticket_id"},
-    relationships=[("tickets.customer_id", "customers.customer_id")],
-)
+db = Database(tables, primary_keys=primary_keys, relationships=relationships)
 X = tables["customers"][["customer_id"]]
 print(db.n_rows("tickets"), X.shape)
 ```
@@ -50,25 +75,28 @@ print(db.n_rows("tickets"), X.shape)
 
 ## From a SQL database
 
-Load each table with `pandas.read_sql`, or push filters into the query so that
-only the rows you need leave the database. This example uses SQLite from the
-standard library; any SQLAlchemy connection works the same way.
+Read each table with `pandas.read_sql`. This example creates an in-memory
+SQLite database. On your own connection, query the columns and rows you need,
+keeping the keys that connect them.
 
 ```python
 import sqlite3
+from contextlib import closing
 
-connection = sqlite3.connect(":memory:")
-tables["customers"].to_sql("customers", connection, index=False)
-tables["tickets"].to_sql("tickets", connection, index=False)
+import pandas as pd
 
-db_sql = Database(
-    {
-        name: pd.read_sql(f"SELECT * FROM {name}", connection)
-        for name in ["customers", "tickets"]
-    },
-    primary_keys={"customers": "customer_id", "tickets": "ticket_id"},
-    relationships=[("tickets.customer_id", "customers.customer_id")],
-)
+with closing(sqlite3.connect(":memory:")) as connection:
+    pd.DataFrame(customers).to_sql("customers", connection, index=False)
+    pd.DataFrame(tickets).to_sql("tickets", connection, index=False)
+    tables_sql = {
+        "customers": pd.read_sql("SELECT customer_id, plan FROM customers", connection),
+        "tickets": pd.read_sql(
+            "SELECT ticket_id, customer_id, priority FROM tickets", connection
+        ),
+    }
+
+db_sql = Database(tables_sql, primary_keys=primary_keys, relationships=relationships)
+X_sql = tables_sql["customers"][["customer_id"]]
 print(db_sql.table_names)
 ```
 
@@ -79,8 +107,9 @@ print(db_sql.table_names)
 
 ## Without pandas
 
-pandas is optional. A table can be a dictionary of 1-D NumPy arrays, and `X` a
-2-D array. Give the key by position.
+Pass each table as a dictionary of one-dimensional NumPy arrays. In `X`, use
+a two-dimensional array and set `key=0` to read the customer ID from its
+first column. The two output columns count tickets and sum their minutes.
 
 ```python
 import numpy as np
@@ -88,17 +117,17 @@ from sklink.feature_extraction import RelationalFeaturizer
 
 db_np = Database(
     {
-        "customers": {"customer_id": np.array([1, 2, 3])},
+        "customers": {"customer_id": np.array(customers["customer_id"])},
         "tickets": {
-            "ticket_id": np.array([1, 2, 3, 4]),
-            "customer_id": np.array([1, 1, 3, 3]),
+            "ticket_id": np.array(tickets["ticket_id"]),
+            "customer_id": np.array(tickets["customer_id"]),
             "minutes": np.array([12.0, 30.0, 5.0, 45.0]),
         },
     },
-    primary_keys={"customers": "customer_id", "tickets": "ticket_id"},
-    relationships=[("tickets.customer_id", "customers.customer_id")],
+    primary_keys=primary_keys,
+    relationships=relationships,
 )
-X_np = np.array([[1], [2], [3]])
+X_np = np.array(customers["customer_id"]).reshape(-1, 1)
 featurizer = RelationalFeaturizer(
     db_np, entity="customers", key=0, primitives=["count", "sum"]
 )
@@ -114,19 +143,21 @@ print(featurizer.fit_transform(X_np))
 
 ## From a folder of Parquet files
 
-Keep the schema as JSON next to the data. `from_parquet_dir` reads one
-`<table>.parquet` file per table.
+Use the CSV recipe to create `tables` and `db` for this example. If you
+already have Parquet files and a schema, start at `Database.from_parquet_dir`.
+It reads one `<table>.parquet` file for each table named in the schema.
 
 ```python
-from pathlib import Path
+with TemporaryDirectory() as folder:
+    source = Path(folder)
+    for name, table in tables.items():
+        table.to_parquet(source / f"{name}.parquet")
+    schema_file = source / "schema.json"
+    schema_file.write_text(db.schema.to_json(), encoding="utf-8")
 
-Path("data").mkdir(exist_ok=True)
-tables["customers"].to_parquet("data/customers.parquet")
-tables["tickets"].to_parquet("data/tickets.parquet")
-Path("data/schema.json").write_text(db.schema.to_json())
-
-db_parquet = Database.from_parquet_dir("data", schema="data/schema.json")
-print(db_parquet.n_rows("customers"))
+    db_parquet = Database.from_parquet_dir(source, schema=schema_file)
+    X_parquet = pd.read_parquet(source / "customers.parquet", columns=["customer_id"])
+    print(db_parquet.n_rows("customers"))
 ```
 
 <!-- output -->
@@ -136,18 +167,21 @@ print(db_parquet.n_rows("customers"))
 
 ## From Polars
 
-Polars DataFrames go in as they are. `X` can be a Polars DataFrame too.
+Pass Polars DataFrames directly to `Database`. A Polars DataFrame also works
+as `X`.
 
 ```python
 import polars as pl
+from sklink.feature_extraction import RelationalFeaturizer
 
 db_polars = Database(
-    {name: pl.from_pandas(table) for name, table in tables.items()},
-    primary_keys={"customers": "customer_id", "tickets": "ticket_id"},
-    relationships=[("tickets.customer_id", "customers.customer_id")],
+    {"customers": pl.DataFrame(customers), "tickets": pl.DataFrame(tickets)},
+    primary_keys=primary_keys,
+    relationships=relationships,
 )
-X_polars = pl.DataFrame({"customer_id": [1, 2, 3]})
-print(RelationalFeaturizer(db_polars, entity="customers").fit_transform(X_polars).shape)
+X_polars = pl.DataFrame({"customer_id": customers["customer_id"]})
+featurizer = RelationalFeaturizer(db_polars, entity="customers", key="customer_id")
+print(featurizer.fit_transform(X_polars).shape)
 ```
 
 <!-- output -->
@@ -157,11 +191,15 @@ print(RelationalFeaturizer(db_polars, entity="customers").fit_transform(X_polars
 
 ## Keep extra columns in `X`
 
-Columns of `X` other than the key are passed through as features, for example
-a score computed elsewhere. They are not looked up in the database.
+Start with `X` and `db` from the CSV recipe. Add features that are already
+known for each sample, such as a survey score. By default, the featurizer
+keeps these columns and reads their values directly from `X`. It leaves the
+key and any declared cutoff out of the feature matrix.
 
 ```python
-X_extra = pd.DataFrame({"customer_id": [1, 2, 3], "nps_score": [9, 4, 7]})
+from sklink.feature_extraction import RelationalFeaturizer
+
+X_extra = X.assign(nps_score=[9, 4, 7])
 featurizer = RelationalFeaturizer(db, entity="customers", key="customer_id")
 featurizer.fit(X_extra)
 print(featurizer.get_feature_names_out()[:3])

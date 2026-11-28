@@ -5,11 +5,10 @@ description: "Predict at a point in time: declare time columns, pass a cutoff pe
 
 # Time, cutoffs and temporal cross-validation
 
-**When rows arrive over time and you predict at a given moment, each sample
-needs a cutoff: only related rows that happened before it may be used. Declare
-a time column per table, put the cutoff of each sample in `X` and pass
-`time="cutoff"` to the estimator.** Static data needs none of this, and most
-other pages of the documentation are static.
+**To predict as of a particular moment, put that moment in a `cutoff` column
+of `X` and pass `time="cutoff"` to the estimator. Declare timestamp columns
+on event tables so the estimator can use only events from before each
+sample's cutoff.** For static data, leave `time` unset.
 
 ## Temporal data with several cutoffs
 
@@ -47,15 +46,17 @@ proportion(orders[type == 'express']) >= 0.21
 created_at
 ```
 
-In your own data, declare the time columns when you build the database:
-`Database(..., time_columns={"orders": "created_at"})`. A row is visible to a
-sample when its time is earlier than the sample's cutoff.
+Each of the 2,400 samples represents a customer at one cutoff. On your own
+data, declare a column such as `orders.created_at` with
+`Database(..., time_columns={"orders": "created_at"})`. An order at exactly
+the cutoff is excluded, as are later orders.
 
 ## Temporal cross-validation
 
-`TemporalCutoffSplit` splits by cutoff **values**: every training cutoff is
-earlier than every test cutoff, and all samples with the same cutoff stay on
-the same side.
+The estimator's `time` parameter controls which related rows each sample can
+see. `TemporalCutoffSplit` controls which samples are in each fold. It keeps
+all samples with the same cutoff together and tests on later cutoffs than it
+trains on.
 
 ```python
 from sklink.model_selection import TemporalCutoffSplit
@@ -78,18 +79,27 @@ for train, test in cv.split(X):
 1800 600 2024-09-27 < 2024-12-26
 ```
 
-The same customer appears in training and in test with different cutoffs.
-That is expected in temporal prediction: the model learns from the past of all
-customers and predicts their future.
+Each fold adds the previous test cutoff to its training data. With 600
+samples per cutoff, this explains why the training set grows by 600 rows
+while the test set stays the same size.
+
+| Fold | Mar 31 | Jun 29 | Sep 27 | Dec 26 |
+| --- | --- | --- | --- | --- |
+| 1 | Train | Test | — | — |
+| 2 | Train | Train | Test | — |
+| 3 | Train | Train | Train | Test |
+
+This split measures future predictions for customers already seen in
+training. The same customer can appear on both sides of a fold at different
+cutoffs.
 
 ## Respect the cutoff, or learn from the future
 
-Fit the same tree twice on the same splits: once in temporal mode, and once in
-static mode, which sees every order whatever the cutoff.
+Compare two trees on the same folds. The temporal tree reads each customer's
+orders as of the cutoff in `X`. The static tree reads the customer's full order
+history in the database, including future orders.
 
 ```python
-import warnings
-
 from sklearn.model_selection import cross_val_score
 from sklink.tree import RelationalDecisionTreeClassifier
 
@@ -100,9 +110,7 @@ temporal = RelationalDecisionTreeClassifier(
 static = RelationalDecisionTreeClassifier(
     db, entity="customers", key="customer_id", max_depth=3
 )
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")  # order_items has no time column; see below
-    print(f"temporal {cross_val_score(temporal, X, y, cv=splits).mean():.3f}")
+print(f"temporal {cross_val_score(temporal, X, y, cv=splits).mean():.3f}")
 print(
     f"static   {cross_val_score(static, X[['customer_id']], y, cv=splits).mean():.3f}"
 )
@@ -114,20 +122,23 @@ temporal 0.998
 static   0.664
 ```
 
-The static model reads orders created after each cutoff, which follow the
-opposite pattern, and fails on data that would be available at prediction
-time.
+In this dataset, future orders deliberately follow a different pattern, and
+including them lowers the static model's accuracy. A temporal split alone
+leaves those orders visible to the static model. Use the estimator's cutoff
+as well as the time-aware splitter when evaluating this kind of prediction.
 
-A table without a time column is visible at every cutoff. Here
-`order_items` has none, and the estimator warns about it once per fit. That is
-right for tables that describe things rather than events, such as `products`.
-Give event tables a time column.
+The cutoff applies as the estimator follows each path. Here `order_items`
+has no time column, but an item can only be reached through an order that
+already passed the cutoff. If a child table is reachable without any time
+filter, the estimator warns that its rows are visible at every cutoff. Add a
+time column to event tables whose rows can arrive independently.
 
 ## Windows
 
-In temporal mode, the featurizer can also aggregate over windows before the
-cutoff, such as the last 30 or 90 days. Window names carry the length after a
-`|`.
+In temporal mode, `windows` adds features for recent history. A 30-day
+window includes rows from 30 days before the cutoff up to the cutoff itself,
+with the cutoff excluded. The featurizer also keeps the corresponding
+all-history feature.
 
 ```python
 from sklink.feature_extraction import RelationalFeaturizer
@@ -141,9 +152,7 @@ featurizer = RelationalFeaturizer(
     primitives=["count", "sum"],
     windows=["30D", "90D"],
 )
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
-    featurizer.fit(X)
+featurizer.fit(X)
 names = featurizer.get_feature_names_out()
 print(
     [
@@ -159,16 +168,16 @@ print(
 ["count(orders[type == 'express'])", "count(orders[type == 'express']|30d)", "count(orders[type == 'express']|90d)"]
 ```
 
-Windows use the same durations as `TemporalCutoffSplit`: an integer and a
-unit, `W`, `D`, `h`, `min`, `s`, `ms`, `us` or `ns`, combined if needed, as in
-`"30D"`, `"12h"` or `"1D12h"`. A `datetime.timedelta` works too.
+The names after `|` are the window lengths. Both `windows` and
+`TemporalCutoffSplit` accept strings such as `"30D"`, `"12h"` and `"1D12h"`,
+or a `datetime.timedelta`.
 
 ## Recency primitives
 
-`time_since_first` and `time_since_last` measure how long before the cutoff
-the first and the last related row happened. They exist only in temporal
-mode, where the default primitives include them for every time column. With
-an explicit `primitives` list, name them:
+`time_since_first` and `time_since_last` give the number of days between the
+earliest or latest visible row and the cutoff. In temporal mode, the default
+primitives include them for datetime columns. When you pass a list of
+primitives, name the ones you want to keep.
 
 ```python
 recency = RelationalFeaturizer(
@@ -179,9 +188,7 @@ recency = RelationalFeaturizer(
     max_relationship_depth=1,
     primitives=["count", "time_since_last"],
 )
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
-    recency.fit(X)
+recency.fit(X)
 print([name for name in recency.get_feature_names_out() if "time_since" in name])
 ```
 
@@ -192,9 +199,11 @@ print([name for name in recency.get_feature_names_out() if "time_since" in name]
 
 ## Gaps and label horizons
 
-Labels often look ahead: "will the customer buy in the next 60 days?". A
-training sample whose label period overlaps the test period leaks information.
-`label_horizon` drops those samples, and `gap` adds extra separation.
+Suppose the target is whether a customer buys in the next 60 days. A
+training label may use events from that full 60-day period. Set
+`label_horizon="60D"` so a fold trains only on samples whose label period
+ends by the first test cutoff. `gap="30D"` adds 30 more days between that
+period and the test cutoff.
 
 ```python
 cv = TemporalCutoffSplit(time="cutoff", n_splits=2, label_horizon="60D", gap="30D")
@@ -228,5 +237,5 @@ For static data, keep the scikit-learn splitters: `KFold`, `StratifiedKFold`,
 or `GroupKFold` with `groups=X["customer_id"]` when an entity has several
 rows.
 
-Next: [model selection](./model-selection) searches hyperparameters of the
-featurizer and the trees.
+Use these folds in a hyperparameter search as shown in
+[Model selection](./model-selection).

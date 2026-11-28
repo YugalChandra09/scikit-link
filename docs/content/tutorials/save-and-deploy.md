@@ -1,15 +1,14 @@
 ---
 title: Save, load and deploy relational models
-description: Save relational models without their data, load them with a new Database and predict on today's tables, with joblib, pickle and skops.
+description: Save a fitted relational model without its database rows, then load it with pickle and attach the tables used for prediction.
 ---
 
 # Save, load and deploy relational models
 
-**A fitted scikit-link model holds a reference to its database. Before
-pickling, call `sklink.detach(model)` so that the file stores only the schema
-and the fitted state. After loading, `sklink.rebind(model, database)` attaches
-the data available at prediction time.** The same pattern lets you score fresh
-data without refitting.
+**Call `sklink.detach(model)` before saving a fitted relational model so the
+artifact carries its fitted state and schema without the database rows. After
+loading, use `sklink.rebind(model, database)` to attach the tables you want
+to score.** The model keeps the rules, thresholds and categories it learned.
 
 ## Detach before saving
 
@@ -29,21 +28,25 @@ model = RelationalDecisionTreeClassifier(
 
 with_data = pickle.dumps(model)
 without_data = pickle.dumps(sklink.detach(model))
-print(f"{len(with_data):,} bytes with the tables, {len(without_data):,} without")
+print("Detached artifact is smaller:", len(without_data) < len(with_data))
 ```
 
 <!-- output -->
 ```text
-1,475,363 bytes with the tables, 5,045 without
+Detached artifact is smaller: True
 ```
 
-`detach` returns a copy; the original model keeps its database. It works on any
-estimator, pipeline or search that references a `Database`.
+A detached artifact stores the schema and model state. You can inspect the
+byte counts with `len(with_data)` and `len(without_data)` in your environment.
+`detach` returns a copy. The original model keeps its database. The same
+operation works on a pipeline or fitted search that holds relational
+estimators.
 
 ## Load and rebind
 
-A detached model knows the schema it was trained on, but not the data. Using it
-before rebinding raises a clear error.
+Loading a pickle can execute code, so only load artifacts you trust. A
+detached model raises `DetachedDatabaseError` if you try to predict before
+attaching a database.
 
 ```python
 from sklink.exceptions import DetachedDatabaseError
@@ -64,29 +67,34 @@ This model was detached from its database. Call sklink.rebind(model, database) b
 True
 ```
 
-`rebind` checks that the new database has every table, column and relationship
-the model uses. Extra tables and columns are allowed.
+`rebind` checks that the database provides the schema the fitted model uses.
+Extra tables and columns are allowed. Rebinding the original database
+reproduces the original predictions, as the final `True` shows.
 
 ## Score fresh data
 
-In production the tables change: new orders arrive every day. Build a database
-with today's data, with the same declarations, and rebind the model to it.
-`Database.with_tables` replaces tables and keeps keys, types and
-relationships.
+When new data arrives, build a database with the current tables and put the
+customers to score in `X_today`. To simulate a correction here, `table()`
+returns an editable copy of `orders`. `with_tables` creates a database with
+the changed orders and keeps the existing keys, relationships and other
+tables.
 
-<!-- skip -->
 ```python
-# todays_orders and todays_items are DataFrames with the current data.
-today = db.with_tables(orders=todays_orders, order_items=todays_items)
+orders_today = db.table("orders", output="pandas")
+orders_today.loc[0, "amount"] = 120.0
+X_today = orders_today.loc[[0], ["customer_id"]]
+
+today = db.with_tables(orders=orders_today)
 predictions = sklink.rebind(loaded, today).predict(X_today)
 ```
 
 ## New entities
 
-A customer created after training is not in the entity table of the old
-database. Either rebuild the database with the new customers, or build the
-model with `handle_unknown_entity="empty"` so that unknown keys are treated as
-customers without related rows.
+Include new customers in the database you attach so the model can read their
+attributes and orders. By default, prediction raises an error for a key that
+is missing from the attached entity table. If the model should still make a
+prediction, fit it with `handle_unknown_entity="empty"` to treat unknown keys
+as having no entity row or related rows.
 
 ```python
 import pandas as pd
@@ -107,6 +115,9 @@ print(lenient.predict(pd.DataFrame({"customer_id": [10_000_001]})))
 [0]
 ```
 
+This tree predicts class 0 for the unknown key because it finds no qualifying
+express order.
+
 ## Memory and speed
 
 `sklink.set_config` and `sklink.config_context` control resources for the
@@ -117,7 +128,7 @@ current thread. Environment variables with the `SKLINK_` prefix, such as
 | --- | --- |
 | `cache_bytes` | Size of the cache of evaluated expressions. `0` disables it |
 | `chunk_rows` | Population rows evaluated at once by `transform` and `predict` |
-| `engine_threads` | Threads used by the engine |
+| `engine_threads` | Requested thread count for backends that support it. The NumPy backend ignores this setting. |
 | `backend` | Evaluation backend; `"numpy"` is the in-memory reference |
 | `warn_pickle_bytes` | Size above which pickling an in-memory database warns |
 
@@ -138,5 +149,5 @@ True
 the tree or forest that another system can evaluate. See
 [inspect and explain](./inspect-and-explain#export-to-json).
 
-Next: [custom primitives and expressions](./custom-primitives) for advanced
-use.
+To load tables from files for a prediction job, see the
+[data-loading recipes](../cookbook/loading-data).

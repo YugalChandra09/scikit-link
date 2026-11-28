@@ -5,16 +5,22 @@ description: "Turn related tables into features for any scikit-learn model with 
 
 # Relational features for any scikit-learn model
 
-**`RelationalFeaturizer` is a scikit-learn transformer that computes
-aggregates of the related tables for every row of `X`, such as
-`mean(orders.amount)` or `count(orders[type == 'express'])`. Put it in a
-`Pipeline` before the estimator that will use those features.**
+**Put `RelationalFeaturizer` before a tabular estimator in a scikit-learn
+pipeline. It follows the relationships for each sample in `X` and turns the
+related rows into feature values such as a mean order amount.**
+
+For a small example, follow customer `c07` from its key to its two orders. A
+mean reduces those two amounts to one feature value. The model sees a matrix
+with one row per sample, in the order of `X`.
+
+<RelationalExample />
 
 ## A problem with a known rule
 
-`make_relational_classification` generates customers, orders, order items and
-products, and a label that depends on the related rows through a rule it can
-return.
+Now use a synthetic dataset with customers, orders, order items and products.
+`X` contains one `customer_id` per sample, and `y` contains the corresponding
+class labels. Request the rule so you can compare the generated features with
+what actually determines the label.
 
 ```python
 from sklink.datasets import make_relational_classification
@@ -33,14 +39,15 @@ count(orders[amount > 100.0 & type == 'express']) >= 1
 ```
 
 A customer is in class 1 when they have at least one express order above 100.
-Neither the number of express orders nor the number of large orders tells the
-classes apart on their own: only the combination does.
+The two conditions must hold on the same order. Counting express orders and
+counting expensive orders separately loses that detail.
 
 ## Default features
 
-With only the database, the entity and the key, the featurizer lists a catalog
-of expressions from the schema: counts, means, extremes, modes and the share of
-each frequent category, along every relationship path.
+`entity="customers"` chooses where each lookup starts, and
+`key="customer_id"` names the column of `X` to look up. `fit` builds a
+catalog of expressions from the schema and the rows it can reach from the
+training samples. `transform` evaluates that catalog on any compatible `X`.
 
 ```python
 from sklink.feature_extraction import RelationalFeaturizer
@@ -61,9 +68,10 @@ print(names[[2, 7, 20, 40]])
  'min(orders.noise_child_2)' 'exists(orders.order_items)']
 ```
 
-The output is a NumPy array of floats, one column per name. Categorical
-expressions, such as `mode(orders.type)`, are integer codes;
-`categorical_features_` marks them and `categories_` holds their labels.
+The fitted catalog has 47 expressions here. Each name identifies an output
+column. By default, `transform` returns a NumPy array of floats. Categorical
+values appear as integer codes in that array. `categorical_features_` marks
+those columns, and `categories_` tells you which label each code represents.
 
 ```python
 print(names[featurizer.categorical_features_])
@@ -101,14 +109,15 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 0.623
 ```
 
-Not much better than chance: no default feature combines the type and the
-amount of the same order.
+Mean cross-validation accuracy is 0.623 with the default features. The
+pipeline can use values such as an overall mean and the number of express
+orders, so it has only indirect evidence about the joint condition.
 
 ## Conditional aggregates
 
-`conditional=True` also aggregates every numeric column over the rows of each
-frequent category, such as `sum(orders.amount[type == 'express'])`. That gives
-the model the amount of express orders, and it finds the rule.
+`conditional=True` adds means and sums of numeric columns within frequent
+categories. For example, `mean(orders.amount[type == 'express'])` gives the
+model the average amount among each customer's express orders.
 
 ```python
 pipe = make_pipeline(
@@ -129,15 +138,14 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 0.962
 ```
 
-Conditional aggregates multiply the number of features by the number of
-categories. `max_categories` (default 10) limits how many of the most frequent
-categories of each column get their own features. A
-[relational tree](./relational-decision-trees) learns such conditions instead
-of listing them, including thresholds on numbers.
+Mean accuracy rises to 0.962 on this dataset. The extra columns give the model
+amount and order type together. The catalog can also grow quickly, so use
+`max_categories` (default 10) to cap how many frequent categories of each
+column get their own features.
 
 ## Control the catalog
 
-Four parameters decide which expressions are listed:
+Limit which paths and expressions the featurizer considers.
 
 - **`max_relationship_depth`**: how many relationships a path may follow.
   Depth 1 reads `orders`, depth 2 also reaches `order_items` through `orders`,
@@ -213,7 +221,8 @@ print(safe.get_feature_names_out()[:3])
 
 ## pandas output
 
-Like any scikit-learn transformer, the featurizer supports `set_output`.
+Use `set_output(transform="pandas")` to inspect the results with named
+columns.
 
 ```python
 featurizer.set_output(transform="pandas")
@@ -228,6 +237,9 @@ print(frame[["count(orders)", "mean(orders.amount)"]].head(3))
 1            1.0             341.7300
 2            4.0             189.8775
 ```
+
+These are two columns of the fitted catalog. For the first row of `X`, the
+customer has 20 orders and their mean amount is 103.4575.
 
 ## Keys that are not in the entity table
 
@@ -267,7 +279,7 @@ that are not in the database, such as the result of a previous model. Set
 
 | Parameter | Default | What it does |
 | --- | --- | --- |
-| `database` | `None` | The relational data. `None` returns `X` unchanged |
+| `database` | `None` | The relational data. `None` uses only the columns of `X` |
 | `entity` | `None` | Table the samples belong to |
 | `key` | `None` | Column(s) of `X` with the entity key, by name or position. `None` uses the columns named like the primary key |
 | `time` | `None` | Column of `X` with each sample's cutoff. See [time and cutoffs](./time-and-cutoffs) |
@@ -284,5 +296,5 @@ that are not in the database, such as the result of a previous model. Set
 | `feature_names` | `"canonical"` | `"canonical"` names or short `"safe"` aliases |
 | `n_jobs` | `None` | Reserved for parallel evaluation; results never depend on it |
 
-Next: [relational decision trees](./relational-decision-trees), which learn the
-conditions themselves.
+Try a [relational decision tree](./relational-decision-trees) to learn the
+conditions and thresholds as part of fitting the model.

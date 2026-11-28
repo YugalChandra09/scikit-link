@@ -10,27 +10,26 @@ date: 2026-11-27
 a prediction for each sample.** For a customer, the model can use the
 customer's country together with the amounts and types of their orders.
 
-## Why one table is not enough
+## From related records to one feature row {#why-one-table-is-not-enough}
 
 <RelationalExample />
 
-A tabular estimator expects one row per customer. The same customer's records
-can have different granularities in the source tables:
+A model that predicts once per customer needs one feature row per customer.
+The source tables describe different things, so they have different numbers
+of rows linked to that customer.
 
 | Table | Rows per customer | Example columns |
 |---|---|---|
-| `customers` | 1 | `id`, `country`, `signup_channel` |
+| `customers` | 1 | `customer_id`, `country`, `signup_channel` |
 | `orders` | 0 to hundreds | `customer_id`, `amount`, `type` |
 | `order_items` | many per order | `order_id`, `product_id`, `quantity` |
-| `products` | shared by all | `id`, `category`, `price` |
+| `products` | 0 or more through order items, shared across customers | `product_id`, `category`, `price` |
 
-To predict something about a customer, the useful signal is often in the child
-tables: how many express orders they placed, the mean amount, the share of
-orders in one category. A model trained only on `customers` cannot see it.
-On the RelBench benchmark, the gap between a gradient boosting model trained on
-the entity table alone and the same model with relational features is around 12
-AUROC points on average for binary classification tasks (KumoRFM-2 paper,
-table 3, 2026).
+A model that only sees `customers` can use `country` but has no order history.
+An aggregation can add that history as a feature, such as the number of express
+orders or the mean order amount. A direct join to `orders` would repeat the
+customer row and its label for every order. Before training a tabular model,
+summarize those orders at the level you predict for.
 
 ## The three main approaches
 
@@ -38,45 +37,49 @@ table 3, 2026).
 
 1. **Propositionalization (flattening).** Compute aggregations along each
    relationship, such as `count`, `mean`, `mode` or `nunique`, and join them
-   into one row per sample. Then train any tabular model. Featuretools implements this
-   approach with Deep Feature Synthesis. Additional relationship paths and
-   aggregations increase the number of candidate features. A condition such
-   as "express orders above 100" must be specified to generate that feature.
+   into one row per sample. Use those features to fit a tabular model. The
+   choice of features determines which information the model gets. For
+   example, the number of express orders and the largest order amount leave
+   out whether the largest order was express.
 2. **Relational learners.** Models whose splits or rules are themselves
    relational, like first-order decision trees (TILDE), multi-relational
-   decision trees and first-order random forests. They can learn the condition
-   inside the aggregation, and their rules stay readable.
+   decision trees and first-order random forests. A split can learn to check
+   whether a customer placed an express order over 100. The fitted rule names
+   the rows and values it uses.
 3. **Relational deep learning.** Graph neural networks and transformers that
-   treat the database as a graph of rows. They are accurate on large
-   benchmarks, but need PyTorch, usually a GPU, and the result is hard to
-   explain.
+   treat rows as nodes and foreign-key links as edges. These models learn
+   numerical representations from the graph. Explaining a prediction requires
+   tools that can work with those representations. See task-level
+   scores and the protocols behind them on the [benchmarks page](./benchmarks).
 
 ## The main pitfall: leakage
 
-With several tables, it is easy to leak information from the test set:
+Information can leak through the training split or the records used to
+compute a feature.
 
 <LeakageDiagram />
 
-- **Between folds.** If vocabularies, thresholds or aggregations are computed on
-  all customers before cross-validation, the score is optimistic.
-- **Across time.** If a sample uses orders placed after the moment of the
-  prediction, the model looks better in evaluation than it will be in
-  production.
+- **Between folds.** When the training step chooses categories, thresholds or
+  features, it can learn from held-out customers if it sees their rows first.
+  Fit those choices inside each training fold. A fixed per-customer count can
+  be computed in advance if it uses only records available for that sample.
+- **Across time.** If a sample uses orders placed after the prediction
+  cutoff, its evaluation score comes from information the model would lack
+  when making that prediction.
 
-A relational library has to guarantee that, during `fit`, only rows reachable
-from the training samples (and, when dates are declared, before each sample's
-cutoff) are used.
+The split defines which samples may teach the model. The cutoff defines which
+timestamped records each sample can see. A temporal task usually needs both.
 
 ## Where scikit-link fits
 
 scikit-link covers the first two approaches with the scikit-learn API:
 
-- `RelationalFeaturizer` flattens the database into readable features for any
-  scikit-learn estimator.
+- `RelationalFeaturizer` produces a table of features for the samples in `X`.
+  Each column has a name such as `mean(orders.amount)`.
 - Relational decision trees and random forests learn conditions across tables
   directly.
-- Both are designed to be leakage-safe in cross-validation, with or without
-  dates.
+- Both fit within scikit-learn cross-validation. They learn from rows reachable
+  from the training samples and use per-sample cutoffs when configured.
 
 scikit-link is in early development. See the [roadmap](./roadmap) and the
 [comparison with other libraries](./compare/).
@@ -95,8 +98,13 @@ scikit-link is in early development. See the [roadmap](./roadmap) and the
 
 ## Glossary
 
-- **Entity table**: The table with one row per sample, such as `customers`.
-- **Population table (`X`)**: The rows you want predictions for: the key of each sample and, optionally, a cutoff time.
-- **Relationship**: A foreign key from a child table to a parent table, such as `orders.customer_id → customers.id`.
-- **Aggregation**: A function that summarizes the child rows of a sample, such as `count(orders)` or `mean(orders.amount)`.
-- **Cutoff time**: The moment a prediction is made. Rows after it must not be used.
+- **Entity table**. One row per entity, such as `customers`.
+- **Population table (`X`)**. One row per sample. Each row names its entity
+  and can carry a prediction cutoff. Several samples can refer to the same
+  entity.
+- **Relationship**. A foreign key from a child table to a parent table, such
+  as `orders.customer_id → customers.customer_id`.
+- **Aggregation**. A function that summarizes related rows for a sample,
+  such as `count(orders)` or `mean(orders.amount)`.
+- **Cutoff time**. The point in time a prediction represents. scikit-link
+  excludes timestamped rows at or after the cutoff by default.

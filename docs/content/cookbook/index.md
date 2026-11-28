@@ -5,13 +5,14 @@ description: Short, runnable scikit-link recipes for loading relational data, bu
 
 # Cookbook
 
-**Short recipes for common tasks, each one runnable as written. Copy the one
-you need and adapt the table names.** For explanations from the ground up,
-follow the [tutorials](../tutorials/).
+**Find the recipe for the task you want to do, from loading your tables to
+explaining a prediction.** Start with the setup on each page before running
+a recipe. The [quickstart](../getting-started/quickstart) puts these pieces
+together in a first model.
 
 <LinkGrid :links="[
-  { icon: 'install', tag: 'Data', title: 'Loading relational data', text: 'CSV files, SQL, NumPy without pandas, Parquet folders and Polars.', href: '/cookbook/loading-data' },
-  { icon: 'api', tag: 'Pipelines', title: 'Pipelines and meta-estimators', text: 'Categorical features, imputation, calibration, bagging, stacking, imbalance.', href: '/cookbook/pipelines' },
-  { icon: 'benchmarks', tag: 'Evaluation', title: 'Evaluation and tuning', text: 'What related tables add, grouped folds, randomized search, model comparison.', href: '/cookbook/evaluation' },
-  { icon: 'concepts', tag: 'Interpretation', title: 'Interpretation', text: 'Importances as tables, model dependencies, batch explanations, JSON export.', href: '/cookbook/interpretation' },
+  { icon: 'install', tag: 'Data', title: 'Load your tables', text: 'Start with CSV, SQL, Parquet, NumPy arrays or Polars DataFrames.', href: '/cookbook/loading-data' },
+  { icon: 'api', tag: 'Pipelines', title: 'Build a scikit-learn model', text: 'Handle categories or missing values, calibrate probabilities, or combine models.', href: '/cookbook/pipelines' },
+  { icon: 'benchmarks', tag: 'Evaluation', title: 'Check what related data adds', text: 'Compare models on the same folds, keep customers together or tune a forest.', href: '/cookbook/evaluation' },
+  { icon: 'concepts', tag: 'Interpretation', title: 'Inspect a fitted model', text: 'Rank features, see which columns a model reads, explain predictions or export rules.', href: '/cookbook/interpretation' },
 ]" />

@@ -5,10 +5,9 @@ description: Use the Atlas latente artwork, color roles, page layouts and compon
 
 # Visual identity
 
-In **Atlas latente**, a coral thread follows one sample across two relational
-tables. It ends on a map where neighboring observations share a contour.
-The map illustrates the idea of learning from related tables. Individual
-estimators can use different representations.
+**Atlas latente uses ink for the tables, eucalyptus for a learned pattern and
+coral for the sample being traced.** In the full illustration, a thread follows
+one sample through two tables to a contour map.
 
 ![Atlas latente, with two tables and a learned neighborhood map.](/brand/atlas-latente.svg)
 
@@ -104,9 +103,9 @@ VitePress highlights it and adds the copy button. Keep those lines unindented.
 | Step list (`.atlas-steplist`) | Landing page | Three numbered stages joined by a dashed coral line. The last stage, the fitted model, is filled in eucalyptus. Each stage ends with a monospace sample on a eucalyptus rule |
 | `BlogIndex` | Blog | One row per post between hairlines: the date in coral monospace capitals on the left, the title in Instrument Serif and the summary in the secondary text color |
 | `DocHeader` | Above the H1 of every documentation page | Coral kicker with a short rule (the sidebar group, or `kicker` in the front matter) and, on the right, reading time and last update in monospace |
-| `ApproachDiagram` | Concepts | Three plates, one per approach. Each has a small inline SVG in the Atlas latente language (skewed ink sheets, coral thread, eucalyptus for what is learned) over a flat panel, then a number, a serif name, examples, one sentence, and strength and cost chips |
+| `ApproachDiagram` | Concepts | Three plates, one per approach. Each has a small inline SVG in the Atlas latente language (skewed ink sheets, coral thread, eucalyptus for what is learned) over a flat panel. The caption explains what happens to the customer and order rows |
 | `LeakageDiagram` | Concepts | Two panels that contrast a leaking and a safe way to compute features. Test rows are coral and dashed; the safe panel has a eucalyptus tint |
-| `CompareMatrix` | Comparison | Capability matrix with round marks: eucalyptus ✓, coral ◐ for partial, gray – for no, and pills for notes. The scikit-link column is tinted |
+| `CompareMatrix` | Comparison | Capability matrix with round marks: eucalyptus ✓, coral ◐ for partial, gray – for no. The scikit-link column is tinted |
 | `RoadmapTimeline` | Roadmap | Vertical dashed line with one card per phase (First release, Next). Phases, not version numbers. The phase in progress has a solid coral dot, without a halo |
 | `BenchmarkBoard` | Benchmarks | One card per dataset and task, built from `benchmarks/results/*.json`. Horizontal bars sorted by score: scikit-link in coral, the best other method in eucalyptus, the rest in gray. Reported results carry a `reported` tag. Without results it shows an empty state, never placeholder numbers |
 | `ReferenceResults` | Benchmarks | Published RelBench scores, copied from the cited papers, with the best score per row in a light eucalyptus tint and an empty coral `pending` scikit-link column until the runner fills it. Never type a scikit-link number by hand |
@@ -125,9 +124,8 @@ import RuleTree from '../../.vitepress/theme/components/RuleTree.vue'
 The documentation and the indexable pages of the landing site share
 `custom.css`:
 
-- **Lead paragraph.** The paragraph after the H1 is slightly larger. Start it
-  with the answer to the page's question in bold, so search engines and
-  assistants can quote it.
+- **Lead paragraph.** Answer the page's question in the first one or two
+  sentences. Set the answer in bold.
 - **Headings.** H1 and H2 in Instrument Serif; H3 in the sans serif, semibold.
   H2 has space above it instead of a top border.
 - **Tables.** One rounded frame with a hairline, a quiet header in the soft
@@ -149,10 +147,8 @@ The documentation and the indexable pages of the landing site share
   indented under it.
 - **Wide pages.** Comparison and benchmark pages set `pageClass: wide-page`
   and `aside: false` to use the full width.
-- **Figures first.** A page that explains a concept leads each section with a
-  figure (one of the components above, or a new one in the same style) and
-  keeps the text next to it, so the information exists as text for search
-  engines and assistants.
+- **Figures.** Place a figure beside the example it explains. Use alt text
+  or a caption to identify the key, value or branch the reader should follow.
 - **Backdrop.** A faint ink dot grid sits behind the top of each page and fades
   into the paper.
 - **Navigation.** The top bar is translucent with a blur, and the active
@@ -172,7 +168,10 @@ The documentation and the indexable pages of the landing site share
 Plotting functions that draw on axes supplied by the user use these colors as
 defaults, preserve explicit user styling and leave global plotting settings
 alone. Use the light roles for figures exported on paper and the dark roles for
-dark canvases. Include units, legends or direct labels as appropriate to the data.
+dark canvases. Label keys on relationship diagrams. For a fitted model,
+generate the figure from the estimator in the example so the visible split,
+counts and prediction agree with the code. The [shop quickstart](../getting-started/quickstart)
+shows both kinds of figure.
 
 ## Figures of `sklink.plotting`
 

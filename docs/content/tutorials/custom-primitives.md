@@ -5,11 +5,10 @@ description: Extend scikit-link with your own aggregation primitive, written as 
 
 # Custom primitives and expressions
 
-**A primitive is the function in front of an expression, such as `mean` or
-`count`. You can add your own: describe it with `Primitive`, write a NumPy
-kernel and register it. It then works in the featurizer and in canonical
-names like the built-in ones.** This tutorial adds a `spread` primitive, the
-difference between the largest and the smallest value.
+**To add an aggregation, implement a NumPy kernel and register it with a
+`Primitive` that describes its inputs and output. You can then request it in
+`RelationalFeaturizer` by name.** Here `spread` measures the difference
+between a customer's largest and smallest order amounts.
 
 ## The built-in primitives
 
@@ -28,20 +27,27 @@ numeric columns get ('sum', 'mean', 'min', 'max', 'std')
 categorical columns get ('nunique', 'mode')
 ```
 
-`quantile`, `median`, `entropy` and the others outside the defaults are used
-when you name them in `primitives`.
+`list_primitives()` shows what's available. `default_primitives()` shows
+what the featurizer chooses for a semantic type. To use an optional
+aggregation such as `median`, name it in the `primitives` list.
 
 ## Write a kernel
 
-A kernel receives the rows reached by a path, already filtered by visibility
-and by conditions, and computes one value per sample:
+A kernel gets the rows that matched the expression's path, visibility rules
+and conditions. It returns one result per group. Samples that refer to the
+same entity share a group in static mode. In temporal mode, they also need
+the same cutoff.
 
-- `group`: for every row, the index of the sample it belongs to, sorted.
-- `values`: the aggregated column as `float64`, with missing values removed.
-- `n`: the number of samples.
-- `params` and `ctx`: parameters of the primitive and extra context.
+- `group` gives the group index of each input row, in group order.
+- `values` contains the column values as `float64`. Rows with a missing
+  value in that column have already been removed from both arrays.
+- `n` gives the total group count, including groups with no matching rows.
+- `params` and `ctx` supply primitive parameters and context such as the
+  cutoff. `spread` needs neither.
 
-It returns the values and a mask of the samples whose result is missing.
+Return an array of values and a Boolean mask of missing results, both of
+length `n`. A group with one order has spread zero. A group with no order
+amounts has a missing result.
 
 ```python
 import numpy as np
@@ -94,7 +100,10 @@ True
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
 
-## Use it
+## Use it on order amounts {#use-it}
+
+Load the bundled shop dataset and request `spread` in the featurizer's
+primitive list. The last output column is the range of order amounts.
 
 ```python
 from sklink.datasets import load_shop
@@ -123,11 +132,15 @@ print(features[:3, -1])
 [116.94  78.03 117.62]
 ```
 
+The first customer's largest and smallest order amounts differ by 116.94.
+Check `get_feature_names_out()` to see which expression produced each column.
+
 ## Share it as a plugin
 
-A package can register primitives when scikit-link loads, through the
-`sklink.primitives` entry point group. The entry point names a function that
-calls `register_primitive`:
+To make a primitive available to other projects, put your registration code
+in a function and expose it in the `sklink.primitives` entry point group.
+When scikit-link first looks up available primitives, it calls the function
+provided by the installed plugin.
 
 <!-- skip -->
 ```toml
@@ -137,9 +150,10 @@ my_primitives = "my_package.primitives:register"
 
 ## Read and build expressions
 
-`parse` reads a canonical name back into an expression, checked against the
-schema. `format_expression` writes it again, and `to_dict` gives a JSON
-definition.
+Use `parse` to turn a feature name into an expression checked against the
+database schema. Start from the same entity used by the estimator. You can
+format the expression back to its name or inspect its parts in the dictionary
+returned by `to_dict()`.
 
 ```python
 from sklink.expressions import format_expression, parse
@@ -159,9 +173,9 @@ mean(orders.amount[type == 'express'])
 [{'column': 'type', 'op': '==', 'value': 'express'}]
 ```
 
-A name that does not match the schema raises a `SchemaError` that names the
-missing table or column. A name that does not follow the grammar raises a
-`ValueError` with the position of the problem.
+Use the column names in the schema when you write an expression. This
+example asks for `price` in `orders`, where the column is called `amount`.
+The parser reports which table and column it could not find.
 
 ```python
 from sklink.exceptions import SchemaError

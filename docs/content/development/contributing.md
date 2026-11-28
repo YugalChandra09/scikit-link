@@ -1,6 +1,6 @@
 ---
 title: Contributing
-description: How to set up a development environment for scikit-link, run the checks and build the documentation.
+description: Set up scikit-link for development, choose checks for your change, and preview the documentation locally.
 ---
 
 <!--@include: ../../../CONTRIBUTING.md-->

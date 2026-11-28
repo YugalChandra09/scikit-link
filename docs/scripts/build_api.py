@@ -68,6 +68,11 @@ TOPICS = [
     ("Evaluation", "Validation for temporal data.", ["sklink.model_selection"]),
     ("Inspection", "Read, explain and export fitted models.", ["sklink.inspection"]),
     (
+        "Plotting",
+        "Draw a schema, a fitted model or one prediction.",
+        ["sklink.plotting"],
+    ),
+    (
         "Datasets",
         "Synthetic problems with known rules and a small example database.",
         ["sklink.datasets"],
@@ -190,10 +195,11 @@ def overview(modules: dict[str, griffe.Module]) -> str:
         "",
         "# API reference",
         "",
-        "**Every public class and function of scikit-link, grouped by what you use it",
-        "for. Each name links to its full reference, generated from the docstrings of",
-        "the installed package.** For explanations and examples, see the",
-        "[tutorials](../tutorials/).",
+        "**Look up parameters, return values and examples by class or function.**",
+        "To fit your first model, follow the",
+        "[shop quickstart](../getting-started/quickstart).",
+        "If you already have a fitted model, [inspect its rules](#inspection) or",
+        "[plot a prediction](#plotting).",
         "",
     ]
     for title, sentence, paths in TOPICS:

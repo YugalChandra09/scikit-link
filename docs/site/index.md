@@ -47,10 +47,10 @@ pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
   <p class="atlas-kicker">02 · Two ways to use it</p>
   <h2 id="api-title">Compute features or fit a relational tree</h2>
   <ol class="atlas-paths">
-    <li><b>Relational features.</b> <code>RelationalFeaturizer</code> turns the database into readable columns for any scikit-learn estimator, inside a <code>Pipeline</code>.</li>
-    <li><b>Relational trees and forests.</b> Splits are conditions on related rows, learned during <code>fit</code> instead of listed by hand.</li>
+    <li><b>Relational features.</b> <code>RelationalFeaturizer</code> computes one feature row per sample. Use it in a <code>Pipeline</code> with a tabular estimator such as gradient boosting.</li>
+    <li><b>Relational trees and forests.</b> A split can learn which related rows to count and how many are enough to take a branch.</li>
   </ol>
-  <p class="atlas-note">Run <code>data.py</code> first. Both examples use the same customers and orders.</p>
+  <p class="atlas-note">Run <code>data.py</code> first, then paste either example into the same session. <code>db</code> holds the related tables, <code>X</code> has one row per customer, and <code>y</code> holds the labels.</p>
 </div>
 <div class="atlas-split-code vp-doc">
 
@@ -61,7 +61,7 @@ from sklink.datasets import make_relational_classification
 
 # A Database of customers, orders, order items and products, and X with one
 # row per customer. Build your own with sklink.Database(tables=...,
-# primary_keys=..., relationships=[("orders.customer_id", "customers.id")]).
+# primary_keys=..., relationships=[("orders.customer_id", "customers.customer_id")]).
 db, X, y = make_relational_classification(1000, signal="conditional", random_state=0)
 ```
 
@@ -105,7 +105,7 @@ accuracy 0.962
 <div class="atlas-split-copy">
   <p class="atlas-kicker">03 · Rules you can read</p>
   <h2 id="rules-title">Read a tree split</h2>
-  <p>The first split counts express orders above 137.5. A customer with three or more qualifying orders follows the right branch.</p>
+  <p>In this example tree, the first split counts express orders above 137.5. A customer with three or more qualifying orders follows the right branch and receives the <code>premium</code> prediction.</p>
 </div>
 <RuleTree />
 </section>
@@ -114,25 +114,25 @@ accuracy 0.962
   <div class="atlas-section-intro">
     <p class="atlas-kicker">04 · How it works</p>
     <h2 id="steps-title">From a database to a fitted estimator</h2>
-    <p>Pass the database to the estimator and the sample rows to <code>fit</code>. A cross-validation splitter can then split <code>X</code> by sample.</p>
+    <p>Pass the database to the estimator and the sample rows to <code>fit</code>. Cross-validation splits the sample rows while each estimator keeps a reference to the database.</p>
   </div>
   <ol class="atlas-steplist">
     <li>
       <span class="atlas-step-num">1</span>
       <h3>Describe the tables</h3>
       <p>Tables, primary keys and relationships go into an immutable <code>Database</code>. <code>X</code> keeps one row per sample.</p>
-      <code class="atlas-step-sample">orders.customer_id → customers.id</code>
+      <code class="atlas-step-sample">orders.customer_id → customers.customer_id</code>
     </li>
     <li>
       <span class="atlas-step-num">2</span>
       <h3>Search aggregations</h3>
-      <p>Counts, means, modes and shares along each relationship, with conditions on the values of related rows.</p>
+      <p>Follow table relationships to compute counts, means, modes and shares. An aggregation can use only rows that meet a condition.</p>
       <code class="atlas-step-sample">mean(orders.amount[type == 'express'])</code>
     </li>
     <li>
       <span class="atlas-step-num">3</span>
       <h3>Fit any estimator</h3>
-      <p>Use the features with gradient boosting, or fit a relational tree or forest. Tune it with <code>GridSearchCV</code> like any other model.</p>
+      <p>Use the features with gradient boosting, or fit a relational tree or forest. Tune either workflow with <code>GridSearchCV</code>.</p>
       <code class="atlas-step-sample">GridSearchCV(forest, param_grid, cv=5)</code>
     </li>
   </ol>
@@ -141,18 +141,18 @@ accuracy 0.962
 <section class="atlas-notes" aria-label="Working with scikit-link">
   <div>
     <h2>Training and evaluation</h2>
-    <p>During fit, estimators learn only from rows reachable from the training samples. Dates are optional. A cutoff time lets each sample use only the records available at that point.</p>
+    <p>During <code>fit</code>, estimators learn feature definitions, categories and split thresholds from rows reachable from the training samples.</p>
   </div>
   <div>
-    <h2>Project status</h2>
-    <p>scikit-link is in early development, without a release on PyPI yet. The development version already has the featurizer, relational trees and forests, temporal validation and inspection tools, and the documentation tracks it.</p>
+    <h2>Features at a point in time</h2>
+    <p>If events arrive over time, give each sample a cutoff and declare the event timestamp columns. Features then use only events strictly before that sample's cutoff. Static data can omit dates.</p>
   </div>
 </section>
 
 <section class="atlas-learn" aria-labelledby="learn-title">
   <h2 id="learn-title">Learn more</h2>
   <ul>
-    <li><a :href="withBase('/relational-machine-learning')"><span>What is relational machine learning?</span><small>Why one flat table is not enough, the three main approaches, and the leakage pitfalls of multi-table data.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
+    <li><a :href="withBase('/relational-machine-learning')"><span>What is relational machine learning?</span><small>How models use related tables and where information can leak during evaluation.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/compare/')"><span>Compared with other tools</span><small>Featuretools, getML, skrub and relational deep learning, and when to use each one.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/benchmarks')"><span>Benchmarks</span><small>Datasets, training splits and tuning budgets for comparisons with flattened-table baselines.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>
     <li><a :href="withBase('/roadmap')"><span>Roadmap</span><small>First release: a relational featurizer, and relational decision trees and random forests.</small><span class="atlas-arrow" aria-hidden="true">→</span></a></li>

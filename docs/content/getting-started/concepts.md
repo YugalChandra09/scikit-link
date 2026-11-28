@@ -5,17 +5,16 @@ description: "The ideas behind scikit-link: the Database, the entity table, X wi
 
 # Core concepts
 
-**scikit-link keeps your tables apart and links them by keys. A `Database`
-holds the tables, `X` holds one row per sample with the key of its entity, and
-every feature or split is an expression over the related rows with a readable
-name.**
+**Decide what one prediction represents before you describe the tables. If you
+predict for a customer, one row of `X` identifies that customer. A `Database`
+holds the customer table and the records you can look up for that row.**
 
 ## The database
 
-A `Database` is an immutable set of tables with their primary keys and the
-relationships between them. A relationship is a foreign key, written child
-first: `("orders.customer_id", "customers.customer_id")` says that each order
-points at one customer, and a customer can have many orders.
+Each table needs a primary key that identifies a single row. An `order_id`
+identifies an order. Its `customer_id` is a foreign key that can repeat across
+orders. Declare the foreign key first in the relationship, followed by the
+primary key it refers to.
 
 ```python
 import pandas as pd
@@ -43,10 +42,9 @@ print(db.schema)
 Schema(tables=['customers', 'orders'], relationships=1)
 ```
 
-The database is a **hyperparameter** of every scikit-link estimator, like
-`max_depth`. It is never copied: `clone`, `copy.copy` and `copy.deepcopy`
-return the same object, so grid searches and cross-validation do not duplicate
-your data.
+Give this database to the estimator's constructor. When cross-validation
+clones the estimator, the clones share the immutable tables. `fit(X, y)`
+selects the samples for one training fold.
 
 Each column gets a semantic type, inferred from its values: `numeric`,
 `categorical`, `boolean`, `datetime`, `text` or `id`. Keys are `id` and are
@@ -74,6 +72,11 @@ X = pd.DataFrame({"customer_id": [1, 2, 3]})
 y = [1, 0, 0]
 ```
 
+The three rows above request three predictions. Customer 1 has two order
+rows (10 and 11), so their order count is 2. If `X` contains the same key
+twice, the result also has two rows for that key, in their original positions.
+Keep the target in `y`, aligned with `X`.
+
 `X` can hold more columns than the key. With `passthrough=True` (the default)
 the featurizer keeps them as features, and the trees use them as ordinary
 columns.
@@ -95,34 +98,37 @@ to the same expression.
 | `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three relationships away |
 | `country` | A column of the entity table itself, written without a path |
 
-A path such as `orders.order_items.products` names the tables reached, one
-relationship at a time. The part in brackets is a condition on the rows that
-are aggregated. The function in front is a **primitive**: `count`, `mean`,
-`sum`, `min`, `max`, `std`, `median`, `quantile`, `mode`, `nunique`,
-`entropy`, `proportion`, `exists`, `any`, `all`, and `time_since_first` and
-`time_since_last` for temporal data.
+Read `mean(orders.amount[type == 'express'])` from the inside out. Follow the
+customer key to `orders`, keep the express orders, then average their `amount`.
+In the example above, customer 1 has two orders but only order 10 is express,
+so the mean is 120.0. `mean` is the **primitive**, the aggregation applied to
+those rows. A longer path such as `orders.order_items.products` follows more
+keys, as in the [shop diagram](./quickstart#_1-load-a-relational-database).
 
-Names are stable: they do not depend on the order of columns or on the
-training data, so you can store them, compare them between models and show
-them to the people who know the data.
+The same expression has the same name across fits. The set of expressions can
+change when training customers have different categories or a tree learns a
+different threshold.
 
 ## Two ways to learn from related tables
 
 | | `RelationalFeaturizer` | Relational trees and forests |
 | --- | --- | --- |
 | What it is | A transformer | Classifiers and regressors |
-| Expressions | A catalog listed from the schema before training | Searched at every node while growing the tree |
-| Conditions inside aggregates | One category at a time, with `conditional=True` | Learned, with thresholds on numbers, up to `max_conditions` |
-| Pair it with | Any scikit-learn estimator | Nothing: it is the model |
-| Best for | Strong gradient boosting models, existing pipelines | Readable rules, interactions between columns of related rows |
+| During `fit` | Builds a feature catalog using the schema and rows reachable from training samples | Searches for a split at each node using the training labels |
+| Conditions inside aggregates | Counts frequent categories. `conditional=True` also computes numeric aggregates within a category. | Can learn category and numeric conditions together, up to `max_conditions`. |
+| What you get | A matrix you can use with a tabular estimator | A fitted classifier or regressor with `predict` |
 
 Both read the same database and use the same canonical names, so you can start
 with one and compare it with the other.
 
 ## Leakage and what `fit` sees
 
-Aggregating child tables is where leakage usually enters a multi-table
-project. scikit-link prevents the common cases:
+Imagine a delivery type that occurs only on orders from held-out customers.
+If all customers help choose the categories, the feature catalog already
+contains information from the test fold. Fit the featurizer inside a pipeline
+so each fold learns its own catalog.
+
+<LeakageDiagram />
 
 - **Learned state comes from the training samples only.** Category vocabularies
   of the featurizer, and the bins and conditions of the trees, are computed in
@@ -132,15 +138,12 @@ project. scikit-link prevents the common cases:
   children, and up to parents such as `products`. Paths that come back down to
   the rows of other entities through a shared table are off unless you set
   `allow_reverse_paths=True`.
-- **Time is optional.** In static mode every related row is visible, which is
-  right when the tables describe the state at prediction time. In temporal
-  mode, each sample has a cutoff and only rows that happened before it count.
 
 ## Static and temporal mode
 
-Most examples in these pages are static: no dates, every order of a customer
-counts. When rows arrive over time and you predict at a moment, declare a time
-column per table and pass the cutoff of each sample in a column of `X`:
+If the tables already describe what you know at prediction time, use them as
+they are. When the database also holds **later orders**, specify the order
+time in the database and put a prediction cutoff in each row of `X`.
 
 ```python
 db_t = Database(
@@ -161,7 +164,8 @@ X_t = pd.DataFrame(
 )
 ```
 
-Then build the estimator with `time="cutoff"`. The
+Build the estimator with `time="cutoff"`. For customer 1 and the February 1
+cutoff, the January 5 order is visible and the March 1 order is excluded. The
 [time and cutoffs tutorial](../tutorials/time-and-cutoffs) covers windows,
 `time_since_last` and `TemporalCutoffSplit`.
 
@@ -169,6 +173,6 @@ Then build the estimator with `time="cutoff"`. The
 
 - [Describe your own database](../tutorials/describe-your-database): keys,
   types, exclusions and orphan rows.
-- [Relational features](../tutorials/relational-features): every parameter of
-  the featurizer.
+- [Relational features](../tutorials/relational-features): choose which tables
+  and aggregations your transformer can use.
 - [API reference](../api/): every public class and function.

@@ -5,13 +5,16 @@ description: "Build a scikit-link Database from pandas, Polars, PyArrow or Parqu
 
 # Describe your database
 
-**A `Database` needs three things: the tables, the primary key of each table
-and the foreign keys that link them. Everything else, such as column types and
-excluded columns, is optional.**
+**Build a `Database` from your tables by declaring each table's primary key
+and the foreign keys that connect the tables. This lets an estimator find
+the related rows for each sample in `X`.**
 
 ## Tables, primary keys and relationships
 
-Start with two pandas DataFrames: customers and their orders.
+Start with two pandas DataFrames. Each row of `customers` describes one
+customer, so `customer_id` is unique there. A customer can place several
+orders, so `orders` has its own primary key, `order_id`, and repeats
+`customer_id` as a foreign key.
 
 ```python
 import pandas as pd
@@ -49,11 +52,12 @@ print(db.table_names, db.n_rows("orders"))
 
 - **`tables`** maps a name to a table. pandas, Polars and PyArrow tables work,
   as do a mapping of column names to 1-D arrays and the path of a Parquet file.
-- **`primary_keys`** gives the key column of every table, a list of columns for
-  a composite key, or `None` for a table without a key.
-- **`relationships`** lists the foreign keys, **child first**:
-  `("orders.customer_id", "customers.customer_id")` reads "each order points at
-  one customer".
+- **`primary_keys`** gives each table's key column, a list of columns for a
+  composite key, or `None` for a table without a key.
+- **`relationships`** lists the foreign keys with the **child first**. In
+  `("orders.customer_id", "customers.customer_id")`, the order points to the
+  customer. The first two orders share customer 1, and customer 4 has no
+  orders. Both cases are valid.
 
 The database checks keys when it is built. Duplicate primary keys and foreign
 keys without a parent row are errors by default.
@@ -75,14 +79,15 @@ customers {'customer_id': 'id', 'country': 'categorical', 'zip_code': 'numeric'}
 orders {'order_id': 'id', 'customer_id': 'id', 'type': 'categorical', 'amount': 'numeric', 'internal_note': 'categorical'}
 ```
 
-`zip_code` is numeric because it holds integers, but averaging zip codes makes
-no sense.
+`describe()` reports how the library will treat each column. It inferred
+`zip_code` as `numeric` from its integers. Those integers identify places, so
+give the column a categorical type before building features.
 
 ## Fix types and exclude columns
 
-`column_types` overrides the inferred type of a column, and `exclude` removes
-columns from every feature and split. Exclude free text, internal notes and
-anything that is only known after the outcome you predict.
+`column_types` overrides inference, and `exclude` keeps columns out of feature
+and split search. Here an internal note could be written after the event you
+want to predict, so the example excludes it.
 
 ```python
 db = Database(
@@ -105,9 +110,9 @@ and `id`. Keys are always `id` and are never aggregated as numbers.
 
 ## Orphan rows
 
-A foreign key whose parent row does not exist is an **orphan**. Real exports
-often have a few: a customer was deleted, an order was not. By default the
-database refuses them, so you notice.
+An order is an **orphan** if its foreign key names a customer missing from
+`customers`. A partial export can produce this situation. The default
+validation catches it when you construct the database.
 
 ```python
 from sklink.exceptions import IntegrityError
@@ -141,8 +146,9 @@ except IntegrityError as error:
 Relationship 'orders.customer_id->customers' has 1 rows in 'orders' whose key has no matching row in 'customers'. Pass orphans='ignore' to keep them.
 ```
 
-`orphans="warn"` keeps them with a warning, and `orphans="ignore"` keeps them
-silently. Orphan rows never reach a sample, because no customer points at them.
+Use `orphans="warn"` to keep those orders and see a warning, or
+`orphans="ignore"` to keep them without a warning. In this database, walking
+from `customers` to `orders` can reach only rows with a matching customer.
 
 ## Validation cost
 
@@ -153,19 +159,26 @@ column exists.
 
 ## Other table formats
 
-Polars and PyArrow tables work the same way, and so does the path of a Parquet
-file. You can mix formats in one database.
+You can mix supported formats in one database. This example passes a Polars
+DataFrame for customers and a Parquet path for orders. Install the `polars`
+and `pyarrow` extras to run it. See
+[optional dependencies](../getting-started/installation#optional-dependencies).
 
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import polars as pl
 
-orders.to_parquet("orders.parquet")
-db_mixed = Database(
-    tables={"customers": pl.from_pandas(customers), "orders": "orders.parquet"},
-    primary_keys={"customers": "customer_id", "orders": "order_id"},
-    relationships=[("orders.customer_id", "customers.customer_id")],
-)
-print(db_mixed.n_rows("orders"))
+with TemporaryDirectory() as folder:
+    order_file = Path(folder) / "orders.parquet"
+    orders.to_parquet(order_file)
+    db_mixed = Database(
+        tables={"customers": pl.from_pandas(customers), "orders": order_file},
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    print(db_mixed.n_rows("orders"))
 ```
 
 <!-- output -->
@@ -181,16 +194,15 @@ repository and rebuild the database from a folder of Parquet files, one file
 per table.
 
 ```python
-import os
-from pathlib import Path
+with TemporaryDirectory() as folder:
+    shop = Path(folder)
+    customers.to_parquet(shop / "customers.parquet")
+    orders.to_parquet(shop / "orders.parquet")
+    schema_file = shop / "schema.json"
+    schema_file.write_text(db.schema.to_json(), encoding="utf-8")
 
-os.makedirs("shop", exist_ok=True)
-customers.to_parquet("shop/customers.parquet")
-orders.to_parquet("shop/orders.parquet")
-Path("schema.json").write_text(db.schema.to_json())
-
-reloaded = Database.from_parquet_dir("shop", schema="schema.json")
-print(reloaded.table_names)
+    reloaded = Database.from_parquet_dir(shop, schema=schema_file)
+    print(reloaded.table_names)
 ```
 
 <!-- output -->
@@ -264,9 +276,9 @@ print([relationship.name for relationship in db_messages.schema.relationships])
 
 ## Replace the data, keep the declarations
 
-A database is immutable. `with_tables` returns a new one with some tables
-replaced, for example with this month's orders, and the same keys, types and
-relationships.
+A database is immutable. `with_tables` returns a new database with the same
+keys, types and relationships. This example replaces `orders` with the four
+rows whose `amount` exceeds 50 and keeps all four customers.
 
 ```python
 recent = db.with_tables(orders=orders[orders["amount"] > 50])
@@ -291,4 +303,5 @@ print(recent.n_rows("orders"))
 | `orphans` | `"error"` | `"error"`, `"warn"` or `"ignore"` foreign keys without a parent |
 | `validate` | `"full"` | `"full"`, `"schema"` or `"none"` |
 
-Next: [build relational features](./relational-features) from this database.
+Learn how to give a model one row per sample in
+[Relational features](./relational-features).

@@ -10,7 +10,7 @@
   "scripts": {
     "docs:dev": "node scripts/site.mjs dev",
     "docs:build": "node scripts/site.mjs build",
-    "docs:build:all": "node scripts/site.mjs build root dev --assemble && node --test scripts/brand.test.mjs",
+    "docs:build:all": "node scripts/site.mjs build root dev --assemble && node --test scripts/*.test.mjs",
     "docs:preview": "node scripts/site.mjs preview"
   },
   "devDependencies": {

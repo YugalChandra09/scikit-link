@@ -1,41 +1,38 @@
 ---
-title: "Tutorials: from your first database to deployment"
-description: "A learning path for scikit-link: describe your tables, then relational features, trees, forests, time, model selection, explanations, deployment and primitives."
+title: Choose a tutorial
+description: Choose a path from related tables to a scikit-learn pipeline or relational model, then validate, explain and deploy it.
 ---
 
-# Tutorials
+# Choose a tutorial {#tutorials}
 
-**Start with your table keys and relationships. Then choose a featurizer for
-an existing pipeline or fit a relational tree or forest directly.** Start with the
-[quickstart](../getting-started/quickstart) if you have not run scikit-link yet.
+**Start with the table that identifies one prediction. Once its keys are in
+place, you can compute features for a pipeline or train a tree directly on the
+related records.** For a first run with bundled data, use the
+[shop quickstart](../getting-started/quickstart).
 
-## The basics
+## Build a model {#the-basics}
 
-1. [Describe your database](./describe-your-database): tables, keys,
-   relationships, column types, exclusions, orphan rows and file formats.
-2. [Relational features for any scikit-learn model](./relational-features):
-   `RelationalFeaturizer` in a pipeline, conditional aggregates and catalog
-   control.
-3. [Relational decision trees](./relational-decision-trees): splits that learn
-   conditions on related rows, readable rules and explanations.
-4. [Relational random forests](./relational-random-forests): accuracy out of
-   bag, `max_features`, parallel training and grouped importances.
+[Describe your database](./describe-your-database) first. You will define
+which key identifies each row and check that child records point to a parent.
+Then choose the example that matches your model.
 
-## Real projects
+| If you want to… | Start here |
+| --- | --- |
+| Add a customer's order history to a model you already use | [Relational features](./relational-features) builds a transformer and puts it in a pipeline. |
+| Learn which orders count toward a split | [Relational decision trees](./relational-decision-trees) fits a tree and reads its rule in terms of orders, amounts and categories. |
+| Combine predictions from several relational trees | [Relational random forests](./relational-random-forests) trains a forest and examines its out-of-bag score. |
 
-5. [Time, cutoffs and temporal cross-validation](./time-and-cutoffs): predict
-   at a moment without reading the future.
-6. [Model selection and hyperparameter search](./model-selection):
-   `GridSearchCV`, pipelines and the right splitter.
-7. [Inspect and explain relational models](./inspect-and-explain): what a
-   model reads, what matters and why it predicted something.
-8. [Save, load and deploy](./save-and-deploy): `detach`, `rebind`, new
-   entities and resource settings.
+## Evaluate and interpret {#real-projects}
 
-## Advanced
+- [Model selection](./model-selection) shows how to choose a splitter and tune a model. Group by customer when you need to test on customers the model has never seen.
+- [Time and cutoffs](./time-and-cutoffs) is for predictions made **as of a date**. Use it when later orders exist in the database but would have been unknown at prediction time.
+- [Inspect a fitted model](./inspect-and-explain) to find which columns it reads, trace one prediction and export its rules.
 
-9. [Custom primitives and expressions](./custom-primitives): write your own
-   aggregation and work with canonical names directly.
+## Deploy and extend {#advanced}
 
-Looking for a short answer to a specific task? The [cookbook](../cookbook/)
-has recipes you can copy.
+[Save and deploy](./save-and-deploy) explains how to store the fitted model
+and attach a compatible database for prediction. If you need an aggregation
+outside the built-in set, [write a custom primitive](./custom-primitives).
+
+For a short, self-contained answer to a particular task, browse the
+[cookbook](../cookbook/).

@@ -53,21 +53,31 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Installation', link: '/getting-started/installation' },
       { text: 'Quickstart', link: '/getting-started/quickstart' },
       { text: 'Core concepts', link: '/getting-started/concepts' },
+      { text: 'Choose a tutorial', link: '/tutorials/' },
     ],
   },
   {
-    text: 'Tutorials',
+    text: 'Build a model',
     items: [
-      { text: 'Learning path', link: '/tutorials/' },
-      { text: '1. Describe your database', link: '/tutorials/describe-your-database' },
-      { text: '2. Relational features', link: '/tutorials/relational-features' },
-      { text: '3. Relational decision trees', link: '/tutorials/relational-decision-trees' },
-      { text: '4. Relational random forests', link: '/tutorials/relational-random-forests' },
-      { text: '5. Time and cutoffs', link: '/tutorials/time-and-cutoffs' },
-      { text: '6. Model selection', link: '/tutorials/model-selection' },
-      { text: '7. Inspect and explain', link: '/tutorials/inspect-and-explain' },
-      { text: '8. Save and deploy', link: '/tutorials/save-and-deploy' },
-      { text: '9. Custom primitives', link: '/tutorials/custom-primitives' },
+      { text: 'Describe your database', link: '/tutorials/describe-your-database' },
+      { text: 'Features for a pipeline', link: '/tutorials/relational-features' },
+      { text: 'Relational decision trees', link: '/tutorials/relational-decision-trees' },
+      { text: 'Relational random forests', link: '/tutorials/relational-random-forests' },
+    ],
+  },
+  {
+    text: 'Evaluate and interpret',
+    items: [
+      { text: 'Model selection', link: '/tutorials/model-selection' },
+      { text: 'Time and cutoffs', link: '/tutorials/time-and-cutoffs' },
+      { text: 'Explain a prediction', link: '/tutorials/inspect-and-explain' },
+    ],
+  },
+  {
+    text: 'Deploy and extend',
+    items: [
+      { text: 'Save and deploy', link: '/tutorials/save-and-deploy' },
+      { text: 'Custom primitives', link: '/tutorials/custom-primitives' },
     ],
   },
   {

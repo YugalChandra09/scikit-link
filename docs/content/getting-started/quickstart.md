@@ -5,22 +5,31 @@ description: Fit a pipeline and a relational decision tree on the shop dataset, 
 
 # Quickstart
 
-**Fit two classifiers on the same shop data: a pipeline that aggregates each
-customer's orders and a relational tree that learns a split from those orders.**
-The example requires [pandas](./installation).
+**Predict one label per customer from their orders. First, turn the order
+history into columns for a scikit-learn classifier. Then fit a relational tree
+and trace one customer's prediction.**
+
+The shop is a small teaching dataset. Its label is defined in advance: a
+customer with at least three orders has label `1`, and all others have label
+`0`. This lets you check a learned rule against the order records. Run the
+blocks in order after [installing scikit-link with pandas](./installation).
 
 To run a similar example in the browser without installing anything, open the
 [quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb).
 
 ## 1. Load a relational database
 
-`load_shop` returns a tiny database of invented data: customers, their orders,
-the items of each order and the products.
+`load_shop` reads four tables included in the package. Start at `customers`
+and follow `customer_id` to find a customer's orders. To find the products in
+one order, follow `order_id` to its line items, then `product_id` to the catalog.
+The forked end of each link marks the side where a key can occur many times.
+
+![Shop schema. One customer has many orders, an order has many line items, and each line item refers to one product.](./figures/shop-keys.svg)
 
 ```python
 from sklink.datasets import load_shop
 
-shop = load_shop()
+shop = load_shop(output="pandas")
 for table in shop.database.table_names:
     print(table, shop.database.n_rows(table))
 print(shop.X.head(3))
@@ -40,12 +49,13 @@ products 12
 [1 1 1]
 ```
 
-Three objects describe the problem:
+Keep the roles of these three objects separate when using your own data:
 
 - `shop.database` holds the tables and how their keys link them.
 - `shop.X` has **one row per sample**, here one row per customer, with the key
   `customer_id`. It is the table you would pass to any scikit-learn model.
-- `shop.y` is the target: 1 for a customer with at least three orders.
+- `shop.y` holds one label for each row of `shop.X`, in the same order. The
+  first three customers shown above all have label `1`.
 
 ## 2. Turn the related tables into features
 
@@ -69,14 +79,15 @@ print(featurizer.get_feature_names_out()[:6])
  "count(orders[type == 'pickup'])" "count(orders[type == 'standard'])"]
 ```
 
-Each column has a readable name that says how it was computed:
-`count(orders[type == 'express'])` is the number of express orders of the
-customer.
+The result has 24 rows, one per customer, and 25 columns. For example,
+`count(orders[type == 'express'])` counts just that customer's express orders.
+A customer who places another order still occupies a single row.
 
 ## 3. Use it in a pipeline
 
-Because it is a transformer, the featurizer goes in front of any estimator.
-Cross-validation refits it on each training fold.
+Pass the original `shop.X` to cross-validation. The pipeline fits the featurizer
+on the training customers in each fold and applies the fitted transformation
+to the held-out customers. The matrix we printed above was for inspection.
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -85,7 +96,7 @@ from sklearn.pipeline import make_pipeline
 
 pipe = make_pipeline(
     RelationalFeaturizer(shop.database, entity="customers", key="customer_id"),
-    HistGradientBoostingClassifier(max_iter=50, min_samples_leaf=3),
+    HistGradientBoostingClassifier(max_iter=50, min_samples_leaf=3, random_state=0),
 )
 scores = cross_val_score(pipe, shop.X, shop.y, cv=3)
 print(f"accuracy: {scores.mean():.2f}")
@@ -98,16 +109,16 @@ accuracy: 0.96
 
 ## 4. Let a decision tree read the tables
 
-A relational decision tree does not need a fixed list of features. At each node
-it searches aggregates of the related tables, and the conditions inside them,
-for the best question.
+The pipeline scored 0.96 mean accuracy over three folds on these 24 customers.
+To see which order rule the data supports, fit a separate relational tree on
+all 24 customers and print its splits.
 
 ```python
 from sklink.inspection import export_text
 from sklink.tree import RelationalDecisionTreeClassifier
 
 tree = RelationalDecisionTreeClassifier(
-    shop.database, entity="customers", key="customer_id", max_depth=2
+    shop.database, entity="customers", key="customer_id", max_depth=2, random_state=0
 )
 tree.fit(shop.X, shop.y)
 print(export_text(tree))
@@ -121,8 +132,27 @@ print(export_text(tree))
 |   |--- class: 1
 ```
 
-The tree found the rule that defines the target: a customer with more than two
-orders is loyal.
+An order count is a whole number, so `> 2.500` means at least three orders.
+Customer 1 placed five orders. Follow the highlighted branch to class `1`
+and check that prediction with the fitted estimator.
+
+![Fitted shop tree. The first customer follows the branch above 2.5 orders to class 1.](./figures/shop-tree.svg)
+
+```python
+from sklink.plotting import TreeDisplay
+
+customer = shop.X.iloc[:1]
+print(tree.predict(customer).item())
+TreeDisplay.from_estimator(tree, customer).save("shop-tree.svg")
+```
+
+<!-- output -->
+```text
+1
+```
+
+The SVG records the fitted split and the selected path. To explore the nodes in a
+notebook, display `TreeDisplay.from_estimator(tree, customer)` in a cell.
 
 ## Next steps
 

@@ -7,7 +7,8 @@ date: 2026-11-27
 # Introducing scikit-link
 
 **scikit-link is an open source Python library for training scikit-learn
-models on related tables.** The examples use the development version.
+models on related tables.** You can compute features in a pipeline or fit
+relational trees and forests that split on related records.
 
 ## The gap
 
@@ -22,16 +23,19 @@ relational tree can learn which orders to count.
 
 ## What scikit-link does
 
-- Keep your tables as they are. `X` has one row per sample; the related tables
-  live in a `Database`.
-- Get readable features such as `count(orders[type == 'express'])` for any
-  estimator, or fit a relational decision tree or forest that learns those
-  conditions directly.
-- Evaluate with cross-validation and hyperparameter search without leaking rows
-  between folds. Dates are optional.
+- Describe the tables and keys in a `Database`. `X` has one row per sample
+  with the key that links it to the database.
+- Compute features such as `count(orders[type == 'express'])`, or fit a
+  relational decision tree or forest that learns conditions on orders from
+  the labels.
+- Use scikit-learn cross-validation and hyperparameter search. Each fit
+  learns from the training samples. For temporal data, give samples a cutoff
+  so features only use events visible at prediction time.
 
-See the [roadmap](../roadmap) for the full list and
-[how it compares](../compare/) with other tools.
+The library is available from GitHub ahead of its first PyPI release. Follow
+the [installation guide](https://scikit-link.rodrigo-arenas.com/dev/getting-started/installation)
+and [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
+to run a small example. See the [roadmap](../roadmap) for release plans.
 
 ## Follow along
 

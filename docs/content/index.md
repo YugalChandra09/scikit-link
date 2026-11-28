@@ -1,40 +1,39 @@
 ---
-title: Documentation
-description: Documentation of scikit-link, a scikit-learn compatible library for machine learning on multi-table relational data.
+title: Getting started with scikit-link
+description: Install scikit-link, fit a first model on customer orders, then use your own tables for features, training and evaluation.
 ---
-
-<script setup>
-import RelationalExample from '../.vitepress/theme/components/RelationalExample.vue'
-</script>
 
 # scikit-link documentation
 
-**Use scikit-link to fit a model on tables linked by keys. Pass the sample
-rows in `X` and the related tables in a `Database`.**
+**Use scikit-link when one prediction draws on several tables. For a customer
+model, each row of `X` identifies one customer. A `Database` holds the
+customers, their orders and the keys that connect them.**
 
-::: info Development version
-These pages describe the development version. The first PyPI release is pending.
-:::
+## Run your first model {#where-to-start}
 
-## From tables to features
+1. [Install scikit-link with pandas](./getting-started/installation). The examples use the development version from GitHub.
+2. [Fit a model on the shop dataset](./getting-started/quickstart). The data comes with the package. By the end you can read the rule that predicts a customer's label.
+3. [Describe your own database](./tutorials/describe-your-database). Choose the table you predict for and connect a second table by its foreign key.
+
+## How orders become features {#from-tables-to-features}
+
+A customer can appear on several order rows. To use order amounts in a
+customer model, follow the customer key and compute one value for that customer.
 
 <RelationalExample />
 
-## Where to start
+A [featurizer](./tutorials/relational-features) does this calculation for a
+scikit-learn pipeline. A [relational tree](./tutorials/relational-decision-trees)
+can also learn which orders to include in a split, for example only express
+orders above a certain amount.
+
+## Find what you need
 
 <LinkGrid :links="[
-  { icon: 'install', tag: 'Start', title: 'Quickstart', text: 'Fit a pipeline and a relational tree on customer orders.', href: '/getting-started/quickstart' },
-  { icon: 'concepts', tag: 'Concepts', title: 'Core concepts', text: 'Database, entity, key, expressions and leakage in one page.', href: '/getting-started/concepts' },
-  { icon: 'roadmap', tag: 'Learn', title: 'Tutorials', text: 'From your tables to trees, forests, time and deployment.', href: '/tutorials/' },
-  { icon: 'changes', tag: 'Recipes', title: 'Cookbook', text: 'Load tables, build pipelines and export fitted rules.', href: '/cookbook/' },
-  { icon: 'api', tag: 'Reference', title: 'API reference', text: 'Every public class and function, grouped by task.', href: '/api/' },
-  { icon: 'contribute', tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
+  { icon: 'roadmap', title: 'Choose a tutorial', text: 'Build a model, evaluate it on new customers or take it into production.', href: '/tutorials/' },
+  { icon: 'changes', title: 'Look up a recipe', text: 'Load Parquet tables, tune a pipeline or export a tree.', href: '/cookbook/' },
+  { icon: 'api', title: 'API reference', text: 'Look up a constructor, method, parameter or plotting display.', href: '/api/' },
 ]" />
 
-## Background
-
-<LinkGrid :links="[
-  { icon: 'concepts', tag: 'Concepts', title: 'What is relational machine learning?', text: 'The problem scikit-link solves and the main approaches.', href: 'https://scikit-link.rodrigo-arenas.com/relational-machine-learning' },
-  { icon: 'compare', tag: 'Comparison', title: 'Compared with other tools', text: 'Featuretools, getML, skrub and relational deep learning.', href: 'https://scikit-link.rodrigo-arenas.com/compare/' },
-  { icon: 'roadmap', tag: 'Roadmap', title: 'What comes next', text: 'What the first release will include.', href: 'https://scikit-link.rodrigo-arenas.com/roadmap' },
-]" />
+For terminology, read [core concepts](./getting-started/concepts). If you use
+Featuretools, start with the [migration guide](./guides/migrate-from-featuretools).

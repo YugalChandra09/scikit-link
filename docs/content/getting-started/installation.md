@@ -1,35 +1,36 @@
 ---
-title: "Installation: pip and optional dependencies"
-description: Install scikit-link with pip, add pandas, Polars or PyArrow support, and check the installed versions.
+title: Install scikit-link
+description: Install the development version of scikit-link, choose the table format you use, and check the installation.
 pageClass: steps-page
 ---
 
-# Installation
+# Install scikit-link {#installation}
 
-scikit-link requires Python 3.12 or later. It installs NumPy, SciPy,
-scikit-learn, narwhals and DuckDB as dependencies.
+**The quickstart needs Python 3.12 or later and pandas. Install the development
+version from GitHub with Git available on your machine.**
 
-## Development version
+## Install for the tutorials {#development-version}
 
-There is no release on PyPI yet. Install the development version from the
-repository:
-
-```bash
-pip install "scikit-link @ git+https://github.com/rodrigo-arenas/scikit-link"
-```
-
-## Optional dependencies
-
-pandas, Polars and PyArrow are optional. Install the one that holds your tables:
+Run this command in the Python environment you will use for the examples.
 
 ```bash
-pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
+python -m pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-link"
 ```
 
-The available extras are `pandas`, `polars` and `pyarrow`. The examples in
-this documentation use pandas.
+If you prefer to try the package in a browser, the
+[quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb)
+includes its own setup.
+
+### Other table formats {#optional-dependencies}
+
+For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
+`[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
+extra. NumPy, SciPy, scikit-learn, narwhals and DuckDB install with the package.
 
 ## Check the installation
+
+In a Python session or notebook using the same environment, import the package
+as `sklink` and display the installed versions.
 
 ```python
 import sklink
@@ -37,7 +38,5 @@ import sklink
 sklink.show_versions()
 ```
 
-The report lists the versions of Python, scikit-link and its dependencies.
-Include it when you open a bug report.
-
-Next: train your first models in the [quickstart](./quickstart).
+Continue with the [shop quickstart](./quickstart). If the import fails in a
+notebook, check that its kernel uses the environment where you ran pip.
