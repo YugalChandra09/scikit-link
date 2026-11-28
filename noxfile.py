@@ -150,6 +150,16 @@ def docs(session: nox.Session) -> None:
 
 
 @nox.session(python=MIN_PYTHON)
+def docs_examples(session: nox.Session) -> None:
+    """Run the examples of the README and the docs and compare their output.
+
+    Pass pages to check only those, or `--update` to rewrite the output blocks.
+    """
+    sync(session, "docs", extras=True)
+    session.run("python", "docs/scripts/check_examples.py", *session.posargs)
+
+
+@nox.session(python=MIN_PYTHON)
 def build(session: nox.Session) -> None:
     """Build sdist and wheel, validate metadata and smoke-test the wheel."""
     dist = ROOT / "dist"

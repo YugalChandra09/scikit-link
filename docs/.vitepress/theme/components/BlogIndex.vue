@@ -24,21 +24,46 @@ const formatDate = (date: string) =>
 }
 
 .blog-index li {
-  margin: 0 0 24px;
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: .25rem 1.5rem;
+  margin: 0;
+  padding: 1.4rem 0;
+  border-top: 1px solid var(--vp-c-divider);
 }
+
+.blog-index li:last-child { border-bottom: 1px solid var(--vp-c-divider); }
 
 .blog-index a {
-  display: block;
-  font-size: 20px;
-  font-weight: 600;
+  grid-column: 2;
+  font-family: var(--sl-display);
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--sl-ink);
+  text-decoration: none;
 }
 
+.blog-index a:hover { color: var(--vp-c-brand-1); }
+
 .blog-index time {
-  font-size: 14px;
-  color: var(--vp-c-text-2);
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: .45rem;
+  color: var(--sl-sample);
+  font: 600 .75rem/1.2 var(--vp-font-family-mono);
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
 
 .blog-index p {
-  margin: 4px 0 0;
+  grid-column: 2;
+  margin: .3rem 0 0;
+  color: var(--vp-c-text-2);
+}
+
+@media (max-width: 640px) {
+  .blog-index li { grid-template-columns: minmax(0, 1fr); }
+  .blog-index a, .blog-index p, .blog-index time { grid-column: 1; grid-row: auto; }
 }
 </style>

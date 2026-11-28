@@ -3,6 +3,8 @@ name: Release
 # Publishing a GitHub release builds the distribution from its tag, publishes it
 # to TestPyPI, installs it from there and then publishes it to PyPI. Both uploads
 # use trusted publishing: there are no API tokens in this repository.
+# Once the package is on PyPI, the documentation of the tag is frozen at /X.Y/
+# and, for the newest release, at /stable/ (see docs.yml).
 on:
   release:
     types: [published]
@@ -111,3 +113,15 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  docs:
+    name: Freeze the documentation
+    needs: pypi
+    # Only final releases get their own documentation version.
+    if: ${{ !github.event.release.prerelease }}
+    permissions:
+      contents: write # the docs workflow pushes to the gh-pages branch
+      actions: write # and then starts the main-branch docs run
+    uses: $/.github/workflows/docs.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}

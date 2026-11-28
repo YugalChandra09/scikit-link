@@ -38,6 +38,7 @@ activate the environment. All commands work the same on Windows, macOS and Linux
 | `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
+| `uv run nox -s docs_examples` | Run the examples of the README and the docs and compare what they print with the page (`-- --update` rewrites the output blocks) |
 
 While iterating, run only what your change affects:
 
@@ -77,6 +78,9 @@ The site is a [VitePress](https://vitepress.dev/) project in `docs/`:
   published under `/dev/`, `/stable/` and `/X.Y/`.
 - `docs/content/api/` is generated from the docstrings by
   `docs/scripts/build_api.py`. Edit the docstring, not the page.
+- Python blocks of a page run in order by `docs/scripts/check_examples.py`. A
+  `text` block after an `<!-- output -->` line, or titled `[output]` in a code
+  group, holds what the code above prints. `<!-- skip -->` skips the next block.
 
 ```bash
 uv run python docs/scripts/build_api.py
@@ -94,7 +98,27 @@ Docstrings follow the [NumPy style](https://numpydoc.readthedocs.io/en/latest/fo
 Maintainers release by publishing a GitHub release with a `vX.Y.Z` tag. The
 package version comes from the tag. The release workflow builds the
 distribution, publishes it to TestPyPI and then to PyPI through trusted
-publishing, and the documentation workflow publishes `/X.Y/` and `/stable/`.
+publishing.
+
+Only after the package is on PyPI, the release workflow freezes the
+documentation:
+
+1. The documentation of the tag is built once and published at `/X.Y/`. It is
+   never rebuilt, so it keeps describing the code that was released. A patch
+   release (`vX.Y.1`) replaces `/X.Y/`.
+2. If `X.Y` is the newest released minor version, the same build is also
+   published at `/stable/`, the only documentation indexed by search engines.
+   A patch to an older line (`v0.1.3` after `v0.2.0`) does not touch `/stable/`.
+3. The docs workflow then runs on `main`, which rebuilds the landing site and
+   `/dev/` and updates `versions.json`.
+
+Readers pick a version with the selector in the navigation bar. It reads
+`versions.json` when the page loads, so frozen versions also list releases
+published after them, and it keeps the current page when it exists in the
+target version. Older versions and `/dev/` show a banner linking to the stable
+documentation. Pre-releases (`a`, `b`, `rc`) do not get a documentation
+version. To rebuild a frozen version by hand, run the Docs workflow with its
+tag as input.
 
 Before tagging, assemble the release notes and commit the result:
 

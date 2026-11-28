@@ -1,0 +1,1 @@
+Docs pages now carry a social preview image, clearer titles and descriptions for search results, and the development docs are indexed until the first release, with other versions pointing to the canonical copy instead of using noindex. Deployments notify IndexNow of changed pages when the INDEXNOW_KEY secret is set.

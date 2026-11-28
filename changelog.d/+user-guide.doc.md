@@ -1,0 +1,1 @@
+Added the user guide: a quickstart, core concepts, nine tutorials from describing a database to custom primitives with tables of their parameters, a cookbook, an API overview grouped by task, and four tutorial posts on the blog. Every example with output is run by `docs/scripts/check_examples.py`, which checks what it prints.
