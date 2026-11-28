@@ -809,6 +809,12 @@ class Database:
             f"Database({len(self.table_names)} tables: {rows}; {self._fingerprint[:8]})"
         )
 
+    def _repr_html_(self) -> str:
+        """Draw the tables, keys and relationships in notebooks."""
+        from sklink.plotting import SchemaDisplay
+
+        return SchemaDisplay.from_database(self).to_html()
+
 
 def _options_from_schema(schema: Schema) -> dict[str, Any]:
     tables = [schema.table(name) for name in schema.table_names]
