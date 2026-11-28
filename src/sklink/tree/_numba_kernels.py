@@ -134,6 +134,10 @@ def _score_slot(
         if side == 1 and not miss_n > 0:
             break
         for t in range(limit):
+            if t > 0 and counts[t] == counts[t - 1]:
+                # An empty bin: the same split as the threshold before, so
+                # neither a better gain nor a first NaN.
+                continue
             n_l = counts[t]
             n_r = total_n - n_l
             for c in range(k):
@@ -184,12 +188,17 @@ def score_histograms(
     left = np.empty(k)
     right = np.empty(k)
     total = np.empty(k)
+    # Scratch copies, reused: _score_slot overwrites them.
+    slot_hist = np.empty((n_bins, k))
+    slot_counts = np.empty(n_bins)
     for s in range(n_columns):
         if n_bins < 2:
             continue
+        slot_hist[:, :] = hist[s]
+        slot_counts[:] = counts[s]
         g, t, side = _score_slot(
-            hist[s].copy(),
-            counts[s].copy(),
+            slot_hist,
+            slot_counts,
             n_bins - 1,
             min(limits[s], n_bins - 1),
             parent_cost,
@@ -441,16 +450,22 @@ def outer_histograms(
     stats: np.ndarray,
     n_bins: int,
     n_channels: int,
+    table: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Histograms ``(q, n_bins, C)`` and counts ``(q, n_bins)`` of a condition scan.
 
     The bin of each value of ``matrix`` (shape ``(m, q)``) is
-    ``np.searchsorted(edges, value)``, NaN in the last bin; when ``codes``
-    is not empty it holds these bins already. As ``np.bincount`` over the
-    row-major codes, every bin adds its samples in sample order.
-    ``labels``/``stats`` are as for :func:`score_blocks`.
+    ``np.searchsorted(edges, value)``, NaN in the last bin: the number of
+    edges below the value. When ``codes`` is not empty it holds these bins
+    already; when ``table`` is not empty the values are counts (whole and not
+    negative) and ``table[k]`` is the bin of ``k``, every count past the table
+    above all edges. As ``np.bincount`` over the row-major codes, every bin
+    adds its samples in sample order. ``labels``/``stats`` are as for
+    :func:`score_blocks`.
     """
     use_codes = codes.shape[0] > 0
+    use_table = table.shape[0] > 0
+    n_edges = edges.shape[0]
     m = codes.shape[0] if use_codes else matrix.shape[0]
     q = codes.shape[1] if use_codes else matrix.shape[1]
     hist = np.zeros((q, n_bins, n_channels))
@@ -462,7 +477,17 @@ def outer_histograms(
                 bin_ = codes[i, j]
             else:
                 x = matrix[i, j]
-                bin_ = n_bins - 1 if x != x else np.searchsorted(edges, x)
+                if x != x:
+                    bin_ = n_bins - 1
+                elif use_table:
+                    k = int(x)
+                    bin_ = table[k] if k < table.shape[0] else n_edges
+                else:
+                    # A count of comparisons, which compilers vectorize: far
+                    # faster than a binary search over a few dozen edges.
+                    bin_ = 0
+                    for e in range(n_edges):
+                        bin_ += edges[e] < x
             counts[j, bin_] += 1.0
             if classification:
                 hist[j, bin_, labels[i]] += stats[i, 0]
@@ -470,3 +495,58 @@ def outer_histograms(
                 for c in range(n_channels):
                     hist[j, bin_, c] += stats[i, c]
     return hist, counts
+
+
+@_jit
+def fill_condition_matrix(
+    hist: np.ndarray,
+    offsets: np.ndarray,
+    n_codes: np.ndarray,
+    modes: np.ndarray,
+    q: int,
+) -> np.ndarray:
+    """Per-sample totals of rows matching every condition, one column each.
+
+    ``hist`` holds one row per sample and the code counts of every column
+    side by side, column ``c`` at ``offsets[c]`` with ``n_codes[c]`` present
+    codes and then the missing code. ``modes[c]``: 0 for ``==`` (the counts
+    of the codes), 1 for ``<=`` (their cumulative sums), 2 for ``>`` (the
+    present total minus them), 3 for ``<=`` then ``>``. The sums run along
+    the codes as ``np.cumsum``, the total as ``le[-1] + hist[last]``.
+    """
+    m = hist.shape[0]
+    out = np.empty((m, q))
+    for i in range(m):
+        at = 0
+        for c in range(offsets.shape[0]):
+            o = offsets[c]
+            k = n_codes[c]
+            mode = modes[c]
+            if mode == 0:
+                for t in range(k):
+                    out[i, at + t] = hist[i, o + t]
+                at += k
+                continue
+            n = k - 1
+            s = 0.0
+            if mode != 2:
+                for t in range(n):
+                    s += hist[i, o + t]
+                    out[i, at + t] = s
+                if mode == 1:
+                    at += n
+                    continue
+                total = out[i, at + n - 1] + hist[i, o + n] if n else hist[i, o + n]
+                for t in range(n):
+                    out[i, at + n + t] = total - out[i, at + t]
+                at += 2 * n
+                continue
+            for t in range(n):
+                s += hist[i, o + t]
+            total = s + hist[i, o + n] if n else hist[i, o + n]
+            s = 0.0
+            for t in range(n):
+                s += hist[i, o + t]
+                out[i, at + t] = total - s
+            at += n
+    return out

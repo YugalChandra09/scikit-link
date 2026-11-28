@@ -1818,8 +1818,16 @@ class _Builder:
         # columns it reads and how.
         layout = _matrix_layout(columns, offsets)
 
+        modes = _layout_modes(layout) if self.params.numba else None
+
         def matrix_of(hist: Array) -> Array:
-            return _fill_condition_matrix(hist, layout, q)
+            if modes is None:
+                return _fill_condition_matrix(hist, layout, q)
+            from sklink.tree import _numba_kernels as kernels
+
+            return kernels.fill_condition_matrix(
+                np.ascontiguousarray(hist, dtype=np.float64), *modes, q
+            )
 
         for lo in range(0, m, step):
             hi = min(m, lo + step)
@@ -2425,18 +2433,21 @@ def _numba_outer_histograms(
 ) -> tuple[Array, Array]:
     """``outer_hists`` of one primitive with the Numba kernel (same sums).
 
-    Sums and means are binned inside the kernel; counts and proportions go
-    through their tables first, as in the NumPy path.
+    Sums, means and counts are binned inside the kernel, counts through the
+    same table as in the NumPy path; proportions go through their table
+    first.
     """
     from sklink.tree import _numba_kernels as kernels
 
     n_out = len(edges) + 2
     codes = np.empty((0, 0), dtype=np.int64)
-    if key[0] == "count":
-        lut = np.searchsorted(
-            edges, np.arange(int(matrix.max(initial=0)) + 1), side="left"
-        )
-        codes = lut[matrix.astype(np.int64)]
+    table = np.empty(0, dtype=np.int64)
+    if key[0] == "count" and edges.size and edges[-1] < _COUNT_TABLE_SIZE:
+        # The bin of every count up to the last edge; larger ones are past
+        # every edge.
+        table = np.searchsorted(
+            edges, np.arange(int(edges[-1]) + 2), side="left"
+        ).astype(np.int64)
     elif key[0] == "proportion":
         total = family.total_rows[part]
         codes = builder._proportion_codes(family, edges, matrix, total)
@@ -2456,7 +2467,12 @@ def _numba_outer_histograms(
         np.ascontiguousarray(stats, dtype=np.float64),
         n_out,
         node.n_channels,
+        table,
     )
+
+
+# Counts binned through a table up to this many; beyond, by comparisons.
+_COUNT_TABLE_SIZE = 1 << 16
 
 
 def _chunk_histogram(
@@ -2505,6 +2521,23 @@ def _matrix_layout(
     for spec, o in zip(columns, offsets, strict=True):
         layout.append((int(o), spec.n_codes, spec.ops == ["=="], spec.ops))
     return layout
+
+
+_MODES = {("==",): 0, ("<=",): 1, (">",): 2, ("<=", ">"): 3}
+
+
+def _layout_modes(
+    layout: list[tuple[int, int, bool, list[str]]],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Return the layout as arrays for the Numba kernel, ``None`` for other ops."""
+    modes = [_MODES.get(tuple(ops)) for _, _, _, ops in layout]
+    if any(mode is None for mode in modes):
+        return None
+    return (
+        np.asarray([o for o, _, _, _ in layout], dtype=np.int64),
+        np.asarray([n for _, n, _, _ in layout], dtype=np.int64),
+        np.asarray(modes, dtype=np.int64),
+    )
 
 
 def _fill_condition_matrix(
