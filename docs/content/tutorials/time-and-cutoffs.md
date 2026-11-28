@@ -89,6 +89,9 @@ while the test set stays the same size.
 | 2 | Train | Train | Test | — |
 | 3 | Train | Train | Train | Test |
 
+`CutoffSplitDisplay.from_splitter(cv, X)` draws this table for any splitter,
+with its gaps and label horizons: see [plot a model](./plotting#temporal-splits).
+
 This split measures future predictions for customers already seen in
 training. The same customer can appear on both sides of a fold at different
 cutoffs.

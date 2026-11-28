@@ -65,7 +65,9 @@ keys without a parent row are errors by default.
 ## Check what was inferred
 
 `describe()` returns a plain dictionary with the row count, key, time column
-and semantic type of every column.
+and semantic type of every column. To see the same as a diagram, with the
+number of child rows per parent, use
+`SchemaDisplay.from_database(db)` from [`sklink.plotting`](./plotting#the-schema-the-model-reads).
 
 ```python
 info = db.describe()
