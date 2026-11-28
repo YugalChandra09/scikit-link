@@ -154,7 +154,7 @@ def _resolve(
     n_columns: int,
     what: str,
 ) -> list[int]:
-    items = [spec] if isinstance(spec, str | int) else list(spec)
+    items = [spec] if isinstance(spec, str | int | np.integer) else list(spec)
     lookup = (
         names
         if names is not None

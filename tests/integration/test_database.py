@@ -6,6 +6,7 @@ bridge), A-DB-5 (each integrity violation, no data in messages) and the read
 API: ``Database.table`` and ``Database.describe(statistics=True)``.
 """
 
+import pickle
 import warnings
 from collections import Counter
 
@@ -841,3 +842,21 @@ def test_describe_statistics_cap_the_histogram_of_heavy_tails():
     assert histogram[-1] == [31, n - 31]
     assert histogram[-1][0] < stats["max"] == n - 1
     assert stats["mean"] == pytest.approx((n - 1) / 2)
+
+
+def test_stored_arrays_are_read_only_and_inputs_stay_writable():
+    """The arrays a database stores are shared with every model, session and
+    cache entry, so they are read-only, before and after pickling; the caller's
+    arrays and the tables read back stay writable."""
+    tables = make_shop_tables()
+    database = Database(tables, **SHOP_OPTIONS)
+    # No public API reaches the stored arrays: ``table`` returns copies.
+    columns = [c for t in database._storage.values() for c in t.values()]
+    # Pickling is checked per column: a pickled database loads as the live one.
+    for column in columns + pickle.loads(pickle.dumps(columns)):
+        arrays = [column.values, column.missing, column.categories]  # noqa: PD011
+        assert not any(a.flags.writeable for a in arrays if a is not None)
+    assert all(v.flags.writeable for v in tables["orders"].values())
+    assert all(
+        v.flags.writeable for v in database.table("orders", output="numpy").values()
+    )

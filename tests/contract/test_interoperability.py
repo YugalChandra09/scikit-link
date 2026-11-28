@@ -1,12 +1,20 @@
 """Relational estimators inside scikit-learn meta-estimators (TEST-01).
 
-A-TREE-4 and A-ENS-7 (T03): grid search, bagging, boosting, calibration and
-stacking fit and predict a relational tree and forest, with ``X`` as a NumPy
-array and as a DataFrame, the key given by position. The meta-estimators clone,
-slice and reorder ``X`` and pass ``sample_weight``; every copy of the estimator
-still reads the same ``Database`` object and the predictions keep the signal
-that only the related rows carry.
+A-TREE-4 and A-ENS-7 (T03): grid search, bagging, boosting, calibration,
+stacking and self-training fit and predict a relational tree and forest, with
+``X`` as a NumPy array and as a DataFrame, the key given by position. The
+meta-estimators clone, slice and reorder ``X`` and pass ``sample_weight``;
+every copy of the estimator still reads the same ``Database`` object and the
+predictions keep the signal that only the related rows carry. Worker
+processes and pickling hand back models that share the original database, and
+scikit-learn's model inspection tools permute the key column like any other
+column of ``X``.
+
+Libraries around scikit-learn that sklink does not depend on are tried only
+when they are installed, so that an environment with them catches regressions.
 """
+
+import pickle
 
 import numpy as np
 import pytest
@@ -15,14 +23,18 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import (
     AdaBoostClassifier,
     BaggingClassifier,
+    HistGradientBoostingClassifier,
     StackingClassifier,
 )
-from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.inspection import partial_dependence, permutation_importance
+from sklearn.model_selection import GridSearchCV, cross_validate, train_test_split
 from sklearn.pipeline import make_pipeline
+from sklearn.semi_supervised import SelfTrainingClassifier
 from sklearn.tree import DecisionTreeClassifier
 
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.exceptions import UnknownEntityError
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.tree import RelationalDecisionTreeClassifier
 
@@ -68,13 +80,20 @@ META = {
         ],
         cv=2,
     ),
+    # Validates X into an array and refits on growing subsets of the rows.
+    "self_training": lambda est, db: SelfTrainingClassifier(est, max_iter=2),
 }
 
 
 def fitted_relational_estimators(meta):
     """Every fitted relational estimator held by a fitted meta-estimator."""
     found = []
-    for name in ("best_estimator_", "estimators_", "calibrated_classifiers_"):
+    for name in (
+        "best_estimator_",
+        "estimator_",
+        "estimators_",
+        "calibrated_classifiers_",
+    ):
         value = getattr(meta, name, None)
         if value is None:
             continue
@@ -96,6 +115,9 @@ def test_meta_estimators_fit_and_predict_relational_models(problem, estimator, m
     """A-TREE-4, A-ENS-7: fit, predict and predict_proba through the wrapper,
     one row per sample, the related-rows signal kept, the database shared."""
     database, X_train, X_test, y_train, y_test = problem
+    if meta == "self_training":
+        # Unlabeled samples (-1) are labeled by the model itself.
+        y_train = np.where(np.arange(len(y_train)) % 4 == 0, -1, y_train)
     model = META[meta](ESTIMATORS[estimator](database), database).fit(X_train, y_train)
     prediction = model.predict(X_test)
     assert prediction.shape == (len(y_test),)
@@ -107,3 +129,99 @@ def test_meta_estimators_fit_and_predict_relational_models(problem, estimator, m
     inner = fitted_relational_estimators(model)
     assert inner, "the meta-estimator holds no fitted relational estimator"
     assert all(e.database is database for e in inner)
+
+
+@pytest.mark.parametrize("problem", ["numpy"], indirect=True)
+@pytest.mark.parametrize("estimator", list(ESTIMATORS))
+def test_worker_processes_and_pickle_give_back_the_same_database(problem, estimator):
+    """T03, DB-14: estimators fitted in joblib worker processes come back
+    sharing the caller's database, not one copy of the tables each, and so
+    does a model pickled and loaded in the same process."""
+    database, X_train, _, y_train, _ = problem
+    result = cross_validate(
+        ESTIMATORS[estimator](database),
+        X_train,
+        y_train,
+        cv=2,
+        n_jobs=2,
+        return_estimator=True,
+    )
+    assert all(e.database is database for e in result["estimator"])
+    assert result["test_score"].min() > 0.9
+    restored = pickle.loads(pickle.dumps(result["estimator"][0]))
+    assert restored.database is database
+
+
+# A DataFrame X is covered by A-INS-5 in tests/integration/test_inspection.py.
+@pytest.mark.parametrize("problem", ["numpy"], indirect=True)
+@pytest.mark.parametrize("estimator", list(ESTIMATORS))
+def test_inspection_tools_permute_and_vary_columns_of_the_population(
+    problem, estimator
+):
+    """``permutation_importance`` credits the key column, through which the
+    related rows carry the signal, and not a noise column of ``X``;
+    ``partial_dependence`` varies a sample feature with the keys unchanged."""
+    database, X_train, X_test, y_train, y_test = problem
+    rng = np.random.default_rng(0)
+    X_train = np.hstack([X_train, rng.normal(size=(len(X_train), 1))])
+    X_test = np.hstack([X_test, rng.normal(size=(len(X_test), 1))])
+    model = ESTIMATORS[estimator](database).fit(X_train, y_train)
+    result = permutation_importance(model, X_test, y_test, n_repeats=3, random_state=0)
+    key, noise = result.importances_mean
+    assert key > 0.3
+    assert abs(noise) < 0.05
+    dependence = partial_dependence(model, X_test, [1], grid_resolution=4)
+    assert dependence["average"].shape == (1, 4)
+
+
+@pytest.mark.parametrize(
+    "key", [0, np.int64(0), np.array([0])], ids=["int", "numpy-int", "array"]
+)
+def test_bagging_on_some_columns_explains_the_missing_key(key):
+    """A meta-estimator that passes some columns of ``X`` can leave the key
+    out, and the positional key then reads another column: the error says so,
+    for a position given as an integer, a NumPy integer or in an array."""
+    database, X, y = make_relational_classification(60, output="numpy", random_state=0)
+    X = np.column_stack([X, np.linspace(0.5, 1.5, len(y))])
+    tree = RelationalDecisionTreeClassifier(
+        database, entity="customers", key=key, max_depth=2, random_state=0
+    )
+    # Each estimator draws one of the two columns; with 8 of them the chance
+    # that all keep the key is 1 in 256, whatever scikit-learn's draws.
+    model = BaggingClassifier(tree, n_estimators=8, max_features=0.5, random_state=0)
+    with pytest.raises(UnknownEntityError, match="move the key column or leave it"):
+        model.fit(X, y)
+
+
+@pytest.mark.parametrize("problem", ["numpy"], indirect=True)
+def test_skrub_table_vectorizer_reads_the_featurizer_frame(problem):
+    """skrub's ``TableVectorizer`` encodes the frame of the featurizer, native
+    categorical columns included, in front of a tabular estimator."""
+    skrub = pytest.importorskip("skrub")
+    pytest.importorskip("pandas")
+    database, X_train, X_test, y_train, y_test = problem
+    model = make_pipeline(
+        RelationalFeaturizer(database, **ENTITY),
+        skrub.TableVectorizer(),
+        HistGradientBoostingClassifier(max_iter=20, random_state=0),
+    ).set_output(transform="pandas")
+    model.fit(X_train, y_train)
+    assert model.score(X_test, y_test) > 0.9
+
+
+@pytest.mark.parametrize("problem", ["numpy"], indirect=True)
+def test_shap_explains_predict_proba_over_the_population(problem):
+    """SHAP's model-agnostic ``Explainer`` masks columns of ``X`` with
+    background rows; the key column gets the attribution of the related rows."""
+    shap = pytest.importorskip("shap")
+    database, X_train, X_test, y_train, _ = problem
+    X_train = np.column_stack([X_train, np.zeros(len(X_train))])
+    X_test = np.column_stack([X_test, np.zeros(len(X_test))])
+    model = ESTIMATORS["forest"](database).fit(X_train, y_train)
+    explainer = shap.Explainer(
+        lambda Z: model.predict_proba(Z)[:, 1], X_train[:20].astype(np.float64)
+    )
+    values = explainer(X_test[:8].astype(np.float64)).values
+    assert values.shape == (8, 2)
+    assert np.abs(values[:, 0]).sum() > 0
+    np.testing.assert_allclose(values[:, 1], 0.0)

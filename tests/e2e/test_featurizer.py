@@ -2,7 +2,7 @@
 
 A-FE-1 (the featurizer recovers static signal from child tables), A-FE-3
 (interoperability with cross-validation, grid search with processes, clone,
-pickle and ``set_output``).
+pickle, ``ColumnTransformer``, ``FeatureUnion`` and ``set_output``).
 """
 
 import pickle
@@ -11,9 +11,10 @@ import numpy as np
 import pytest
 import sklearn
 from sklearn.base import clone
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.model_selection import GridSearchCV, cross_val_score
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import make_pipeline, make_union
 
 from sklink.datasets import make_relational_classification
 from sklink.feature_extraction import RelationalFeaturizer
@@ -141,3 +142,64 @@ def test_hist_gradient_boosting_reads_categories_from_the_dtype(problem, library
     )
     assert booster.is_categorical_.sum() == 2
     assert cross_val_score(model, X, y, cv=3).mean() > 0.8
+
+
+def _population(X, library):
+    """The key and a sample column ``extra`` as an array or a frame."""
+    extra = np.linspace(0.0, 1.0, len(X))
+    if library == "default":
+        return np.column_stack([X[:, 0], extra]), [0], [1]
+    lib = pytest.importorskip(library)
+    columns = {"customer_id": X[:, 0], "extra": extra}
+    return lib.DataFrame(columns), ["customer_id"], ["extra"]
+
+
+def _unprefixed(frame, prefix, names, library):
+    """Columns ``prefix + name`` of a composite frame, renamed to ``name``."""
+    renamed = {prefix + n: n for n in names}
+    if library == "pandas":
+        return frame[list(renamed)].rename(columns=renamed)
+    return frame.select(list(renamed)).rename(renamed)
+
+
+@pytest.mark.parametrize("library", ["default", "pandas", "polars"])
+def test_column_transformer_and_feature_union_keep_the_featurizer_output(
+    problem, library
+):
+    """A-FE-3, SK-10: in a ``ColumnTransformer`` that gives it the key column
+    and in a ``FeatureUnion``, the featurizer gives the values it gives alone,
+    under prefixed names, in the container chosen with ``set_output``."""
+    database, X, _ = problem
+    population, key, extra = _population(X, library)
+    featurizer = RelationalFeaturizer(database, entity="customers", key=0)
+    fitted = clone(featurizer).fit(X[:, :1])
+    expected = fitted.transform(X[:, :1])
+    names = list(fitted.get_feature_names_out())
+
+    composite = ColumnTransformer(
+        [("rel", clone(featurizer), key), ("num", "passthrough", extra)]
+    ).set_output(transform=library)
+    out = composite.fit_transform(population)
+    assert list(composite.get_feature_names_out()) == [
+        *(f"rel__{n}" for n in names),
+        "num__x1" if library == "default" else "num__extra",
+    ]
+    union = make_union(
+        clone(featurizer).set_params(max_relationship_depth=1), clone(featurizer)
+    ).set_output(transform=library)
+    union_out = union.fit_transform(X[:, :1])
+    prefix = "relationalfeaturizer-2__"
+    assert [n for n in union.get_feature_names_out() if n.startswith(prefix)] == [
+        prefix + n for n in names
+    ]
+    if library == "default":
+        assert_features_equal(out[:, :-1], expected)
+        assert_features_equal(union_out[:, -len(names) :], expected)
+        return
+    assert type(out).__module__.split(".")[0] == library
+    assert_features_equal(
+        _decoded(_unprefixed(out, "rel__", names, library), fitted), expected
+    )
+    assert_features_equal(
+        _decoded(_unprefixed(union_out, prefix, names, library), fitted), expected
+    )

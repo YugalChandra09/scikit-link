@@ -70,6 +70,9 @@ class ResolvedPopulation:
     """Samples mapped to distinct (entity row, cutoff) groups.
 
     Samples with the same entity and cutoff share a group and are computed once.
+    ``token`` identifies the entity and the groups (rows and cutoffs, in group
+    order): backends key cached values by it, so equal tokens must mean equal
+    groups.
     """
 
     entity: str
@@ -148,7 +151,11 @@ class Session(Protocol):
         resolved: ResolvedPopulation,
         visibility: Visibility,
     ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], dict[str, np.ndarray]]:
-        """Evaluate expressions once per group: values, masks and categories."""
+        """Evaluate expressions once per group: values, masks and categories.
+
+        Callers must not write to the returned arrays: a backend may share
+        them with other callers through its cache.
+        """
 
     def child_block(
         self,

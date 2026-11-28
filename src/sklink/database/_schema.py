@@ -186,6 +186,12 @@ class Schema:
         self._tables = {table.name: table for table in tables}
         self._relationships = {rel.key: rel for rel in relationships}
 
+    def __reduce__(self) -> tuple[type["Schema"], tuple[Any, ...]]:
+        # Rebuilt by calling the class, as pickle and copy do with this method.
+        # Without it, serializers that read ``__reduce__`` directly (skops)
+        # refuse a class with ``__slots__`` and no ``__getstate__``.
+        return type(self), (tuple(self._tables.values()), self.relationships)
+
     # -- access -------------------------------------------------------------
     @property
     def table_names(self) -> tuple[str, ...]:

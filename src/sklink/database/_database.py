@@ -1,8 +1,10 @@
 """The immutable relational database handle passed to estimators."""
 
+import json
 import os
 import threading
 import uuid
+import weakref
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -44,6 +46,37 @@ RelationshipLike = Relationship | tuple[str | Sequence[str], str | Sequence[str]
 
 # Pairs of the children-per-parent histogram of describe(statistics=True).
 _MAX_FAN_OUT_BINS = 32
+
+# Databases alive in this process, by fingerprint. Unpickling a database whose
+# fingerprint is here returns the live object instead of a second copy of its
+# tables (see Database.__reduce__).
+_LIVE: "weakref.WeakValueDictionary[str, Database]" = weakref.WeakValueDictionary()
+_LIVE_LOCK = threading.Lock()
+
+
+def _share(database: "Database") -> "Database":
+    """Return the live database with the fingerprint of ``database``, or register it."""
+    with _LIVE_LOCK:
+        live = _LIVE.get(database._fingerprint)
+        if live is not None:
+            return live
+        _LIVE[database._fingerprint] = database
+        return database
+
+
+def _unpickle(cls: type["Database"], state: dict[str, Any]) -> "Database":
+    """Return the live database with the pickled fingerprint, or rebuild it."""
+    fingerprint = state.get("_fingerprint")
+    if fingerprint is not None:
+        # In memory: the fingerprint travels with the data. A file-backed
+        # database computes it from the files when they are read.
+        with _LIVE_LOCK:
+            live = _LIVE.get(fingerprint)
+        if live is not None:
+            return live
+    database = cls.__new__(cls)
+    database.__setstate__(state)
+    return _share(database)
 
 
 def _check_unique_names(names: Sequence[str], what: str) -> None:
@@ -135,6 +168,12 @@ class Database:
     ``sklink.set_config(warn_pickle_bytes=...)``; use :func:`sklink.detach`
     before saving a fitted model.
 
+    Loading a pickled database in a process that already holds a database with
+    the same :attr:`fingerprint` returns that object instead of a copy. A
+    model pickled and loaded again, or returned by a joblib worker process
+    (``cross_validate(..., n_jobs=2, return_estimator=True)``), shares the
+    original database, as ``clone`` and ``copy`` do.
+
     Examples
     --------
     >>> import numpy as np
@@ -199,6 +238,7 @@ class Database:
             if all(isinstance(t, str | os.PathLike) for t in tables.values())
             else None
         )
+        _share(self)
 
     # ------------------------------------------------------------------ build
     def _build(self, tables: dict[str, Any]) -> None:
@@ -413,6 +453,12 @@ class Database:
                     f"{name}:{Path(path).resolve()}:{stat.st_size}:{stat.st_mtime_ns}"
                 )
             parts.append(self._schema.to_json())
+            # Declarations the schema does not record: with_tables applies them,
+            # so databases that differ in them must not share a fingerprint.
+            declared = ("column_types", "orphans", "validate")
+            parts.append(
+                json.dumps({k: self._options[k] for k in declared}, sort_keys=True)
+            )
             return uuid.uuid5(uuid.NAMESPACE_URL, "|".join(parts)).hex
         return uuid.uuid4().hex
 
@@ -768,6 +814,13 @@ class Database:
 
     def __deepcopy__(self, memo: dict[int, Any]) -> "Database":
         return self
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # Loading in a process that already holds a database with the same
+        # fingerprint returns that object: the same content, never a second
+        # copy of the tables. Models that come back from joblib workers, or
+        # from pickle.loads in this process, share the original database.
+        return _unpickle, (type(self), self.__getstate__())
 
     def __getstate__(self) -> dict[str, Any]:
         if self._sources is not None:

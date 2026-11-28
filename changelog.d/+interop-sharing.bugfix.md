@@ -1,0 +1,1 @@
+Models that come back from joblib worker processes, such as those of `cross_validate(..., n_jobs=2, return_estimator=True)`, and models pickled and loaded again in the same process now share the original `Database` instead of holding one copy of its tables each: loading a pickled database returns the live one with the same fingerprint.

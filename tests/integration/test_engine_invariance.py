@@ -12,6 +12,8 @@ import pytest
 import sklink
 from sklink.engine import Population, Visibility, clear_cache, get_backend
 from sklink.feature_extraction import RelationalFeaturizer
+from sklink.primitives import Primitive, register_primitive
+from sklink.primitives import _registry as registry  # noqa: PLC2701
 from sklink.utils._testing import (  # noqa: PLC2701
     assert_features_equal,
     export_tables,
@@ -105,16 +107,77 @@ def test_sample_value_does_not_depend_on_the_batch(setup):
 
 
 def test_cache_on_and_off_give_identical_results(setup):
-    """A-ENG-7: the cache never changes a value."""
+    """A-ENG-7: the cache never changes a value. Expression values are cached
+    by population: once it is warm, a reordered population with the same
+    entities (as ``permutation_importance`` passes), a smaller one, a model
+    with other vocabularies and, on the temporal database, a static model all
+    still match an uncached run."""
     database, temporal, X = setup
     clear_cache()
     cached = featurizer(database, temporal).fit(X)
     first = cached.transform(X)
     second = cached.transform(X)
+    reordered = cached.transform(X[::-1])
+    subset = cached.transform(X[[2, 0, 2]])
+    small = featurizer(database, temporal).fit(X[:3])
+    small_values = small.transform(X)
+    static = featurizer(database, False)
+    static_values = static.fit_transform(X[:, :1])
     with sklink.config_context(cache_bytes=0):
         uncached = featurizer(database, temporal).fit(X).transform(X)
+        assert_features_equal(small_values, small.transform(X))
+        assert_features_equal(static_values, static.transform(X[:, :1]))
     assert_features_equal(first, uncached)
     assert_features_equal(second, uncached)
+    assert_features_equal(reordered, uncached[::-1])
+    assert_features_equal(subset, uncached[[2, 0, 2]])
+
+
+def test_cache_follows_a_primitive_registered_again(shop_db, monkeypatch):
+    """A-ENG-7: ``register_primitive(overwrite=True)`` replaces the kernel of a
+    name. Values the old kernel computed are cached under the same expression
+    and population, so a key without the implementation would return them."""
+    # No public API unregisters a primitive: the registry is restored after.
+    monkeypatch.setattr(registry, "_PRIMITIVES", dict(registry._PRIMITIVES))
+    monkeypatch.setattr(registry, "_KERNELS", dict(registry._KERNELS))
+    probe = Primitive("cache_probe", frozenset({"numeric"}), "numeric", "zero", True)
+
+    def scaled(factor):
+        def kernel(group, values, n, params, context):
+            total = np.bincount(group, weights=values, minlength=n)
+            return factor * total, np.zeros(n, dtype=bool)
+
+        return kernel
+
+    X = make_X(KEYS)
+    register_primitive(probe, backends={"numpy": scaled(1.0)})
+    clear_cache()
+    fitted = featurizer(shop_db, False, primitives=["cache_probe"]).fit(X)
+    before = fitted.transform(X)
+    register_primitive(probe, backends={"numpy": scaled(2.0)}, overwrite=True)
+    after = fitted.transform(X)
+    with sklink.config_context(cache_bytes=0):
+        truth = fitted.transform(X)
+    assert_features_equal(after, truth)
+    assert not np.allclose(after, before, equal_nan=True)
+
+
+def test_shared_values_and_categories_are_read_only(shop_db):
+    """A-ENG-7: values, masks and categories come from the cache or the
+    database itself, shared with every caller; writing to them must fail
+    instead of changing what the next caller reads."""
+    fitted = featurizer(shop_db, False).fit(make_X(KEYS))
+    expressions = [e for e in fitted.expressions_ if hasattr(e, "path")]
+    population = Population([KEYS], np.zeros(len(KEYS), dtype=bool))
+    visibility = Visibility()
+    with get_backend("numpy").open(shop_db) as session:
+        resolved = session.resolve_population("customers", population, visibility)
+        values, masks, categories = session.evaluate_groups(
+            expressions, resolved, visibility
+        )
+    assert categories
+    arrays = [*values.values(), *masks.values(), *categories.values()]
+    assert not any(array.flags.writeable for array in arrays)
 
 
 def test_cache_is_not_reused_after_with_tables(shop_db):

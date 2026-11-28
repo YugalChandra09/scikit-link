@@ -17,6 +17,7 @@ forest scores like scikit-learn's.
 
 import pickle
 
+import joblib
 import numpy as np
 import pytest
 import sklearn
@@ -84,7 +85,8 @@ def test_workers_give_the_same_forest_under_any_configuration():
     """A-ENS-3: identical probabilities with one and four workers, also under
     another cache, chunk and engine-thread configuration. A-ENS-6 (ENS-06):
     the workers receive no ``Database``, none is built or unpickled here, and
-    every tree reads the forest's own."""
+    every tree reads the forest's own. A backend that cannot return results as
+    a generator (``multiprocessing``) gives the same forest too."""
     database, X, y = make_relational_classification(120, signal="mixed", random_state=0)
 
     def fit(n_jobs):
@@ -104,6 +106,22 @@ def test_workers_give_the_same_forest_under_any_configuration():
         proba = forest.predict_proba(X)
     np.testing.assert_array_equal(proba, reference)
     assert all(tree.database is database for tree in forest.estimators_)
+    # A joblib backend that cannot return a generator grows the same forest.
+    with joblib.parallel_backend("multiprocessing"):
+        np.testing.assert_array_equal(fit(2).predict_proba(X), reference)
+
+
+def test_a_failing_parallel_call_raises_once():
+    """An error of joblib's call itself (here ``n_jobs=0``) is raised as is,
+    not caught by the fallback for backends without generators, which would
+    grow every tree a second time and chain the two errors."""
+    database, X, y = make_relational_classification(40, random_state=0)
+    forest = RelationalRandomForestClassifier(
+        database, n_estimators=2, n_jobs=0, **ENTITY
+    )
+    with pytest.raises(ValueError, match="n_jobs == 0") as info:
+        forest.fit(X, y)
+    assert info.value.__context__ is None
 
 
 SKLEARN_19 = tuple(int(part) for part in sklearn.__version__.split(".")[:2]) >= (1, 9)

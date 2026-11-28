@@ -19,8 +19,6 @@ from sklink.utils._dates import to_nanoseconds
 
 __all__ = ["ColumnData", "RawColumn", "encode_column", "read_table"]
 
-_NS_PER_SECOND = 1_000_000_000
-
 
 @dataclass(frozen=True)
 class RawColumn:
@@ -53,29 +51,26 @@ class ColumnData:
     categories: np.ndarray | None = None
     timezone: str | None = None
 
+    def __post_init__(self) -> None:
+        # A database is immutable and its arrays are shared with every model,
+        # session and cache entry: store read-only views, which leave the
+        # caller's own arrays writable.
+        for field in ("values", "missing", "categories"):
+            array = getattr(self, field)
+            if array is not None and array.flags.writeable:
+                view = array.view()
+                view.flags.writeable = False
+                object.__setattr__(self, field, view)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Unpickled arrays are writable again.
+        self.__dict__.update(state)
+        self.__post_init__()
+
     @property
     def has_missing(self) -> bool:
         """Whether any value is missing."""
         return bool(self.missing.any())
-
-    def as_float(self) -> npt.NDArray[np.float64]:
-        """Values as ``float64`` with ``NaN`` for missing.
-
-        Categorical columns return their codes; datetimes return seconds since
-        the epoch.
-        """
-        if self.semantic_type in {"numeric", "boolean"}:
-            return self.values
-        if self.semantic_type == "datetime":
-            out = self.values.astype(np.float64) / _NS_PER_SECOND
-        elif self.semantic_type == "categorical":
-            out = self.values.astype(np.float64)
-        else:
-            raise SchemaError(
-                f"Column {self.name!r} ({self.semantic_type}) has no numeric view."
-            )
-        out[self.missing] = np.nan
-        return out
 
     def take(self, index: np.ndarray) -> "ColumnData":
         """Return the column with rows reordered by ``index``."""

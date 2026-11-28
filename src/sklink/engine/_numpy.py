@@ -10,7 +10,8 @@ order of the input tables because the database stores them in key order.
 import datetime as dt
 import hashlib
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any, Literal
 
 import numpy as np
@@ -36,7 +37,7 @@ from sklink.expressions import (
     SampleFeature,
 )
 from sklink.expressions._validate import check_condition
-from sklink.primitives import KernelContext, get_kernel, get_primitive
+from sklink.primitives import KernelContext, Primitive, get_kernel, get_primitive
 
 __all__ = ["NumpyBackend", "NumpySession"]
 
@@ -91,17 +92,25 @@ class NumpySession:
             stacked = np.stack([rows, cutoff.astype(np.int64)], axis=1)
             uniq, sample_to_group = np.unique(stacked, axis=0, return_inverse=True)
             group_row, group_cutoff = uniq[:, 0].copy(), uniq[:, 1].copy()
+        group_row = group_row.astype(np.int64, copy=False)
         # The entity is part of the token: row positions alone collide between
-        # entities, and visibility depends on the entity's time column.
+        # entities, and visibility depends on the entity's time column. Lengths
+        # and the temporal flag delimit the parts, so that n groups with
+        # cutoffs never hash like 2n groups without.
+        entity_bytes = entity.encode()
         digest = hashlib.blake2b(digest_size=16)
-        digest.update(entity.encode())
+        digest.update(len(entity_bytes).to_bytes(8, "little"))
+        digest.update(entity_bytes)
+        digest.update(len(group_row).to_bytes(8, "little"))
+        digest.update(b"T" if group_cutoff is not None else b"S")
         digest.update(group_row.tobytes())
         if group_cutoff is not None:
+            group_cutoff = group_cutoff.astype(np.int64, copy=False)
             digest.update(group_cutoff.tobytes())
         return ResolvedPopulation(
             entity=entity,
             sample_to_group=sample_to_group.reshape(-1).astype(np.int64),
-            group_row=group_row.astype(np.int64),
+            group_row=group_row,
             group_cutoff=group_cutoff,
             unknown=group_row < 0,
             token=digest.hexdigest(),
@@ -329,7 +338,14 @@ class NumpySession:
         resolved: ResolvedPopulation,
         visibility: Visibility,
     ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], dict[str, np.ndarray]]:
-        """Like :meth:`evaluate` but one value per group."""
+        """Like :meth:`evaluate` but one value per group.
+
+        Values and masks are cached per expression, keyed by the database
+        fingerprint, the implementation of its primitive, the population's
+        groups (its token) and the visibility. They and the categories are
+        read-only. Nothing learned in ``fit`` is part of them: models that map
+        categories to their own vocabularies do it afterwards.
+        """
         values: dict[str, np.ndarray] = {}
         masks: dict[str, np.ndarray] = {}
         categories: dict[str, np.ndarray] = {}
@@ -341,25 +357,30 @@ class NumpySession:
                 )
             by_path[expression.path].append(expression)
         for path, items in by_path.items():
-            groups, rows = self._reach(path, resolved, visibility)
-            table = path.last_table(resolved.entity)
-            filters: dict[tuple[tuple[Condition, ...], object], np.ndarray | None] = {}
+            evaluator = _PathEvaluator(self, path, resolved, visibility)
             for expression in items:
+                # Values depend only on the data, the expression, the kernel
+                # that computes it and the groups (the token): a repeated
+                # predict, or another model of a meta-estimator that asks for
+                # the same expression on the same population, reads them back
+                # instead of aggregating again.
+                implementation = (
+                    _Implementation.of(expression.primitive)
+                    if isinstance(expression, Aggregate)
+                    else None
+                )
+                cache_key = (
+                    "numpy.values",
+                    self.db.fingerprint,
+                    expression,
+                    implementation,
+                    resolved.token,
+                    visibility,
+                )
+                v, m, cats = cached(
+                    cache_key, partial(evaluator.evaluate, expression, implementation)
+                )
                 key = expression.name
-                if isinstance(expression, Attribute):
-                    v, m, cats = self._attribute(
-                        table, expression.column, groups, rows, resolved.n_groups
-                    )
-                else:
-                    assert isinstance(expression, Aggregate)
-                    selector = (expression.where, expression.window)
-                    if selector not in filters:
-                        filters[selector] = self._selection(
-                            table, expression, groups, rows, resolved, visibility
-                        )
-                    v, m, cats = self._aggregate(
-                        table, expression, groups, rows, filters[selector], resolved
-                    )
                 values[key], masks[key] = v, m
                 if cats is not None:
                     categories[key] = cats
@@ -415,9 +436,9 @@ class NumpySession:
         rows: np.ndarray,
         selection: np.ndarray | None,
         resolved: ResolvedPopulation,
+        implementation: "_Implementation",
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-        primitive = get_primitive(expression.primitive)
-        kernel = get_kernel(expression.primitive, "numpy")
+        primitive, kernel = implementation.primitive, implementation.kernel
         all_groups = groups
         if expression.window is not None and primitive.name == "proportion":
             window_only = self._window_mask(
@@ -489,7 +510,7 @@ class NumpySession:
                 value, missing = _numeric_view(data, rows), data.missing[rows]
             values[column], masks[column] = value, missing
             if data.categories is not None:
-                categories[column] = data.categories
+                categories[column] = _read_only(data.categories)
         return ChildBlock(offsets, groups, rows, values, masks, categories)
 
     def column_stats(
@@ -530,6 +551,108 @@ class NumpySession:
                 order = order[:k]
             return data.categories[order]
         raise ValueError(f"Unknown statistics kind {kind!r}.")
+
+
+class _PathEvaluator:
+    """Evaluate expressions of one path, reaching its rows only when needed.
+
+    Expressions with the same conditions and window share their row selection.
+    """
+
+    def __init__(
+        self,
+        session: NumpySession,
+        path: Path,
+        resolved: ResolvedPopulation,
+        visibility: Visibility,
+    ) -> None:
+        self.session = session
+        self.path = path
+        self.resolved = resolved
+        self.visibility = visibility
+        self.table = path.last_table(resolved.entity)
+        self._reached: tuple[np.ndarray, np.ndarray] | None = None
+        self._filters: dict[
+            tuple[tuple[Condition, ...], object], np.ndarray | None
+        ] = {}
+
+    def evaluate(
+        self, expression: Expression, implementation: "_Implementation | None"
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        """Values, missing mask and categories of ``expression``, read-only."""
+        session, resolved = self.session, self.resolved
+        if self._reached is None:
+            self._reached = session._reach(self.path, resolved, self.visibility)
+        groups, rows = self._reached
+        if isinstance(expression, Attribute):
+            v, m, cats = session._attribute(
+                self.table, expression.column, groups, rows, resolved.n_groups
+            )
+        else:
+            assert isinstance(expression, Aggregate)
+            assert implementation is not None
+            selector = (expression.where, expression.window)
+            if selector not in self._filters:
+                self._filters[selector] = session._selection(
+                    self.table, expression, groups, rows, resolved, self.visibility
+                )
+            v, m, cats = session._aggregate(
+                self.table,
+                expression,
+                groups,
+                rows,
+                self._filters[selector],
+                resolved,
+                implementation,
+            )
+        # Shared through the cache with every caller: never writable. The
+        # categories are the database's own labels: callers get a read-only
+        # view of them.
+        v.flags.writeable = False
+        m.flags.writeable = False
+        return v, m, None if cats is None else _read_only(cats)
+
+
+class _Implementation:
+    """The primitive and kernel registered for a name, compared by identity.
+
+    Part of the cache key of aggregate values, so that values computed by a
+    kernel are never read back once ``register_primitive(overwrite=True)``
+    replaces it. The key holds both objects, so their ids are not reused while
+    the entry lives.
+    """
+
+    __slots__ = ("kernel", "primitive")
+
+    def __init__(
+        self,
+        primitive: Primitive,
+        kernel: Callable[..., tuple[np.ndarray, np.ndarray]],
+    ) -> None:
+        self.primitive = primitive
+        self.kernel = kernel
+
+    @classmethod
+    def of(cls, name: str) -> "_Implementation":
+        """Return the current implementation of primitive ``name``."""
+        return cls(get_primitive(name), get_kernel(name, "numpy"))
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, _Implementation)
+            and other.primitive is self.primitive
+            and other.kernel is self.kernel
+        )
+
+    def __hash__(self) -> int:
+        return hash((id(self.primitive), id(self.kernel)))
+
+
+def _read_only(array: np.ndarray) -> np.ndarray:
+    """Return a view of ``array`` that cannot be written to."""
+    view = array.view()
+    view.flags.writeable = False
+    return view
 
 
 def _numeric_view(data: ColumnData, rows: np.ndarray) -> npt.NDArray[np.float64]:

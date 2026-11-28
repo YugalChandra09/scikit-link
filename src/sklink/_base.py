@@ -81,6 +81,19 @@ def _labels(raw: RawColumn) -> np.ndarray:
     return raw.values
 
 
+def _is_position(key: Any) -> bool:
+    """Whether ``key`` gives any of its columns by integer position.
+
+    ``key`` has already been validated: ``None``, a name, a position or a
+    sequence of them (a list, a tuple or an array).
+    """
+    scalar = key is None or isinstance(key, str | int | np.integer)
+    parts = [key] if scalar else list(key)
+    return any(
+        isinstance(p, int | np.integer) and not isinstance(p, bool) for p in parts
+    )
+
+
 def _sample_kind(raw: RawColumn) -> str:
     if raw.hint in {"numeric", "boolean"}:
         return "numeric"
@@ -209,10 +222,21 @@ class RelationalMixin:
         resolved = session.resolve_population(self.entity, population, visibility)
         n_unknown = int(np.count_nonzero(resolved.unknown[resolved.sample_to_group]))
         if n_unknown and self.handle_unknown_entity == "error":
+            hint = ""
+            if _is_position(self.key):
+                # A position points at another column when a meta-estimator
+                # passes a subset or a reordering of the columns of X; the
+                # keys then look unknown.
+                hint = (
+                    " The key is given by position, and a meta-estimator that "
+                    "selects columns of X, such as BaggingClassifier with "
+                    "max_features below 1.0 or bootstrap_features=True, can move "
+                    "the key column or leave it out."
+                )
             raise UnknownEntityError(
                 f"{n_unknown} rows of X have keys that do not exist in table "
                 f"{self.entity!r}. Pass handle_unknown_entity='empty' to treat them as "
-                "entities without related rows."
+                f"entities without related rows.{hint}"
             )
         return resolved
 

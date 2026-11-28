@@ -278,12 +278,22 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # configuration (engine, cache, chunks) has nothing to act on there.
         # Trees come back in order as they are grown, so that callbacks see each
         # one end here, in the main process, whatever the number of workers.
-        grown = Parallel(
-            n_jobs=self.n_jobs, verbose=self.verbose, return_as="generator"
-        )(
+        tasks = [
             delayed(_grow_raw)(data, unit_stats, labels, w, sizes, params, seed)
             for seed, w, sizes, params in jobs
-        )
+        ]
+        try:
+            parallel = Parallel(
+                n_jobs=self.n_jobs, verbose=self.verbose, return_as="generator"
+            )
+        except ValueError:
+            # A backend chosen with joblib.parallel_backend, such as
+            # "multiprocessing", may not return results as a generator: grow
+            # every tree first, then hand them to the callbacks. Only the
+            # constructor is guarded: errors of the call itself (n_jobs=0, a
+            # failing tree) are raised once, without growing the trees again.
+            parallel = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
+        grown = iter(parallel(tasks))
         trees = []
         try:
             for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
@@ -308,7 +318,8 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
                 warnings.filterwarnings(
                     "ignore", ".*adjusting the input task iterator", UserWarning
                 )
-                grown.close()
+                if hasattr(grown, "close"):
+                    grown.close()
         self.estimators_ = trees
         self.estimators_samples_ = drawn_per_tree[: len(trees)]
         samples_per_tree = samples_per_tree[: len(trees)]
