@@ -38,6 +38,8 @@ from sklink.ensemble import (
     RelationalRandomForestClassifier,
 )
 from sklink.feature_extraction import RelationalFeaturizer
+from sklink.inspection import explain
+from sklink.plotting import ExplanationDisplay
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
     RelationalDecisionTreeRegressor,
@@ -213,6 +215,32 @@ def test_flat_boosting_matches_scikit_learn(task):
         np.testing.assert_allclose(a, b, rtol=1e-9, atol=1e-12)
     np.testing.assert_array_equal(a, getattr(ours, method)(X))
     assert ours.apply(X).shape == reference.apply(X).shape
+    # explain splits each raw prediction exactly into a baseline and one
+    # signed effect per expression along the paths (Saabas).
+    raw = (
+        ours.predict(X[:20]) if task == "regression" else ours.decision_function(X[:20])
+    )
+    for i, explanation in enumerate(explain(ours, X[:20], max_samples=None)):
+        effects = sum(np.array(c["effect"]) for c in explanation["contributions"])
+        total = np.array(explanation["baseline"]) + effects
+        np.testing.assert_allclose(total, np.atleast_1d(raw[i]), rtol=1e-9, atol=1e-9)
+        np.testing.assert_allclose(
+            explanation["raw"], np.atleast_1d(raw[i]), rtol=1e-12
+        )
+    # The baseline is the raw prediction before any question: the mean over
+    # the training rows, as split nodes count the mean step of their leaves
+    # rather than the mean negative gradient that they store.
+    scores = ours.predict(X) if task == "regression" else ours.decision_function(X)
+    np.testing.assert_allclose(
+        explanation["baseline"], np.atleast_1d(scores.mean(axis=0)), atol=1e-9
+    )
+    # The figure shows the effect on the predicted class's score, in log-odds
+    # only for two classes.
+    figure = ExplanationDisplay.from_estimator(ours, X, sample=0).to_text()
+    assert ("log-odds" in figure) == (task == "binary")
+    first = explain(ours, X[:1])[0]
+    k = int(np.argmax(first["value"])) if task == "multiclass" else 0
+    assert f"{first['contributions'][0]['effect'][k]:+.3g}" in figure.splitlines()[1]
     # Only the leaves hold the loss's step; a split node keeps the mean
     # negative gradient of the rows through it, as in scikit-learn.
     targets = (

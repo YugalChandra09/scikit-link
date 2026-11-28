@@ -16,7 +16,7 @@ from sklink import Database
 from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.expressions import Aggregate
 from sklink.inspection import explain, export_text
-from sklink.plotting import TreeDisplay
+from sklink.plotting import ExplanationDisplay, TreeDisplay
 
 ENTITY = {"entity": "customers", "key": 0}
 
@@ -107,12 +107,15 @@ def test_clustering_tree_defines_clusters_with_questions_about_orders():
     # The customers without orders are the cluster of the leaf that says so.
     no_orders = tree.labels_[segment == 2]
     assert np.all(no_orders == no_orders[0])
-    # explain names the cluster of each sample, and the tree figure, which
-    # draws class shares or mean values, says to read export_text instead.
+    # explain and the figures name the cluster of each sample and leaf.
     paths = explain(tree, X[:5])
-    assert [p["prediction"] for p in paths] == tree.labels_[:5].tolist()
-    with pytest.raises(TypeError, match="export_text"):
-        TreeDisplay.from_estimator(tree)
+    assert [p["cluster"] for p in paths] == tree.labels_[:5].tolist()
+    drawn = TreeDisplay.from_estimator(tree).to_text()
+    assert [
+        line.split("cluster: ")[1] for line in drawn.splitlines() if "cluster: " in line
+    ] == ["0", "1", "2"]
+    figure = ExplanationDisplay.from_estimator(tree, X, sample=0)
+    assert figure.to_text().startswith(f"sample 0: cluster {tree.labels_[0]}")
     # The inertia is the k-means objective of the clusters in the embedding.
     assert tree.cluster_centers_.shape[0] == 3
     assert (

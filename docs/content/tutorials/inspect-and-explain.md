@@ -253,7 +253,7 @@ fitted Python estimator again, follow [Save and deploy](./save-and-deploy).
 | `describe_expressions` | Featurizer, tree, forest, boosting | What each expression reads |
 | `export_text` | Tree, clustering tree | Rules as text, like `sklearn.tree.export_text` |
 | `aggregate_importances` | Tree, forest, boosting | Importances grouped by table, column, relationship or primitive |
-| `explain` | Tree, forest | Decision path or contributions per sample |
+| `explain` | Tree, forest, boosting, clustering tree | Decision path or contributions per sample; signed effects for boosting |
 | `export_dict`, `export_json` | Tree, forest, boosting | A JSON description of the fitted model |
 
 You can also pass a `Pipeline` that ends with a supported model or a fitted

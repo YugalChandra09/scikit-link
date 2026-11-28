@@ -149,7 +149,8 @@ class TreeDisplay(Display):
     """Relational decision tree, drawn from :func:`~sklink.inspection.export_dict`.
 
     Each node is a card with its question, its number of training samples and
-    the share of each class (or the mean value, in regression). Edges are as
+    the share of each class (the mean value, in regression; the cluster of
+    each leaf, for a clustering tree). Edges are as
     wide as the samples they carry and are labeled with the condition. In a
     notebook, clicking a node shows its detail: the samples that reach it,
     how much its split lowers the impurity, what its expression reads from
@@ -242,7 +243,7 @@ class TreeDisplay(Display):
         Parameters
         ----------
         estimator : relational tree
-            A fitted relational decision tree, a
+            A fitted relational decision tree or clustering tree, a
             :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted
             search whose ``best_estimator_`` is one. To draw a tree of a forest,
             pass ``forest.estimators_[i]``.
@@ -260,11 +261,6 @@ class TreeDisplay(Display):
         from sklink.inspection._common import FORESTS, TREES, resolve
 
         model, _ = resolve(estimator, (*TREES, *FORESTS), "TreeDisplay")
-        if hasattr(model, "leaf_to_cluster_"):
-            raise TypeError(
-                "TreeDisplay does not draw clustering trees yet. Print the definition "
-                "of each cluster with sklink.inspection.export_text(model)."
-            )
         if isinstance(model, FORESTS):
             raise TypeError(
                 "TreeDisplay draws one tree. Pass one tree of the forest, such as "
@@ -311,6 +307,16 @@ class TreeDisplay(Display):
     def _classification(self) -> bool:
         return self.tree.get("classes") is not None
 
+    @property
+    def _clustering(self) -> bool:
+        return self.tree.get("task") == "clustering"
+
+    @property
+    def _prefix(self) -> str:
+        if self._classification:
+            return "class "
+        return "cluster " if self._clustering else ""
+
     def _criterion(self) -> str:
         criterion = (self.tree.get("params") or {}).get("criterion") or "impurity"
         return str(criterion).replace("_", " ")
@@ -318,6 +324,11 @@ class TreeDisplay(Display):
     def _prediction(self, node: Mapping[str, Any]) -> tuple[str, int, float]:
         """Return the predicted label, its class index and its probability or value."""
         value = node["value"]
+        if self._clustering:
+            # A leaf of a clustering tree predicts its cluster; its value is a
+            # center in the embedding, which has no single number to show.
+            cluster = node.get("cluster")
+            return ("" if cluster is None else str(cluster)), 1, 0.0
         if not self._classification:
             return fmt(value[0]), 1, float(value[0])
         best = max(range(len(value)), key=lambda k: value[k])
@@ -380,6 +391,8 @@ class TreeDisplay(Display):
                 if self._classification:
                     lines = [truncate(f"class {prediction}", _WRAP)]
                     note = f" · p {share:.2f}"
+                elif self._clustering:
+                    lines = [f"cluster {prediction}"]
                 else:
                     lines = [f"value {prediction}"]
             else:
@@ -571,6 +584,9 @@ class TreeDisplay(Display):
         )
 
     def _legend(self) -> str:
+        if self._clustering:
+            text = "color: cluster of the leaf"
+            return tag("span", {"class_": "skl-key"}, text)
         if not self._classification:
             text = "dot: mean value of the node, from lowest to highest"
             return tag("span", {"class_": "skl-key"}, text)
@@ -594,6 +610,20 @@ class TreeDisplay(Display):
         low: float,
         high: float,
     ) -> str:
+        if self._clustering:
+            if node.get("cluster") is None:
+                return ""
+            return tag(
+                "rect",
+                {
+                    "class_": f"c{int(node['cluster']) % N_CLASS_COLORS}",
+                    "x": x,
+                    "y": y,
+                    "width": round(width, 1),
+                    "height": 6,
+                    "rx": 2,
+                },
+            )
         if not self._classification:
             value = float(node["value"][0])
             share = 0.5 if high == low else (value - low) / (high - low)
@@ -677,8 +707,10 @@ class TreeDisplay(Display):
                 },
             ),
         ]
-        if node["leaf"] and self._classification:
+        if node["leaf"] and (self._classification or self._clustering):
             _, best, _ = self._prediction(node)
+            if self._clustering:
+                best = int(node["cluster"])
             parts.append(
                 tag(
                     "rect",
@@ -764,7 +796,7 @@ class TreeDisplay(Display):
     def _tooltip(self, node: Mapping[str, Any], card: _Card) -> str:
         if node["leaf"]:
             prediction, _, _ = self._prediction(node)
-            what = f"predicts {'class ' if self._classification else ''}{prediction}"
+            what = f"predicts {self._prefix}{prediction}"
         else:
             what = f"{node['expression_name']} {self._branch(node, 'left')}"
         text = f"{what}; {count(node['n_samples'])} samples"
@@ -845,7 +877,7 @@ class TreeDisplay(Display):
 
     def _predicts(self, node: Mapping[str, Any]) -> str:
         prediction, _, _ = self._prediction(node)
-        return f"predicts {'class ' if self._classification else ''}{prediction}"
+        return f"predicts {self._prefix}{prediction}"
 
     def _samples(self, node: Mapping[str, Any]) -> str:
         share = float(node["n_samples"]) / (float(self._nodes[0]["n_samples"]) or 1.0)
@@ -862,7 +894,7 @@ class TreeDisplay(Display):
         detail = f"{esc(self._criterion())} {impurity(node)}"
         if self._classification:
             detail = f"probability {fmt(share)} · {detail}"
-            prediction = f"class {prediction}"
+        prediction = f"{self._prefix}{prediction}"
         return _div(
             "",
             tag("h4", None, "Prediction"),
@@ -911,6 +943,8 @@ class TreeDisplay(Display):
         )
 
     def _shares(self, node: Mapping[str, Any]) -> str:
+        if self._clustering:
+            return ""
         if not self._classification:
             return _div("skl-small", f"mean value {fmt(node['value'][0])}")
         shares = [float(v) for v in node["value"]]
@@ -943,7 +977,7 @@ class TreeDisplay(Display):
             indent = "|   " * depth + "|--- "
             if node["leaf"]:
                 prediction, _, _ = self._prediction(node)
-                key = "class" if self._classification else "value"
+                key = self._prefix.strip() or "value"
                 lines.append(f"{indent}{key}: {prediction}")
             elif self.max_depth is not None and depth >= self.max_depth:
                 lines.append(f"{indent}truncated branch of {self._size(node_id)} nodes")

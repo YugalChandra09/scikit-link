@@ -142,6 +142,44 @@ a fitted [`RelationalDecisionTreeRegressor`](../api/sklink.tree#sklink.tree.Rela
 whose leaf values are steps on the log-odds scale, before the learning rate,
 so `export_text` prints its rules.
 
+## Explain one prediction
+
+`explain` lists, for each customer, the expressions that the paths of the
+sample ask about, most used first. Each comes with its signed effect on the log-odds: what the
+questions about that expression added along the paths, scaled by the learning
+rate. The baseline and the effects add up to `decision_function` exactly.
+Here, the three largest effects:
+
+```python
+from sklink.inspection import explain
+
+sample = explain(boosting, X_test.iloc[:1])[0]
+largest = sorted(sample["contributions"], key=lambda c: -abs(c["effect"][0]))
+print(f"baseline {sample['baseline'][0]:+.2f}")
+for c in largest[:3]:
+    print(f"{c['effect'][0]:+.2f}  {c['expression']} = {c['value']:.3g}")
+print(f"{len(largest)} expressions, log-odds {sample['raw'][0]:+.2f}")
+print(f"class {sample['prediction']}")
+```
+
+<!-- output -->
+```text
+baseline +0.11
+-0.96  proportion(orders[type == 'pickup']) = 0
++0.87  x_root_0 = -2
++0.68  x_root_1 = 0.698
+189 expressions, log-odds -2.47
+class 0
+```
+
+No single expression decides for this customer: the three largest effects
+pull in opposite directions, and the many others, some from the noise
+tables, each move the log-odds a little. A positive effect pushes toward the
+last class of `classes_`. With more than two classes, `effect` has one entry
+per class. For a regressor, the effects
+are in the units of the target. `ExplanationDisplay.from_estimator(boosting,
+X_test, sample=0)` draws the same explanation.
+
 ## Predict a range with quantile regression
 
 `RelationalGradientBoostingRegressor` supports the losses `"squared_error"`,

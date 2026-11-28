@@ -585,6 +585,28 @@ def test_explain_forest_aggregates_expression_use(models, mixed):
             assert c["value"] == pytest.approx(rows[i][c["expression"]])
 
 
+def test_explain_boosting_splits_the_raw_prediction(mixed):
+    """With missing values, a categorical sample feature, row subsampling and
+    early stopping, the baseline plus the effects is decision_function."""
+    db, X, targets = mixed
+    model = RelationalGradientBoostingClassifier(
+        db, **RELATIONAL, n_estimators=50, max_depth=2, subsample=0.7,
+        n_iter_no_change=3, random_state=0,
+    ).fit(X, targets["classes"])  # fmt: skip
+    X_small = head(X, 15)
+    explanations = explain(model, X_small, max_samples=None)
+    json.dumps(explanations, allow_nan=False)
+    raw = model.decision_function(X_small)
+    assert [e["prediction"] for e in explanations] == model.predict(X_small).tolist()
+    for i, explanation in enumerate(explanations):
+        effects = sum(c["effect"][0] for c in explanation["contributions"])
+        assert explanation["baseline"][0] + effects == pytest.approx(raw[i], abs=1e-9)
+        assert explanation["raw"][0] == pytest.approx(raw[i], abs=1e-12)
+        assert max(c["n_trees"] for c in explanation["contributions"]) <= (
+            model.n_estimators_
+        )
+
+
 def test_explain_needs_the_database(models, mixed):
     """INS-10: explain on a detached model raises DetachedDatabaseError."""
     _, X, _ = mixed
@@ -706,10 +728,10 @@ def test_errors(conditional):
         explain(unfitted, X)
     with pytest.raises(TypeError, match="export_text accepts"):
         export_text(RelationalRandomForestClassifier(db, **RELATIONAL))
-    # A boosting model is refused where a single tree or forest is walked, with
-    # the functions that do accept it.
+    # A boosting model is refused where a single tree is walked, with the
+    # functions that do accept it.
     with pytest.raises(TypeError, match="Gradient boosting models work with"):
-        explain(RelationalGradientBoostingClassifier(db, **RELATIONAL), X)
+        export_text(RelationalGradientBoostingClassifier(db, **RELATIONAL))
     with pytest.raises(ValueError, match="class_names"):
         export_text(tree, class_names=["only one"])
     detached = detach(tree)

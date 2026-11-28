@@ -37,7 +37,7 @@ FORESTS = (BaseRelationalForest,)
 MODELS = (BaseRelationalTree, BaseRelationalForest)
 BOOSTINGS = (BaseRelationalGradientBoosting,)
 # Models whose importances and expressions are read by name; boosting is not
-# in MODELS because explain and the tree figures walk forests or single trees.
+# in MODELS because the tree and forest figures walk forests or single trees.
 IMPORTANCE_MODELS = (*MODELS, *BOOSTINGS)
 _SEARCHES = (GridSearchCV, RandomizedSearchCV)
 
@@ -111,9 +111,10 @@ def _boosting_hint(model: Any, accepted: tuple[type, ...]) -> str:
     ):
         return ""
     return (
-        " Gradient boosting models work with aggregate_importances, "
-        "describe_expressions, export_dict, export_json and ImportanceDisplay; "
-        "each entry of their estimators_ is a RelationalDecisionTreeRegressor."
+        " Gradient boosting models work with explain, aggregate_importances, "
+        "describe_expressions, export_dict, export_json, ExplanationDisplay and "
+        "ImportanceDisplay; each entry of their estimators_ is a "
+        "RelationalDecisionTreeRegressor, which TreeDisplay draws."
     )
 
 

@@ -117,6 +117,8 @@ The path from the root to a leaf defines its cluster. Clusters are numbered
 in the order of the printout, and `labels_`, `predict` and
 `cluster_centers_` use those numbers. `min_samples_leaf` keeps a single
 unusual customer from becoming a cluster of its own.
+`TreeDisplay.from_estimator(tree)` draws the tree with one color per cluster,
+and `explain(tree, X)` gives each customer's path to its cluster.
 
 ## Which one to use
 

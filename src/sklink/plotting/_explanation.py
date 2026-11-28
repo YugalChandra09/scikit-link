@@ -41,10 +41,13 @@ class ExplanationDisplay(Display):
     For a tree, each question on the decision path of the sample is a row: the
     expression, the value computed for the sample from the database, and, for
     numeric questions, a number line with the threshold, the side the sample
-    took and the sample itself in coral. For a forest, each row is one of the
-    expressions its trees asked about, with its share of the paths and the
-    number of trees that asked. The predicted class probabilities, or the
-    predicted value, close the figure.
+    took and the sample itself in coral. For a forest or a gradient boosting
+    model, each row is one of the expressions its trees asked about, with its
+    share of the paths and the number of trees that asked; for boosting, also
+    the signed effect of the expression on the raw prediction (the log-odds of
+    the last class for two classes, the score of the predicted class for more,
+    the predicted value for a regressor). The predicted class probabilities,
+    the predicted value or the cluster close the figure.
 
     Parameters
     ----------
@@ -54,7 +57,8 @@ class ExplanationDisplay(Display):
         Class labels of a classifier, in the order of ``value``. ``None`` for a
         regressor.
     n_estimators : int or None, default=None
-        Number of trees of a forest, to read ``n_trees`` against.
+        Number of trees of a forest or a boosting model, to read ``n_trees``
+        against.
 
     Raises
     ------
@@ -114,8 +118,9 @@ class ExplanationDisplay(Display):
 
         Parameters
         ----------
-        estimator : relational tree or forest
-            A fitted relational tree or forest, a
+        estimator : relational tree, forest or gradient boosting model
+            A fitted relational tree (also a clustering tree), forest or
+            gradient boosting model, a
             :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted
             search whose ``best_estimator_`` is one. It needs its database: a
             detached model must be rebound.
@@ -133,22 +138,17 @@ class ExplanationDisplay(Display):
         ValueError
             If ``sample`` is not a position of a row of ``X``.
         TypeError
-            If ``estimator`` is not a relational tree or forest.
+            If ``estimator`` is not a relational tree, forest or gradient
+            boosting model.
         sklearn.exceptions.NotFittedError
             If it is not fitted.
         sklink.exceptions.DetachedDatabaseError
             If the model was detached from its database.
         """
         from sklink.inspection import explain
-        from sklink.inspection._common import FORESTS, MODELS, resolve
+        from sklink.inspection._common import BOOSTINGS, FORESTS, MODELS, resolve
 
-        model, _ = resolve(estimator, MODELS, "ExplanationDisplay")
-        if hasattr(model, "leaf_to_cluster_"):
-            raise TypeError(
-                "ExplanationDisplay does not draw clustering trees yet. Print "
-                "the definition of each cluster with "
-                "sklink.inspection.export_text(model)."
-            )
+        model, _ = resolve(estimator, (*MODELS, *BOOSTINGS), "ExplanationDisplay")
         n = X.shape[0] if hasattr(X, "shape") else len(X)
         given: Any = sample  # NumPy integers are accepted too.
         if (
@@ -165,13 +165,23 @@ class ExplanationDisplay(Display):
         )
         explanation = explain(estimator, row, max_samples=1)[0]
         explanation["sample"] = sample
-        classes = getattr(model, "classes_", None)
+        classes = (
+            None
+            if hasattr(model, "leaf_to_cluster_")
+            else getattr(model, "classes_", None)
+        )
         return cls(
             explanation,
             classes=None
             if classes is None
             else [c.item() if hasattr(c, "item") else c for c in classes],
-            n_estimators=len(model.estimators_) if isinstance(model, FORESTS) else None,
+            n_estimators=(
+                int(model.estimators_.size)
+                if isinstance(model, BOOSTINGS)
+                else len(model.estimators_)
+                if isinstance(model, FORESTS)
+                else None
+            ),
         )
 
     def _view(self) -> dict[str, Any]:
@@ -195,9 +205,25 @@ class ExplanationDisplay(Display):
 
     def _prediction(self) -> str:
         prediction = self.explanation["prediction"]
+        if "cluster" in self.explanation:
+            return f"cluster {self.explanation['cluster']}"
         if self.classes is None:
             return fmt(prediction)
         return f"class {label(prediction)}"
+
+    def _effect(self, item: Mapping[str, Any]) -> str:
+        """Signed effect of a boosting contribution on the raw prediction."""
+        effect = item.get("effect")
+        if effect is None:
+            return ""
+        # One entry per class for more than two classes: show the predicted
+        # one, the most probable as in predict, whatever its label.
+        values = self.explanation["value"]
+        k = max(range(len(values)), key=lambda j: values[j]) if len(effect) > 1 else 0
+        # A classifier's value holds its class probabilities; with two
+        # classes the raw prediction is the log-odds of the last one.
+        unit = " log-odds" if len(effect) == 1 and len(values) > 1 else ""
+        return f"{float(effect[k]):+.3g}{unit}"
 
     # -- drawing ----------------------------------------------------------------
     def _figure(self, uid: str) -> Figure:
@@ -449,6 +475,7 @@ class ExplanationDisplay(Display):
                 "value ",
                 tag("tspan", {"class_": "v"}, esc(truncate(value, 24))),
                 esc(trees),
+                esc(f" · {self._effect(item)}" if "effect" in item else ""),
             )
         )
         share = float(item["contribution"])
@@ -542,6 +569,7 @@ class ExplanationDisplay(Display):
                     f"  {i}. {item['expression']} = {fmt(item['value'])}: "
                     f"{percent(float(item['contribution']))} of the paths, "
                     f"{item['n_trees']} tree{'s' if item['n_trees'] != 1 else ''}"
+                    + (f", {self._effect(item)}" if "effect" in item else "")
                 )
             return "\n".join(lines)
         for i, step in enumerate(self.explanation["path"], 1):

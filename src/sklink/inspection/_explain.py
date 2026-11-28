@@ -1,4 +1,4 @@
-"""Per-sample explanations: decision paths of trees, expression use of forests."""
+"""Per-sample explanations: decision paths of trees, expression use of ensembles."""
 
 import math
 from typing import Any
@@ -8,7 +8,14 @@ from sklearn.base import is_classifier
 
 from sklink.database import DetachedDatabase
 from sklink.exceptions import DetachedDatabaseError
-from sklink.inspection._common import FORESTS, MODELS, check_int, label, resolve
+from sklink.inspection._common import (
+    BOOSTINGS,
+    FORESTS,
+    MODELS,
+    check_int,
+    label,
+    resolve,
+)
 
 __all__ = ["explain"]
 
@@ -16,14 +23,16 @@ __all__ = ["explain"]
 def explain(
     estimator: Any, X: Any, *, max_samples: int | None = 10
 ) -> list[dict[str, Any]]:
-    """Explain the predictions of a relational tree or forest for some samples.
+    """Explain the predictions of a relational tree or ensemble for some samples.
 
     For a tree, each sample gets its decision path: the questions asked from
     the root to its leaf, with the value of each expression computed for that
     sample, the threshold or categories of the question and the branch taken.
     For a forest, each sample gets the expressions its paths use across the
     trees, each weighted by the fraction of training samples that reached the
-    node, instead of one path per tree.
+    node, instead of one path per tree. A gradient boosting model gets the
+    same, and also the signed effect of each expression on its raw
+    prediction, which add up to that prediction exactly.
 
     This is the only function of scikit-link that returns values derived from
     the data, because it is asked to: the values of the samples in ``X``. It
@@ -31,8 +40,8 @@ def explain(
 
     Parameters
     ----------
-    estimator : relational tree or forest
-        A fitted relational tree or forest, a
+    estimator : relational tree, forest or gradient boosting model
+        A fitted relational tree, forest or gradient boosting model, a
         :class:`~sklearn.pipeline.Pipeline` ending with one (the previous steps
         transform ``X`` first), or a fitted search whose ``best_estimator_`` is
         one. It needs its database: a detached model must be rebound.
@@ -50,6 +59,10 @@ def explain(
         ``"value"`` (class probabilities in the order of ``classes_``, or the
         predicted value, as a list).
 
+        For a clustering tree, ``"prediction"`` and ``"cluster"`` are the
+        cluster of the sample and ``"value"`` the center of its leaf in the
+        space of ``embedding_feature_names_``.
+
         For a tree, ``"leaf"`` is the node reached and ``"path"`` lists one step
         per question, with keys ``"node"``, ``"expression"`` (canonical name),
         ``"value"`` (category labels for categorical expressions; ``None`` when
@@ -65,12 +78,26 @@ def explain(
         ``"value"``, ``"contribution"`` (fraction of the total, summing to 1)
         and ``"n_trees"`` (number of trees whose path asks about it).
 
+        For a gradient boosting model, the contributions are those of a forest,
+        and each also has ``"effect"``: what the questions about the expression
+        added to the raw prediction along the sample's paths, scaled by the
+        learning rate, one entry per tree of an iteration (per class for more
+        than two classes). The raw prediction is ``decision_function`` for a
+        classifier (the log-odds of the last class for two classes, one score
+        per class for more) and the prediction itself for a regressor.
+        ``"baseline"`` is the raw prediction before any question (the initial
+        prediction plus the mean step of each tree over its training rows), and
+        ``"baseline"`` plus the sum of the effects equals ``"raw"``, the raw
+        prediction of the sample. This is the decomposition of Saabas (2014)
+        along the decision paths.
+
     Raises
     ------
     sklink.exceptions.DetachedDatabaseError
         If the model was detached from its database.
     TypeError
-        If ``estimator`` is not a relational tree or forest.
+        If ``estimator`` is not a relational tree, forest or gradient boosting
+        model.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
@@ -87,7 +114,7 @@ def explain(
     >>> step["expression"], step["value"], step["operator"], step["threshold"]
     ('count(orders)', 5.0, '>', 2.5)
     """
-    model, before = resolve(estimator, MODELS, "explain")
+    model, before = resolve(estimator, (*MODELS, *BOOSTINGS), "explain")
     if isinstance(model.database, DetachedDatabase):
         raise DetachedDatabaseError(
             "explain evaluates expressions on the database, and this model was "
@@ -101,6 +128,8 @@ def explain(
     if isinstance(model, FORESTS):
         values = model._values(X)
         return _explain_forest(model, values)
+    if isinstance(model, BOOSTINGS):
+        return _explain_boosting(model, model._values(X))
     values = model._expression_values(X)
     return _explain_tree(model, values)
 
@@ -168,15 +197,16 @@ def _explain_tree(model: Any, values: np.ndarray) -> list[dict[str, Any]]:
                 else structure.children_right[node]
             )
         leaf_value = structure.value[node, 0, :]
-        out.append(
-            {
-                "sample": i,
-                "prediction": _prediction(model, leaf_value, node),
-                "value": [float(v) for v in leaf_value],
-                "leaf": node,
-                "path": path,
-            }
-        )
+        entry = {
+            "sample": i,
+            "prediction": _prediction(model, leaf_value, node),
+            "value": [float(v) for v in leaf_value],
+            "leaf": node,
+            "path": path,
+        }
+        if hasattr(model, "leaf_to_cluster_"):
+            entry["cluster"] = entry["prediction"]
+        out.append(entry)
     return out
 
 
@@ -217,6 +247,106 @@ def _explain_forest(model: Any, values: np.ndarray) -> list[dict[str, Any]]:
                         "value": _decoded(model, values[i], j),
                         "contribution": float(use[i, j] / total_use),
                         "n_trees": int(trees_using[i, j]),
+                    }
+                    for j in order
+                ],
+            }
+        )
+    return out
+
+
+def _expected_steps(structure: Any) -> np.ndarray:
+    """Step of every node: the mean leaf step below it, weighted by the samples.
+
+    Only the leaves of a boosting tree hold the step of the loss; a split node
+    keeps the mean negative gradient of its rows, which is on another scale
+    than the step for every loss but the squared error.
+    """
+    left, right = structure.children_left, structure.children_right
+    weight = structure.weighted_n_node_samples
+    value = np.array(structure.value[:, 0, 0], dtype=float)
+    order = [0]
+    for node in order:
+        if left[node] != -1:
+            order.extend((int(left[node]), int(right[node])))
+    for node in reversed(order):
+        if left[node] != -1:
+            a, b = left[node], right[node]
+            total = weight[a] + weight[b]
+            if total > 0:
+                value[node] = (weight[a] * value[a] + weight[b] * value[b]) / total
+    return value
+
+
+def _explain_boosting(model: Any, values: np.ndarray) -> list[dict[str, Any]]:
+    n_samples, n_expressions = values.shape
+    n_trees = model.estimators_.shape[1]
+    rate = float(model.learning_rate)
+    use = np.zeros((n_samples, n_expressions))
+    trees_using = np.zeros((n_samples, n_expressions), dtype=np.int64)
+    effect = np.zeros((n_samples, n_expressions, n_trees))
+    baseline = np.array(model._baseline, dtype=float).reshape(n_trees)
+    raw = np.tile(baseline, (n_samples, 1))
+    baseline = baseline.copy()
+    trees = zip(model.estimators_.ravel(), model._columns, strict=True)
+    for t, (tree, columns) in enumerate(trees):
+        k = t % n_trees
+        structure = tree.tree_
+        local = values[:, columns]
+        value = _expected_steps(structure)
+        # The root value is the mean step of the tree; every other node adds
+        # its difference with its parent to the expression its parent asks.
+        baseline[k] += rate * value[0]
+        parent = np.full(value.shape[0], -1)
+        inner = np.flatnonzero(structure.children_left != -1)
+        parent[structure.children_left[inner]] = inner
+        parent[structure.children_right[inner]] = inner
+        samples, nodes = structure.decision_path(local)
+        child = parent[nodes] != -1
+        samples, nodes = samples[child], nodes[child]
+        asked = columns[structure.expression[parent[nodes]]]
+        np.add.at(
+            effect[:, :, k],
+            (samples, asked),
+            rate * (value[nodes] - value[parent[nodes]]),
+        )
+        weight = structure.weighted_n_node_samples
+        np.add.at(use, (samples, asked), weight[parent[nodes]] / weight[0])
+        seen = np.zeros((n_samples, n_expressions), dtype=bool)
+        seen[samples, asked] = True
+        trees_using += seen
+        raw[:, k] += rate * value[structure.apply(local)]
+    if is_classifier(model):
+        probabilities = model._proba(raw)
+        predictions = model.classes_[np.argmax(probabilities, axis=1)]
+        outputs = probabilities
+    else:
+        predictions = raw[:, 0]
+        outputs = raw
+    out = []
+    for i in range(n_samples):
+        total_use = use[i].sum()
+        order = sorted(
+            np.flatnonzero(use[i] > 0).tolist(),
+            key=lambda j: (-use[i, j], model.expressions_[j].name),
+        )
+        prediction = predictions[i]
+        out.append(
+            {
+                "sample": i,
+                "prediction": label(prediction)
+                if is_classifier(model)
+                else float(prediction),
+                "value": [float(v) for v in outputs[i]],
+                "raw": [float(v) for v in raw[i]],
+                "baseline": [float(v) for v in baseline],
+                "contributions": [
+                    {
+                        "expression": model.expressions_[j].name,
+                        "value": _decoded(model, values[i], j),
+                        "contribution": float(use[i, j] / total_use),
+                        "n_trees": int(trees_using[i, j]),
+                        "effect": [float(v) for v in effect[i, j]],
                     }
                     for j in order
                 ],
