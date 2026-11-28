@@ -187,11 +187,12 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
         Maximum number of relationship hops of a path, in the questions and in
         the features that describe the samples.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read and that are aggregated like the
-        columns of the path's last table, such as
-        ``mean(orders.order_items.products.price)``, in the questions and in
-        the features that describe the samples (see the tree).
+        Maximum number of lookups (many-to-one steps after the last table of a path,
+        not counted by ``max_relationship_depth``) from the rows a path aggregates
+        to the columns its conditions read and that are aggregated like the columns
+        of the path's last table, such as
+        ``mean(orders.order_items.products.price)``, in the questions and in the
+        features that describe the samples (see the tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates, in the questions and in
         the features that describe the samples.

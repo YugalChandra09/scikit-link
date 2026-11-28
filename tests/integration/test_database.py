@@ -22,6 +22,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 import sklink.database._columns
 from sklink import Database, Relationship
+from sklink.engine import Population, Visibility, get_backend
 from sklink.exceptions import IntegrityError, SchemaError, SklinkWarning
 from sklink.expressions import parse
 from sklink.feature_extraction import RelationalFeaturizer
@@ -916,3 +917,87 @@ def test_stored_arrays_are_read_only_and_inputs_stay_writable():
     assert all(
         v.flags.writeable for v in database.table("orders", output="numpy").values()
     )
+
+
+def test_free_text_feeds_no_feature_unless_declared_categorical(tmp_path):
+    """Long, nearly all distinct strings (reviews) are inferred as text and feed
+    no feature, with missing values that conditions can read; repeated long
+    labels, the few long labels of a small table and declared categories, also
+    through Parquet and ``with_tables``, stay categorical."""
+    pd = pytest.importorskip("pandas")
+    n = 200
+    rng = np.random.default_rng(0)
+    words = np.array(["good", "bad", "fast", "slow", "broken", "lovely", "again"])
+    body = np.array(
+        [" ".join(rng.choice(words, 8)) + f" order {i}" for i in range(n)],
+        dtype=object,
+    )
+    product = np.array(
+        [f"Waterproof hiking boots, model {i % 4} for long trails" for i in range(n)],
+        dtype=object,
+    )
+    tables = {
+        "customers": {"customer_id": np.arange(10)},
+        "reviews": pd.DataFrame(
+            {
+                "review_id": np.arange(n),
+                "customer_id": np.arange(n) % 10,
+                "body": body,
+                "product": product,
+                "note": pd.Categorical(body),
+            }
+        ),
+    }
+    options = {
+        "primary_keys": {"customers": "customer_id", "reviews": "review_id"},
+        "relationships": [("reviews.customer_id", "customers.customer_id")],
+    }
+
+    def types(db):
+        table = db.schema.table("reviews")
+        return {c: table.column(c).semantic_type for c in ("body", "product", "note")}
+
+    db = Database(tables, **options)
+    assert types(db) == {
+        "body": "text",
+        "product": "categorical",
+        "note": "categorical",
+    }
+    names = RelationalFeaturizer(db, entity="customers", key=0)
+    names = names.fit(np.arange(10)[:, None])
+    names = names.get_feature_names_out().tolist()
+    assert any("product" in name for name in names)
+    assert not any("body" in name for name in names)
+    assert db.table("reviews", output="numpy")["body"].tolist() == body.tolist()
+
+    declared = Database(
+        tables, **options, column_types={"reviews": {"body": "categorical"}}
+    )
+    assert types(declared)["body"] == "categorical"
+    assert types(declared.with_tables(customers=tables["customers"]))["body"] == (
+        "categorical"
+    )
+    assert types(db.with_tables(customers=tables["customers"])) == types(db)
+
+    # Fewer than 100 distinct values stay labels, such as the long names of a
+    # few shipping methods that many orders reach.
+    short = {**tables, "reviews": tables["reviews"].head(20)}
+    assert types(Database(short, **options))["body"] == "categorical"
+
+    with_missing = tables["reviews"].assign(
+        body=pd.array([None, *body[1:]], dtype="string")
+    )
+    db_missing = Database({**tables, "reviews": with_missing}, **options)
+    assert types(db_missing)["body"] == "text"
+    count = parse(f"count(reviews[body == {body[1]!r}])", db.schema, entity="customers")
+    population = Population([np.arange(10)], np.zeros(10, dtype=bool))
+    with get_backend().open(db_missing) as session:
+        resolved = session.resolve_population("customers", population, Visibility())
+        block = session.evaluate([count], resolved, Visibility())
+    (values,) = block.values.values()  # noqa: PD011
+    assert values.tolist() == [0, 1] + [0] * 8
+
+    pytest.importorskip("pyarrow")
+    path = tmp_path / "reviews.parquet"
+    tables["reviews"].to_parquet(path)
+    assert types(Database({**tables, "reviews": path}, **options)) == types(db)

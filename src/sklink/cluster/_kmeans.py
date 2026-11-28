@@ -98,9 +98,10 @@ class RelationalKMeans(
     max_relationship_depth : int, default=2
         Maximum number of relationships followed from the entity table.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows of a path to the
-        columns that its category conditions read and that are aggregated
-        like the columns of the path's last table, such as
+        Maximum number of lookups (many-to-one steps after the last table of a path,
+        not counted by ``max_relationship_depth``) from the rows of a path to the
+        columns that its category conditions read and that are aggregated like the
+        columns of the path's last table, such as
         ``mean(orders.order_items.products.price)`` (see the featurizer).
     primitives : "default" or list of str, default="default"
         Aggregations to apply. ``"default"`` picks them from each column's type.

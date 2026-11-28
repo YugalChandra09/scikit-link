@@ -531,16 +531,14 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read, such as
+        Maximum number of lookups (many-to-one steps after the last table of a path)
+        from the rows a path aggregates to the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
-        lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. The columns of the looked-up tables are also
-        aggregated without conditions, such as
-        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
-        and aggregates on the last table of the path. A numeric column of a
-        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
-        cuts.
+        lookups start where ``max_relationship_depth`` stops and do not count as
+        hops of it. The columns of the looked-up tables are also aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)``. ``0`` keeps
+        conditions and aggregates on the last table of the path. A numeric column of
+        a looked-up table gets ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=2
@@ -892,16 +890,14 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read, such as
+        Maximum number of lookups (many-to-one steps after the last table of a path)
+        from the rows a path aggregates to the columns its conditions read, such as
         ``proportion(orders.order_items[products.category == 'toys'])``. These
-        lookups start where ``max_relationship_depth`` stops and do not count
-        as hops of it. The columns of the looked-up tables are also
-        aggregated without conditions, such as
-        ``mean(orders.order_items.products.price)``. ``0`` keeps conditions
-        and aggregates on the last table of the path. A numeric column of a
-        looked-up table gets ``max(2, max_condition_bins // 4)`` candidate
-        cuts.
+        lookups start where ``max_relationship_depth`` stops and do not count as
+        hops of it. The columns of the looked-up tables are also aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)``. ``0`` keeps
+        conditions and aggregates on the last table of the path. A numeric column of
+        a looked-up table gets ``max(2, max_condition_bins // 4)`` candidate cuts.
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=2

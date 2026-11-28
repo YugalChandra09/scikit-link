@@ -7,6 +7,7 @@ import threading
 import uuid
 import weakref
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -132,6 +133,14 @@ class Database:
         beyond ``2**53`` in absolute value raises unless it is declared here,
         as ``"id"`` or ``"categorical"`` to keep it exact, or as ``"numeric"``
         to accept rounding to the nearest ``float64``.
+        Strings that average 30 characters or more and are nearly all distinct (at least
+        100 distinct values and 90% of the present ones), such as reviews or
+        descriptions, are inferred as ``"text"`` and feed no feature; declare them
+        ``"categorical"`` to aggregate them as categories, or declare the type of a
+        column near those limits so that every snapshot of the data reads it the same
+        way. Columns of a categorical type (pandas ``Categorical``, Polars
+        ``Categorical`` or ``Enum``, Arrow dictionaries, also in Parquet files when
+        PyArrow is installed) stay categorical.
     exclude : mapping of str to sequence of str, default=None
         Columns that must never feed a feature.
     orphans : {"error", "warn", "ignore"}, default="error"
@@ -765,6 +774,10 @@ class Database:
                 options["exclude"][name] = excluded
             columns = {c: self._storage[name][c] for c in kept}
             for column, raw in read_table(given, name).items():
+                stored = self._storage[name].get(column)
+                if stored is not None and stored.semantic_type == "categorical":
+                    # A column passed through keeps reading as categories.
+                    raw = replace(raw, declared_categorical=True)
                 encoded = encode_column(column, raw, types.get(column), name)
                 if len(encoded.values) != self._n_rows[name]:
                     raise SchemaError(
@@ -848,8 +861,13 @@ class Database:
         out: dict[str, RawColumn] = {}
         for column, values in self._export_table(name).items():
             raw = _raw_from_array(column, values)
-            timezone = self._storage[name][column].timezone
-            out[column] = RawColumn(raw.values, raw.missing, raw.hint, timezone)
+            stored = self._storage[name][column]
+            # String categories are not read again as free text (categories
+            # of numbers or booleans still come back as those types).
+            declared = stored.semantic_type == "categorical"
+            out[column] = RawColumn(
+                raw.values, raw.missing, raw.hint, stored.timezone, declared
+            )
         return out
 
     def _column(self, table: str, column: str) -> ColumnData:

@@ -75,17 +75,16 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
     max_relationship_depth : int, default=2
         Maximum number of relationships followed from the entity table.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows of a path to the
-        columns that its category conditions read, such as
-        ``count(orders.order_items[products.category == 'toys'])``, and that
+        Maximum number of lookups (many-to-one steps after the last table of a path)
+        from the rows of a path to the columns that its category conditions read,
+        such as ``count(orders.order_items[products.category == 'toys'])``, and that
         are aggregated like the columns of the path's last table, such as
-        ``mean(orders.order_items.products.price)``. These
-        lookups reach one row per row and do not count towards
-        ``max_relationship_depth``. They continue only the paths of exactly
-        ``max_relationship_depth`` hops, since shorter paths already reach
-        those tables, and never reach the entity table unless
-        ``allow_reverse_paths=True``. ``0`` keeps conditions on the last table
-        of the path.
+        ``mean(orders.order_items.products.price)``. These lookups reach one row per
+        row and do not count towards ``max_relationship_depth``. They continue only
+        the paths of exactly ``max_relationship_depth`` hops, since shorter paths
+        already reach those tables, and never reach the entity table unless
+        ``allow_reverse_paths=True``. ``0`` keeps conditions on the last table of
+        the path.
     primitives : "default" or list of str, default="default"
         Aggregations to apply. ``"default"`` picks them from each column's type;
         in temporal mode, numeric columns of tables with a time column also get

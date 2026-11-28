@@ -7,7 +7,7 @@ read through narwhals, so none of them is imported unless the user passes one.
 
 import os
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,11 @@ class RawColumn:
     missing: np.ndarray
     hint: str  # "numeric", "boolean", "datetime", "categorical", "object"
     timezone: str | None = None
+    #: The values are known categories, so they are never read as free text:
+    #: a categorical input type (pandas ``Categorical``, Polars ``Categorical``
+    #: or ``Enum``, Arrow dictionaries, also in Parquet files) or a column
+    #: stored as categorical that is read again.
+    declared_categorical: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -161,6 +166,7 @@ class _ParquetColumns(_LazyColumns):
             else _OBJECT_VALUE_BYTES
             for name, kind in zip(names, relation.types, strict=True)
         }
+        self._declared = _dictionary_columns(self._file)
         self._pending: dict[str, RawColumn] = {}
         self._unread = list(names)
         super().__init__(names, self._take)
@@ -189,11 +195,33 @@ class _ParquetColumns(_LazyColumns):
             array = arrays.pop(column)
             # DuckDB returns masked arrays for columns with nulls; np.asarray
             # would drop the mask and turn every null into an arbitrary value.
-            self._pending[column] = _raw_from_array(
+            raw = _raw_from_array(
                 column,
                 array if isinstance(array, np.ma.MaskedArray) else np.asarray(array),
             )
+            if column in self._declared:
+                raw = replace(raw, declared_categorical=True)
+            self._pending[column] = raw
         return self._pending.pop(name)
+
+
+def _dictionary_columns(file: str) -> frozenset[str]:
+    """Columns that the Arrow schema of a Parquet file stores as categories.
+
+    pandas ``Categorical`` and Polars ``Categorical`` or ``Enum`` columns are
+    written as Arrow dictionaries; DuckDB reads them as plain strings, so the
+    schema is read with PyArrow when it is installed.
+    """
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+    except ImportError:
+        return frozenset()
+    try:
+        schema = pq.read_schema(file)
+    except (OSError, pa.ArrowException):
+        return frozenset()
+    return frozenset(f.name for f in schema if pa.types.is_dictionary(f.type))
 
 
 # DuckDB types read as fixed-width NumPy arrays; any other (strings, lists,
@@ -304,14 +332,17 @@ def _frame_column(nw: Any, column: str, series: Any) -> RawColumn:
         values = series.fill_null(0).to_numpy()
         return RawColumn(np.asarray(values), missing, "numeric")
     if dtype in (nw.String, nw.Categorical, nw.Enum):
-        return RawColumn(np.asarray(values, dtype=object), missing, "categorical")
+        declared = dtype in (nw.Categorical, nw.Enum)
+        return RawColumn(
+            np.asarray(values, dtype=object), missing, "categorical", None, declared
+        )
     if dtype == nw.Boolean:
         out = np.zeros(len(missing), dtype=bool)
         present = ~missing
         out[present] = np.asarray(values, dtype=object)[present].astype(bool)
         return RawColumn(out, missing, "boolean")
     raw = _raw_from_array(column, values)
-    return RawColumn(raw.values, raw.missing | missing, raw.hint)
+    return replace(raw, missing=raw.missing | missing)
 
 
 def read_table(table: Any, name: str) -> Mapping[str, RawColumn]:
@@ -361,6 +392,41 @@ def _object_kind(name: str, values: np.ndarray, missing: np.ndarray) -> str:
             "Convert it to a single type before building the Database."
         )
     return kinds.pop()
+
+
+# Free text: strings that are long on average and nearly all distinct, such as
+# reviews, descriptions or messages. As categories they would each name about
+# one row, so they would only add slow features that cannot generalize.
+# The thresholds sit far from labels (short or repeated) and from text (long
+# and nearly always distinct), so that tables of other sizes or later
+# snapshots of the same data infer the same type.
+# A floor on the distinct values keeps the labels of small tables, such as
+# a few shipping methods that many orders reach, categorical.
+_TEXT_SAMPLE = 1000
+_TEXT_MIN_LENGTH = 30
+_TEXT_MIN_DISTINCT = 0.9
+_TEXT_MIN_VALUES = 100
+
+
+def _is_free_text(values: np.ndarray, missing: np.ndarray) -> bool:
+    """Whether present string values read as free text rather than categories.
+
+    Free text averages ``_TEXT_MIN_LENGTH`` characters or more and has at
+    least ``_TEXT_MIN_VALUES`` distinct values, ``_TEXT_MIN_DISTINCT`` of the
+    present ones.
+
+    The mean length comes from an evenly spaced sample, so that short labels
+    cost little; only long values are counted in full.
+    """
+    present = np.flatnonzero(~missing)
+    if len(present) < _TEXT_MIN_VALUES:
+        return False
+    at = np.linspace(0, len(present) - 1, min(len(present), _TEXT_SAMPLE))
+    sample = values[present[at.astype(np.int64)]]
+    if np.mean([len(value) for value in sample]) < _TEXT_MIN_LENGTH:
+        return False
+    distinct = len(set(values[present].tolist()))
+    return distinct >= max(_TEXT_MIN_VALUES, _TEXT_MIN_DISTINCT * len(present))
 
 
 def _datetime_ns(name: str, values: np.ndarray) -> npt.NDArray[np.int64]:
@@ -471,13 +537,24 @@ def encode_column(
             integral = all(isinstance(v, int | np.integer) for v in present)
             physical = "int64" if integral else "float64"
     target = semantic_type or hint
+    if (
+        semantic_type is None
+        and target == "categorical"
+        and not raw.declared_categorical
+        and values.dtype.kind == "O"
+        and _is_free_text(values, missing)
+    ):
+        target = "text"
     if target == "id":
         keys = normalize_key_values(name, raw)
         return ColumnData(name, "id", keys, missing, str(keys.dtype))
     if target == "text":
-        return ColumnData(
-            name, "text", np.asarray(values, dtype=object), missing, physical
-        )
+        text = np.asarray(values, dtype=object)
+        if missing.any():
+            # One marker for missing values, whatever the input used (NA, NaN).
+            text = text.copy()
+            text[missing] = None
+        return ColumnData(name, "text", text, missing, physical)
     if target in {"numeric", "boolean"}:
         if hint not in {"numeric", "boolean"}:
             raise SchemaError(

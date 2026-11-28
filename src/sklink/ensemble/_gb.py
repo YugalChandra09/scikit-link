@@ -1013,10 +1013,11 @@ class RelationalGradientBoostingClassifier(
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read and that are aggregated without
-        conditions, such as ``mean(orders.order_items.products.price)`` (see
-        the tree).
+        Maximum number of lookups (many-to-one steps after the last table of a path,
+        not counted by ``max_relationship_depth``) from the rows a path aggregates
+        to the columns its conditions read and that are aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)`` (see the
+        tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=2
@@ -1478,10 +1479,11 @@ class RelationalGradientBoostingRegressor(
     max_relationship_depth : int, default=2
         Maximum number of relationship hops of a path.
     max_lookup_depth : int, default=1
-        Maximum number of many-to-one hops from the rows a path aggregates to
-        the columns its conditions read and that are aggregated without
-        conditions, such as ``mean(orders.order_items.products.price)`` (see
-        the tree).
+        Maximum number of lookups (many-to-one steps after the last table of a path,
+        not counted by ``max_relationship_depth``) from the rows a path aggregates
+        to the columns its conditions read and that are aggregated without
+        conditions, such as ``mean(orders.order_items.products.price)`` (see the
+        tree).
     primitives : "default" or sequence of str, default="default"
         Primitives of the unconditioned aggregates.
     max_conditions : int, default=2

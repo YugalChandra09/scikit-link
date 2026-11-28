@@ -148,7 +148,14 @@ print(db.describe()["tables"]["customers"]["columns"])
 ```
 
 The semantic types are `numeric`, `categorical`, `boolean`, `datetime`, `text`
-and `id`. Keys are always `id` and are never aggregated as numbers.
+and `id`. Keys are always `id` and are never aggregated as numbers. Free text,
+such as reviews or descriptions, is inferred as `text` and feeds no feature: a
+string column whose values average 30 characters or more and are nearly all
+distinct (at least 100 distinct values and 90% of the present ones), where each
+value would be a category of about one row.
+Declare such a column `categorical` in `column_types` to aggregate it anyway,
+and declare the type of any column near those limits, so that a model fitted on
+one snapshot of the data can be used on the next.
 
 ## Orphan rows
 
