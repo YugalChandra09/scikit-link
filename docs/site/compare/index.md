@@ -1,5 +1,5 @@
 ---
-title: scikit-link vs Featuretools, getML, skrub and relational deep learning
+title: scikit-link vs Featuretools, getML and skrub
 description: How scikit-link relates to other Python tools for machine learning on multiple tables, and when to use each one.
 date: 2026-11-27
 pageClass: wide-page

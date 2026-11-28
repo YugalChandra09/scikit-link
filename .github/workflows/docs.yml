@@ -18,6 +18,10 @@ on:
         description: Release tag to freeze, such as v0.1.0
         required: true
         type: string
+    secrets:
+      INDEXNOW_KEY:
+        description: Key for IndexNow submissions; without it nothing is submitted
+        required: false
   pull_request:
     paths:
       - "docs/**"

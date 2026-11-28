@@ -99,7 +99,7 @@ const approaches = [
           </svg>
         </div>
         <div class="copy">
-          <h4>{{ a.name }}</h4>
+          <h3>{{ a.name }}</h3>
           <p class="example">{{ a.example }}</p>
           <p class="text">{{ a.text }}</p>
         </div>
@@ -157,7 +157,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .graph .msg { animation: none; } }
 
 .copy { display: grid; align-content: start; gap: .35rem; padding: 1rem 1.1rem 1.15rem; }
-h4 { margin: .1rem 0 0; font: 400 1.45rem/1.1 var(--sl-display); color: var(--sl-ink); }
+h3 { margin: .1rem 0 0; font: 400 1.45rem/1.1 var(--sl-display); color: var(--sl-ink); }
 .example { margin: 0 !important; color: var(--vp-c-text-3); font-size: .78rem; line-height: 1.4 !important; }
 .text { margin: .35rem 0 .2rem !important; color: var(--vp-c-text-2); font-size: .86rem; line-height: 1.55; }
 figcaption { margin-top: .9rem; color: var(--vp-c-text-2); font-size: .85rem; }

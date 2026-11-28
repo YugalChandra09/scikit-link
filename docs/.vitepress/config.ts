@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
-import { releaseVersions } from '../scripts/versions.mjs'
+import { latestRelease, releaseVersions } from '../scripts/versions.mjs'
 
 // One VitePress project, several builds. DOCS_VERSION selects what is built:
 //   root    landing page and blog, from site/, published at /
@@ -123,24 +123,72 @@ const analyticsHead: HeadConfig[] = GA_TAG
     ]
   : []
 
+// What an assistant should know first about the project (llms.txt).
+const LLMS_DETAILS = [
+  'scikit-link (import sklink) is an open-source Python library, MIT licensed, for supervised machine learning',
+  'when the data is in several tables linked by keys, such as customers, orders and products. It follows the',
+  'scikit-learn API: RelationalFeaturizer turns related tables into columns for any estimator, and',
+  'RelationalDecisionTreeClassifier/Regressor and RelationalRandomForestClassifier/Regressor learn aggregates and',
+  'conditions on the related rows while they fit, such as count(orders[type == "express"]). Per-sample cutoff',
+  'dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or',
+  'a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation.',
+  latestRelease()
+    ? `Install with pip install scikit-link. Source: ${REPOSITORY}`
+    : `No release on PyPI yet; install from ${REPOSITORY}`,
+].join(' ')
+const LATEST = latestRelease() // such as '0.1.0', or undefined before the first release
+const PYPI = 'https://pypi.org/project/scikit-link/'
+const AUTHOR = { '@type': 'Person', name: 'Rodrigo Arenas', url: 'https://rodrigo-arenas.com' }
+// The project itself, for search engines and assistants: on the home page only.
 const softwareJsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareSourceCode',
-  name: 'scikit-link',
-  description: DESCRIPTION,
-  url: `${SITE}/`,
-  codeRepository: REPOSITORY,
-  programmingLanguage: 'Python',
-  keywords: [
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE}/#website`,
+      name: 'scikit-link',
+      url: `${SITE}/`,
+      description: DESCRIPTION,
+      inLanguage: 'en',
+      publisher: AUTHOR,
+    },
+    {
+      '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
+      '@id': `${SITE}/#software`,
+      name: 'scikit-link',
+      alternateName: 'sklink',
+      description: DESCRIPTION,
+      url: `${SITE}/`,
+      codeRepository: REPOSITORY,
+      programmingLanguage: 'Python',
+      runtimePlatform: 'Python 3',
+      applicationCategory: 'DeveloperApplication',
+      applicationSubCategory: 'Machine learning library',
+      operatingSystem: 'Windows, macOS, Linux',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      ...(LATEST
+        ? { softwareVersion: LATEST, version: LATEST, downloadUrl: PYPI, installUrl: PYPI, sameAs: [REPOSITORY, PYPI] }
+        : { sameAs: [REPOSITORY] }),
+      documentation: DOCS_HOME,
+      license: 'https://opensource.org/license/mit',
+      author: AUTHOR,
+      keywords: [
     'relational machine learning',
     'multi-table machine learning',
     'scikit-learn',
     'feature engineering',
     'deep feature synthesis',
-    'relational decision tree',
-  ].join(', '),
-  license: 'https://opensource.org/license/mit',
-  author: { '@type': 'Person', name: 'Rodrigo Arenas', url: 'https://rodrigo-arenas.com' },
+        'relational decision tree',
+        'automated feature engineering',
+        'featuretools alternative',
+      ].join(', '),
+    },
+  ],
+}
+
+function pageTitle(title: string, suffix: string) {
+  return /scikit-link/i.test(title) || (title + suffix).length > 60 ? title : title + suffix
 }
 
 function pagePath(relativePath: string) {
@@ -236,9 +284,6 @@ export default defineConfig({
     ['meta', { property: 'og:image:height', content: '630' }],
     ['meta', { property: 'og:image:alt', content: 'scikit-link: machine learning on multiple related tables, with the scikit-learn API.' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ...(IS_ROOT
-      ? ([['script', { type: 'application/ld+json' }, JSON.stringify(softwareJsonLd)]] as HeadConfig[])
-      : []),
     // The development banner is known at build time: reserve its space before paint.
     ...(VERSION === 'dev'
       ? ([['script', {}, "document.documentElement.classList.add('has-version-banner')"]] as HeadConfig[])
@@ -249,7 +294,7 @@ export default defineConfig({
   transformHead({ pageData }) {
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
     const path = pagePath(pageData.relativePath)
-    const title = pageData.title ? `${pageData.title} | scikit-link` : 'scikit-link'
+    const title = pageData.title ? pageTitle(pageData.title, ' | scikit-link') : 'scikit-link'
     const head: HeadConfig[] = [
       ['link', { rel: 'canonical', href: `${SITE}${CANONICAL_BASE}${path}` }],
       ['meta', { property: 'og:url', content: `${SITE}${CANONICAL_BASE}${path}` }],
@@ -259,7 +304,17 @@ export default defineConfig({
     ]
     const jsonLd = articleJsonLd(pageData, path)
     if (jsonLd) head.push(['script', { type: 'application/ld+json' }, JSON.stringify(jsonLd)])
+    if (IS_ROOT && path === '') head.push(['script', { type: 'application/ld+json' }, JSON.stringify(softwareJsonLd)])
     return head
+  },
+
+  // Search results cut titles near 60 characters: a title that already names
+  // the project, or that would pass 60 with the suffix, goes without it.
+  transformPageData(pageData) {
+    const suffix = IN_SITEMAP ? ' | scikit-link' : ` | scikit-link ${VERSION}`
+    if (pageData.title && pageData.titleTemplate === undefined && pageTitle(pageData.title, suffix) === pageData.title) {
+      pageData.titleTemplate = false
+    }
   },
 
   themeConfig: {
@@ -315,7 +370,17 @@ export default defineConfig({
     // site with its tutorial posts, the stable docs, and the development docs
     // until a release exists.
     plugins: IS_ROOT || VERSION === 'stable' || (VERSION === 'dev' && !released.length)
-      ? [llmstxt({ excludeBlog: !IS_ROOT })]
+      ? [
+          llmstxt({
+            excludeBlog: !IS_ROOT,
+            title: IS_ROOT ? 'scikit-link' : 'scikit-link documentation',
+            description: DESCRIPTION,
+            details: LLMS_DETAILS,
+            customLLMsTxtTemplate: IS_ROOT
+              ? `# {title}\n\n{description}\n\n{details}\n\n## Documentation\n\n- [Documentation index](${DOCS_HOME}llms.txt): every page of the user guide and API reference\n- [Full documentation](${DOCS_HOME}llms-full.txt): all documentation pages in one file\n\n## Site\n\n{toc}`
+              : '# {title}\n\n{description}\n\n{details}\n\n## Pages\n\n{toc}',
+          }),
+        ]
       : [],
   },
 })

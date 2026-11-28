@@ -2,18 +2,29 @@
 // Pre-releases (a, b, rc, dev) do not get their own documentation version.
 import { execFileSync } from 'node:child_process'
 
-export function releaseVersions() {
+function finalReleases() {
   let tags = ''
   try {
     tags = execFileSync('git', ['tag', '--list', 'v*'], { encoding: 'utf8' })
   } catch {
     return []
   }
+  return tags
+    .split(/\r?\n/)
+    .map((tag) => /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag.trim()))
+    .filter(Boolean)
+    .map((match) => match.slice(1, 4).map(Number))
+}
+
+// The newest final release, such as '0.1.0', or undefined before the first one.
+export function latestRelease() {
+  const [newest] = finalReleases().sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])
+  return newest?.join('.')
+}
+
+export function releaseVersions() {
   const minors = new Set()
-  for (const tag of tags.split(/\r?\n/)) {
-    const match = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag.trim())
-    if (match) minors.add(`${match[1]}.${match[2]}`)
-  }
+  for (const [major, minor] of finalReleases()) minors.add(`${major}.${minor}`)
   const key = (version) => version.split('.').map(Number)
   return [...minors].sort((a, b) => {
     const [a1, a2] = key(a)

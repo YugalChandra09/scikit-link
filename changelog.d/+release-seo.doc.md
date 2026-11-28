@@ -1,0 +1,1 @@
+The site now describes the project with WebSite and SoftwareApplication structured data, keeps titles under 60 characters, and gives llms.txt a summary and links to the documentation. A release check switches install commands and documentation links to the released package.

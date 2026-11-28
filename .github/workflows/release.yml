@@ -28,6 +28,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false # release builds start clean
+      - name: Check that the README and docs describe a released package
+        run: python3 tools/prepare_release.py --check
       - run: uv run --locked nox -s build
       - name: Check that the version matches the release tag
         shell: bash
@@ -125,3 +127,6 @@ jobs:
     uses: $/.github/workflows/docs.yml
     with:
       tag: ${{ github.event.release.tag_name }}
+    secrets:
+      # Tells search engines about the new stable pages.
+      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}

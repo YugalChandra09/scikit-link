@@ -1,6 +1,6 @@
 ---
 title: What is relational machine learning?
-description: Relational machine learning trains models on several tables linked by keys, such as customers and their orders, instead of a single flat table. A practical introduction for scikit-learn users.
+description: Relational machine learning trains models on tables linked by keys, such as customers and their orders, not one flat table. A primer for scikit-learn users.
 date: 2026-11-27
 ---
 

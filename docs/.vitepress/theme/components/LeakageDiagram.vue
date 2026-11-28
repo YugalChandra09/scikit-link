@@ -8,7 +8,7 @@ const test = new Set(['c05', 'c06'])
   <figure class="leakage">
     <div class="panels">
       <section class="panel bad">
-        <h4><span class="badge">✕</span> Feature catalog fitted before splitting</h4>
+        <h3><span class="badge">✕</span> Feature catalog fitted before splitting</h3>
         <div class="rows">
           <span v-for="c in customers" :key="c" :class="['row', test.has(c) ? 'test' : 'train']">{{ c }}</span>
         </div>
@@ -16,7 +16,7 @@ const test = new Set(['c05', 'c06'])
         <p>A category seen only for c05 or c06 can enter the catalog used for evaluation.</p>
       </section>
       <section class="panel good">
-        <h4><span class="badge">✓</span> Feature catalog fitted on the training fold</h4>
+        <h3><span class="badge">✓</span> Feature catalog fitted on the training fold</h3>
         <div class="rows">
           <span v-for="c in customers.filter(c => !test.has(c))" :key="c" class="row train">{{ c }}</span>
         </div>
@@ -33,7 +33,7 @@ const test = new Set(['c05', 'c06'])
 .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .panel { padding: 1.1rem; border: 1px solid var(--vp-c-divider); border-radius: 12px; }
 .panel.good { border-color: color-mix(in srgb, var(--sl-pattern) 60%, transparent); background: color-mix(in srgb, var(--sl-pattern) 6%, var(--vp-c-bg)); }
-h4 { display: flex; gap: .55rem; align-items: center; margin: 0 0 1rem; font-size: .95rem; font-weight: 600; color: var(--sl-ink); }
+h3 { display: flex; gap: .55rem; align-items: center; margin: 0 0 1rem; font-size: .95rem; font-weight: 600; color: var(--sl-ink); }
 .badge { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-size: .75rem; color: var(--sl-paper); background: var(--vp-c-danger-1); flex: none; }
 .good .badge { background: var(--sl-pattern); }
 .rows { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35rem; }

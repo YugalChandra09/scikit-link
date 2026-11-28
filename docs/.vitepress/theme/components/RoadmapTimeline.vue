@@ -31,7 +31,7 @@ const milestones = [
         <span class="version">{{ m.phase }}</span>
         <span class="status">{{ m.status }}</span>
       </div>
-      <h3>{{ m.title }}</h3>
+      <h2>{{ m.title }}</h2>
       <ul class="items">
         <li v-for="item in m.items" :key="item">{{ item }}</li>
       </ul>
@@ -50,7 +50,7 @@ const milestones = [
 .version { font: 700 .74rem/1 var(--vp-font-family-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--sl-ink); }
 .status { padding: .22rem .55rem; border-radius: 999px; background: var(--vp-c-bg-soft); color: var(--vp-c-text-2); font-size: .7rem; font-weight: 600; }
 .current .status { background: color-mix(in srgb, var(--sl-sample) 16%, transparent); color: var(--sl-sample); }
-h3 { margin: .7rem 0 .6rem !important; padding: 0 !important; border: 0 !important; font: 400 1.6rem/1.15 var(--sl-display) !important; color: var(--sl-ink); }
+h2 { margin: .7rem 0 .6rem !important; padding: 0 !important; border: 0 !important; font: 400 1.6rem/1.15 var(--sl-display) !important; color: var(--sl-ink); }
 .items { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .4rem 1.2rem; }
 .items li { position: relative; margin: 0; padding-left: 1.1rem; color: var(--vp-c-text-2); font-size: .88rem; line-height: 1.5; }
 .items li::before { content: ''; position: absolute; left: 0; top: .55em; width: .4rem; height: .4rem; border-radius: 2px; background: var(--sl-pattern); }

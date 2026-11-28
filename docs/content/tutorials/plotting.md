@@ -3,6 +3,16 @@ title: "Plot schemas, trees, forests and predictions"
 description: "Draw what a relational model reads, learns and predicts with sklink.plotting: schema, tree, split search, one prediction, importances, forest and temporal splits."
 ---
 
+<script setup>
+import plotSchema from './figures/plot-schema.svg?url'
+import plotTree from './figures/plot-tree.svg?url'
+import plotSearch from './figures/plot-search.svg?url'
+import plotExplanation from './figures/plot-explanation.svg?url'
+import plotImportance from './figures/plot-importance.svg?url'
+import plotForest from './figures/plot-forest.svg?url'
+import plotCutoffs from './figures/plot-cutoffs.svg?url'
+</script>
+
 # Plot schemas, trees, forests and predictions
 
 **`sklink.plotting` draws a database, a fitted model or one prediction with
@@ -54,7 +64,7 @@ schema = SchemaDisplay.from_estimator(tree, y_train)
 schema.save("plot-schema.svg")
 ```
 
-<a href="./figures/plot-schema.svg"><img src="./figures/plot-schema.svg" alt="Schema of the shop: customers, orders, order items and products. Dots mark the customer and order columns the tree reads; histograms show how many orders each customer has."></a>
+<a :href="plotSchema"><img :src="plotSchema" alt="Schema of the shop: customers, orders, order items and products. Dots mark the customer and order columns the tree reads; histograms show how many orders each customer has."></a>
 
 Before fitting anything, `SchemaDisplay.from_database(db, entity="customers")`
 draws the same tables without the model's marks: a quick check that the keys
@@ -73,7 +83,7 @@ view = TreeDisplay.from_estimator(tree, X_test.iloc[[0]])
 view.save("plot-tree.svg")
 ```
 
-<a href="./figures/plot-tree.svg"><img src="./figures/plot-tree.svg" alt="A relational decision tree of depth three. The first question is the mean amount of express orders; the path of one customer runs through three questions to a leaf of class 0."></a>
+<a :href="plotTree"><img :src="plotTree" alt="A relational decision tree of depth three. The first question is the mean amount of express orders; the path of one customer runs through three questions to a leaf of class 0."></a>
 
 In a notebook, clicking a node opens its detail. `max_depth` (default 4)
 limits how many levels are drawn, which keeps large trees readable.
@@ -137,7 +147,7 @@ node 0 (depth 0, 300 samples): 5 best questions recorded
 Every recorded question filters the rows it aggregates
 ```
 
-<a href="./figures/plot-search.svg"><img src="./figures/plot-search.svg" alt="The five best questions scored at the root, the chosen one first, with the impurity decrease of each."></a>
+<a :href="plotSearch"><img :src="plotSearch" alt="The five best questions scored at the root, the chosen one first, with the impurity decrease of each."></a>
 
 ## Why one sample got its prediction
 
@@ -161,7 +171,7 @@ sample 0: class 0
   3. sum(orders.amount[noise_child_2 > -0.206]) = 613.8 <= 1300, goes left
 ```
 
-<a href="./figures/plot-explanation.svg"><img src="./figures/plot-explanation.svg" alt="Three questions on number lines, each with the threshold and the value of the first test customer."></a>
+<a :href="plotExplanation"><img :src="plotExplanation" alt="Three questions on number lines, each with the threshold and the value of the first test customer."></a>
 
 For a forest, the same display shows how much each expression moved the
 prediction, summed over the trees.
@@ -179,7 +189,7 @@ importance = ImportanceDisplay.from_estimator(tree)
 importance.save("plot-importance.svg")
 ```
 
-<a href="./figures/plot-importance.svg"><img src="./figures/plot-importance.svg" alt="Flows of importance from tables to columns to primitives."></a>
+<a :href="plotImportance"><img :src="plotImportance" alt="Flows of importance from tables to columns to primitives."></a>
 
 ## How a forest fitted
 
@@ -200,7 +210,7 @@ forest_view = ForestDisplay.from_estimator(
 forest_view.save("plot-forest.svg")
 ```
 
-<a href="./figures/plot-forest.svg"><img src="./figures/plot-forest.svg" alt="Out-of-bag and test accuracy by number of trees, the number of leaves per tree, and which expressions each of the 50 trees asks."></a>
+<a :href="plotForest"><img :src="plotForest" alt="Out-of-bag and test accuracy by number of trees, the number of leaves per tree, and which expressions each of the 50 trees asks."></a>
 
 The out-of-bag curve needs the training data (`X_train`, `y_train`); the test
 curve needs `X_test` and `y_test`. Both are optional.
@@ -233,7 +243,7 @@ TemporalCutoffSplit(n_splits=3, gap='30D'): 3 splits over 6 cutoffs, gap 30 days
   split 3: train 2024-03-31 to 2025-03-26 (1,000 rows) · test 2025-06-24 (200 rows)
 ```
 
-<a href="./figures/plot-cutoffs.svg"><img src="./figures/plot-cutoffs.svg" alt="Three temporal splits over six cutoff dates: each trains on earlier cutoffs and tests on a later one, 30 days apart."></a>
+<a :href="plotCutoffs"><img :src="plotCutoffs" alt="Three temporal splits over six cutoff dates: each trains on earlier cutoffs and tests on a later one, 30 days apart."></a>
 
 ## Watch a fit while it runs
 
