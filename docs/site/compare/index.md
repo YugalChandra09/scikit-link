@@ -20,6 +20,17 @@ to try it.
 
 <CompareMatrix />
 
+<llm-only>
+
+| | scikit-link | Featuretools | getML community | skrub |
+|---|---|---|---|---|
+| scikit-learn estimator API | Yes | Partial | No | Yes |
+| Learns conditions inside aggregations | Yes | No | No | No |
+| Native relational trees and forests | Yes | No | No | No |
+| Windows and macOS without Docker | Yes | Yes | No | Yes |
+
+</llm-only>
+
 ## Featuretools
 
 Featuretools uses Deep Feature Synthesis to compose aggregations and
