@@ -1,8 +1,8 @@
 """Relational machine learning on multi-table data, compatible with scikit-learn."""
 
 from sklink._config import config_context, get_config, set_config
+from sklink._metadata import __version__
 from sklink._show_versions import show_versions
-from sklink._version import __version__
 from sklink.database import Database, Relationship, Schema, detach, rebind
 
 __all__ = [

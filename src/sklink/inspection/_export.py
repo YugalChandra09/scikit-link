@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 from sklearn.base import is_classifier
 
-from sklink._version import __version__
+from sklink._metadata import __version__
 from sklink.inspection._common import (
     FORESTS,
     MODELS,
