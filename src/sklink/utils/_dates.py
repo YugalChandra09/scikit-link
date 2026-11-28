@@ -9,12 +9,53 @@ grammar, read by :func:`parse_duration`.
 
 import datetime as dt
 import re
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["objects_to_datetime", "parse_duration"]
+__all__ = ["objects_to_datetime", "parse_duration", "to_nanoseconds"]
+
+
+#: Units at least as fine as nanoseconds: casting them to nanoseconds cannot
+#: overflow, since their range is narrower.
+_SUBNANOSECOND = frozenset({"ns", "ps", "fs", "as"})
+
+
+@overload
+def to_nanoseconds(values: NDArray[Any]) -> NDArray[Any]: ...
+@overload
+def to_nanoseconds(values: np.timedelta64) -> np.timedelta64: ...
+def to_nanoseconds(values: Any) -> Any:
+    """Cast ``datetime64`` or ``timedelta64`` values to nanoseconds.
+
+    numpy before 2.4 wraps values that nanoseconds cannot hold (beyond about
+    292 years from 1970) into wrong ones without a warning; later versions
+    raise. This raises :class:`OverflowError` on every supported numpy, so the
+    callers can refuse the value with their own message.
+
+    Parameters
+    ----------
+    values : numpy.datetime64, numpy.timedelta64 or ndarray of either
+        The values; ``NaT`` stays ``NaT``.
+
+    Returns
+    -------
+    values : same type as ``values``, in nanoseconds
+
+    Raises
+    ------
+    OverflowError
+        If a value falls outside what nanoseconds hold.
+    """
+    array = np.asarray(values)
+    target = "datetime64[ns]" if array.dtype.kind == "M" else "timedelta64[ns]"
+    result = array.astype(target)  # numpy >= 2.4 raises here
+    if np.datetime_data(array.dtype)[0] not in _SUBNANOSECOND:
+        present = ~np.isnat(array)
+        if not np.array_equal(result[present].astype(array.dtype), array[present]):
+            raise OverflowError("Overflow when converting between datetime64 units")
+    return result if isinstance(values, np.ndarray) else result[()]
 
 
 def _is_missing(value: Any) -> bool:
@@ -84,6 +125,10 @@ _UNITS: dict[str, _Unit] = {
     "us": "us",
     "ns": "ns",
 }
+_NANOSECONDS = {
+    unit: int(np.timedelta64(1, unit).astype("timedelta64[ns]").astype(np.int64))
+    for unit in set(_UNITS.values())
+}
 _DURATION_SYNTAX = re.compile(r"(?:\d+\s*[A-Za-z]+\s*)+")
 _DURATION_PART = re.compile(r"(\d+)\s*([A-Za-z]+)")
 
@@ -110,7 +155,8 @@ def parse_duration(name: str, text: str) -> np.timedelta64:
     Raises
     ------
     ValueError
-        If the text does not follow the grammar or uses an unknown unit.
+        If the text does not follow the grammar, uses an unknown unit or is
+        longer than about 292 years.
     """
     body = text.strip()
     negative = body.startswith("-")
@@ -121,7 +167,7 @@ def parse_duration(name: str, text: str) -> np.timedelta64:
             f"{name}={text!r} is not a duration. Use an integer and a unit, such "
             "as '30D' or '12h', with units W, D, h, min, s, ms, us or ns."
         )
-    total = np.timedelta64(0, "ns")
+    total = 0
     for count, unit in _DURATION_PART.findall(body):
         key = unit if unit in ("ms", "us", "ns", "min") else unit.lower()
         if unit == "m":
@@ -134,5 +180,9 @@ def parse_duration(name: str, text: str) -> np.timedelta64:
                 f"{name}={text!r} uses the unknown unit {unit!r}. Use W, D, h, min, "
                 "s, ms, us or ns; months and years have no fixed length."
             )
-        total = total + np.timedelta64(int(count), _UNITS[key])
-    return -total if negative else total
+        total += int(count) * _NANOSECONDS[_UNITS[key]]
+    if total > np.iinfo(np.int64).max:
+        raise ValueError(
+            f"{name}={text!r} is longer than nanoseconds hold (about 292 years)."
+        )
+    return np.timedelta64(-total if negative else total, "ns")

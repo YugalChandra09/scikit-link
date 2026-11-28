@@ -46,7 +46,9 @@ def _check_duration(name: str, value: Any) -> np.timedelta64:
             f"{name} must be None, a string such as '30D', a datetime.timedelta "
             f"or a numpy.timedelta64, got {type(value).__name__}."
         )
-    if duration < np.timedelta64(0, "ns"):
+    # Compare in the unit of the value: numpy < 2.4 wraps far durations when
+    # it converts them to nanoseconds for the comparison.
+    if duration.astype(np.int64) < 0:
         raise ValueError(f"{name} must be non-negative.")
     return duration
 

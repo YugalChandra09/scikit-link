@@ -14,7 +14,7 @@ from sklink._config import get_config
 from sklink.database import Database
 from sklink.engine import Visibility
 from sklink.expressions import Expression, SampleFeature, output_type
-from sklink.utils._dates import parse_duration
+from sklink.utils._dates import parse_duration, to_nanoseconds
 from sklink.utils.validation import ValidatedX
 
 __all__ = ["RelationalFeaturizer"]
@@ -31,7 +31,12 @@ def _parse_window(value: str | dt.timedelta | np.timedelta64) -> dt.timedelta:
             "windows are strings such as '30D', '12h' or '1D12h', "
             f"datetime.timedelta or numpy.timedelta64 values; got {value!r}."
         )
-    nanoseconds = int(value.astype("timedelta64[ns]").astype(np.int64))
+    try:
+        nanoseconds = int(to_nanoseconds(value).astype(np.int64))
+    except OverflowError:
+        raise ValueError(
+            f"windows={value!r} is longer than nanoseconds hold (about 292 years)."
+        ) from None
     if nanoseconds % 1000:
         raise ValueError(
             f"windows={value!r} is not a whole number of microseconds, the "

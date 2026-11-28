@@ -10,6 +10,7 @@ import numpy as np
 
 from sklink.plotting._display import Display, Figure
 from sklink.plotting._svg import count, esc, tag, text_width
+from sklink.utils._dates import to_nanoseconds
 
 __all__ = ["CutoffSplitDisplay"]
 
@@ -113,7 +114,7 @@ def _nanoseconds_of(name: str, value: Any) -> int:
     if isinstance(value, _DURATIONS):
         # An integer, not a float ratio, which rounds past 2**53 ns.
         try:
-            given = _check_duration(name, value).astype("timedelta64[ns]")
+            given = to_nanoseconds(_check_duration(name, value))
             ns = int(given.astype(np.int64))
         except OverflowError:  # past what nanoseconds hold
             ns = _MAX_NS + 1  # refused below

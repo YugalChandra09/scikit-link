@@ -298,3 +298,7 @@ def test_window_strings_follow_the_duration_grammar(temporal_db):
         names(["30m"])
     with pytest.raises(ValueError, match="unknown unit 'M'"):
         names(["1M"])
+    # Past what nanoseconds hold, on every numpy (before 2.4 it wrapped them).
+    for far in ("110000D", "60000D60000D", np.timedelta64(110000, "D")):
+        with pytest.raises(ValueError, match="about 292 years"):
+            names([far])

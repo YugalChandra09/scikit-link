@@ -21,7 +21,7 @@ from sklink.exceptions import (
     _warn,
 )
 from sklink.model_selection import TemporalCutoffSplit
-from sklink.utils._dates import objects_to_datetime
+from sklink.utils._dates import objects_to_datetime, to_nanoseconds
 
 __all__ = [
     "ValidatedX",
@@ -195,7 +195,7 @@ def _cutoff_ns(raw: RawColumn, column: str) -> np.ndarray:
         values = objects_to_datetime(values, column)
     if values.dtype.kind != "M":
         raise ValueError(f"The time column {column} of X must hold dates or datetimes.")
-    values = values.astype("datetime64[ns]")
+    values = to_nanoseconds(values)
     missing = np.isnat(values) | raw.missing
     if missing.any():
         raise ValueError(

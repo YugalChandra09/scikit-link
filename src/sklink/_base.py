@@ -42,6 +42,7 @@ from sklink.expressions import (
     output_type,
 )
 from sklink.primitives import get_primitive
+from sklink.utils._dates import to_nanoseconds
 from sklink.utils.validation import ValidatedX, check_database, check_relational_X
 
 __all__ = ["RelationalMixin", "encode_labels"]
@@ -242,10 +243,7 @@ class RelationalMixin:
                 continue
             if raw.hint == "datetime":
                 column = (
-                    raw.values.astype("datetime64[ns]")
-                    .view(np.int64)
-                    .astype(np.float64)
-                    / 1e9
+                    to_nanoseconds(raw.values).view(np.int64).astype(np.float64) / 1e9
                 )
             else:
                 try:

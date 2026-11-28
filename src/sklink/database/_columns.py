@@ -15,6 +15,7 @@ import numpy as np
 import numpy.typing as npt
 
 from sklink.exceptions import SchemaError
+from sklink.utils._dates import to_nanoseconds
 
 __all__ = ["ColumnData", "RawColumn", "encode_column", "read_table"]
 
@@ -257,7 +258,7 @@ def _object_kind(name: str, values: np.ndarray, missing: np.ndarray) -> str:
 def _datetime_ns(name: str, values: np.ndarray) -> npt.NDArray[np.int64]:
     """Datetimes as ``int64`` nanoseconds, or a ``SchemaError`` out of range."""
     try:
-        return values.astype("datetime64[ns]").view(np.int64)
+        return to_nanoseconds(values).view(np.int64)
     except OverflowError:
         raise SchemaError(
             f"Column {name!r} holds datetimes outside the nanosecond range "
