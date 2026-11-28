@@ -405,6 +405,8 @@ def _relational_model(
     params: dict[str, Any],
 ) -> Any:
     from sklink.ensemble import (
+        RelationalGradientBoostingClassifier,
+        RelationalGradientBoostingRegressor,
         RelationalRandomForestClassifier,
         RelationalRandomForestRegressor,
     )
@@ -418,6 +420,8 @@ def _relational_model(
         ("forest", "regression"): RelationalRandomForestRegressor,
         ("tree", "binary"): RelationalDecisionTreeClassifier,
         ("tree", "regression"): RelationalDecisionTreeRegressor,
+        ("gb", "binary"): RelationalGradientBoostingClassifier,
+        ("gb", "regression"): RelationalGradientBoostingRegressor,
     }
     cls = classes[method.model or "", spec.task_type]
     if method.model == "forest":
@@ -620,9 +624,9 @@ def protocol_notes(spec: TaskSpec, data: TaskData, config: RunConfig) -> list[st
         "the official validation table), which also early-stops boosting; the "
         "best configuration is refitted on the whole training split with the "
         "number of rounds found.",
-        "sklink_forest and sklink_tree get the same search (same trials, budget "
-        "and inner validation split, defaults first) over their own space, then "
-        "are refitted on the whole training split.",
+        "sklink_forest, sklink_gb and sklink_tree get the same search (same "
+        "trials, budget and inner validation split, defaults first) over their "
+        "own space, then are refitted on the whole training split.",
         f"Times are means per split of the whole pipeline (features + model), "
         f"n_jobs={config.n_jobs}; fit_seconds excludes the search. {measured}",
         "Every method uses the same splits; params.splits_digest fingerprints "

@@ -33,6 +33,7 @@ METHODS = [
     "manual_hgb",
     "sklink_featurizer_hgb",
     "sklink_forest",
+    "sklink_gb",
     "sklink_tree",
 ]
 REPORTED = {
@@ -68,6 +69,8 @@ def cli(out, *extra):
         "n_entities=300",
         "--set",
         "sklink_forest.n_estimators=5",
+        "--set",
+        "sklink_gb.n_estimators=5",
         "--set",
         "*_hgb.learner.n_estimators=20",
         "--out",

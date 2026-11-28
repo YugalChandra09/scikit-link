@@ -128,6 +128,7 @@ values for every method.
 | `dfs_<gbdt>` | `dfs+gbdt` | Featuretools DFS, depth 2, default primitives plus `where` over interesting values |
 | `sklink_featurizer_<gbdt>` | `sklink` | `RelationalFeaturizer` with default parameters |
 | `sklink_forest` | `sklink` | `RelationalRandomForest*` |
+| `sklink_gb` | `sklink` | `RelationalGradientBoosting*` (early stopping on 10% of the training rows) |
 | `sklink_tree` | `sklink` | `RelationalDecisionTree*` |
 
 `<gbdt>` is `lightgbm`, `xgboost`, `catboost` or `hgb` (scikit-learn's
@@ -177,10 +178,11 @@ plus its builder class; a learner is one entry in `LEARNERS` of
    Optuna), nested in each outer split on an inner validation split (20% of the
    training rows, or RelBench's validation table), which also early-stops
    boosting. The best configuration is refitted on the whole training split.
-   `sklink_forest` and `sklink_tree` get the same search, budget and inner
-   split over their own spaces (depth, leaf size, `max_features`,
-   `max_conditions`, `max_relationship_depth`, and `n_estimators` for the
-   forest; see `benchmarks/methods/__init__.py`).
+   `sklink_forest`, `sklink_gb` and `sklink_tree` get the same search,
+   budget and inner split over their own spaces (depth, leaf size,
+   `max_features`, `max_conditions`, `max_relationship_depth`, `n_estimators`
+   for the forest and boosting, learning rate and subsample for boosting; see
+   `benchmarks/methods/__init__.py`).
 4. `fit_seconds` and `predict_seconds` cover the whole pipeline (features and
    model) and exclude the search, whose mean time is in
    `params.search_seconds`. sklink's value cache is cleared before every split

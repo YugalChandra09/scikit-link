@@ -205,6 +205,35 @@ METHODS["sklink_forest"] = Method(
         "max_relationship_depth": ("int", 1, 3, False),
     },
 )
+METHODS["sklink_gb"] = Method(
+    name="sklink_gb",
+    label="sklink relational gradient boosting",
+    family="sklink",
+    kind="model",
+    reference=_SKLINK_REFERENCE,
+    model="gb",
+    params={
+        "n_estimators": 300,
+        "learning_rate": 0.1,
+        "max_depth": 3,
+        "min_samples_leaf": 20,
+        "subsample": 0.8,
+        "max_features": 0.5,
+        "max_conditions": 1,
+        "max_relationship_depth": 2,
+        "n_iter_no_change": 20,
+    },
+    space={
+        "n_estimators": ("int", 100, 1000, True),
+        "learning_rate": ("float", 0.02, 0.3, True),
+        "max_depth": ("int", 2, 8, False),
+        "min_samples_leaf": ("int", 1, 100, True),
+        "subsample": ("float", 0.5, 1.0, False),
+        "max_features": ("float", 0.1, 1.0, False),
+        "max_conditions": ("int", 1, 2, False),
+        "max_relationship_depth": ("int", 1, 3, False),
+    },
+)
 METHODS["sklink_tree"] = Method(
     name="sklink_tree",
     label="sklink relational decision tree",
@@ -252,6 +281,7 @@ def resolve_methods(patterns: Sequence[str] | None) -> list[str]:
     if patterns is None:
         patterns = [f"{f}_gbdt" for f in _FEATURE_SETS] + [
             "sklink_forest",
+            "sklink_gb",
             "sklink_tree",
         ]
     selected: set[str] = set()
