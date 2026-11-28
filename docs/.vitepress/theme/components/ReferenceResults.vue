@@ -77,8 +77,8 @@ const groups = [
       Published numbers, not run by us: LightGBM and RDL from
       <a :href="sources.relbench">RelBench (Robinson et al., 2024)</a>, tables 3 and 4;
       RelGNN from <a :href="sources.relgnn">Chen et al., 2025</a>, table 1.
-      The best published score in each row is highlighted. The scikit-link column is filled
-      from the reproducible runner, on the same official splits, when the first release is ready.
+      The best published score in each row is highlighted. The scikit-link column comes from the
+      reproducible runner on the same official splits; a pending cell has no published run yet.
     </figcaption>
   </figure>
 </template>

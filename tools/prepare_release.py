@@ -64,6 +64,10 @@ PROSE = {
         "To run the examples, install scikit-link with pandas."
     ),
     '<small v-if="i === 0">in development</small>': "",
+    "| | scikit-link (in development) |": "| | scikit-link |",
+    (
+        "The library is available from GitHub ahead of its first PyPI release. Follow\n"
+    ): "scikit-link is on PyPI. Follow\n",
     " The examples use the development version from GitHub.": "",
     # The roadmap: the first release is done.
     "What the first release of scikit-link will include, what comes next": (
