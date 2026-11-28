@@ -6,7 +6,7 @@ read through narwhals, so none of them is imported unless the user passes one.
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -94,19 +94,120 @@ class ColumnData:
 
 
 # --------------------------------------------------------------------------- read
-def _read_parquet(path: str | os.PathLike[str]) -> dict[str, RawColumn]:
-    import duckdb
+class _LazyColumns(Mapping[str, RawColumn]):
+    """Columns of a table, each read when it is first asked for.
 
-    relation = duckdb.read_parquet(str(Path(path)))
-    arrays = relation.fetchnumpy()
-    # DuckDB returns masked arrays for columns with nulls; np.asarray would drop
-    # the mask and turn every null into an arbitrary value.
-    return {
-        name: _raw_from_array(
-            name, arr if isinstance(arr, np.ma.MaskedArray) else np.asarray(arr)
-        )
-        for name, arr in arrays.items()
+    A table is encoded one column at a time, so that the raw copy of only one
+    column (or of a small group, see :class:`_ParquetColumns`) is held at
+    once, never that of the whole table. Each access reads the column again:
+    ask for it once.
+    """
+
+    def __init__(self, names: list[str], read: Any) -> None:
+        self._names = names
+        self._read = read
+
+    def __getitem__(self, name: str) -> RawColumn:
+        if name not in self._names:
+            raise KeyError(name)
+        return self._read(name)  # type: ignore[no-any-return]
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._names
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._names)
+
+    def __len__(self) -> int:
+        return len(self._names)
+
+
+# Raw bytes per group of Parquet columns read together: one scan per column is
+# slow on wide files, one for the whole file is the memory this reading saves.
+_PARQUET_GROUP_BYTES = 64 * 2**20
+# Bytes per value of a column read as Python objects (strings and the like):
+# the pointer and the object.
+_OBJECT_VALUE_BYTES = 64
+
+
+class _ParquetColumns(_LazyColumns):
+    """Columns of a Parquet file, read in groups as they are asked for.
+
+    Every read goes through a private DuckDB connection that keeps the order
+    of the rows, so that columns read by separate scans stay aligned, and
+    checks that the file did not change in between.
+    """
+
+    def __init__(self, path: str | os.PathLike[str]) -> None:
+        import duckdb
+
+        self._file = str(Path(path))
+        self._stat = _file_state(self._file)
+        self._connection = duckdb.connect(config={"preserve_insertion_order": True})
+        relation = self._connection.read_parquet(self._file)
+        names = list(relation.columns)
+        self._n_rows = int(relation.shape[0])
+        # At most 8 bytes per fixed-width value, more for Python objects.
+        self._value_bytes = {
+            name: 8
+            if str(kind).split("(")[0] in _FIXED_WIDTH_TYPES
+            else _OBJECT_VALUE_BYTES
+            for name, kind in zip(names, relation.types, strict=True)
+        }
+        self._pending: dict[str, RawColumn] = {}
+        self._unread = list(names)
+        super().__init__(names, self._take)
+
+    def _take(self, name: str) -> RawColumn:
+        if name in self._pending:
+            return self._pending.pop(name)
+        if name not in self._unread:
+            self._unread.append(name)  # asked again: read it again
+        start = self._unread.index(name)
+        group: list[str] = []
+        used = 0
+        for column in self._unread[start:]:
+            used += self._value_bytes[column] * self._n_rows
+            if group and used > _PARQUET_GROUP_BYTES:
+                break
+            group.append(column)
+        del self._unread[start : start + len(group)]
+        quoted = ", ".join('"' + c.replace('"', '""') + '"' for c in group)
+        arrays = self._connection.read_parquet(self._file).project(quoted).fetchnumpy()
+        if _file_state(self._file) != self._stat or any(
+            len(arrays[c]) != self._n_rows for c in group
+        ):
+            raise SchemaError(f"Parquet file {self._file!r} changed while it was read.")
+        for column in group:
+            array = arrays.pop(column)
+            # DuckDB returns masked arrays for columns with nulls; np.asarray
+            # would drop the mask and turn every null into an arbitrary value.
+            self._pending[column] = _raw_from_array(
+                column,
+                array if isinstance(array, np.ma.MaskedArray) else np.asarray(array),
+            )
+        return self._pending.pop(name)
+
+
+# DuckDB types read as fixed-width NumPy arrays; any other (strings, lists,
+# blobs) as an object array.
+_FIXED_WIDTH_TYPES = frozenset(
+    {
+        "BOOLEAN", "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "UTINYINT",
+        "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE", "DATE",
+        "TIMESTAMP", "TIMESTAMP_NS", "TIMESTAMP_MS", "TIMESTAMP_S",
+        "TIMESTAMP WITH TIME ZONE", "DECIMAL",
     }
+)  # fmt: skip
+
+
+def _file_state(file: str) -> tuple[int, int]:
+    stat = Path(file).stat()
+    return stat.st_size, stat.st_mtime_ns
+
+
+def _read_parquet(path: str | os.PathLike[str]) -> Mapping[str, RawColumn]:
+    return _ParquetColumns(path)
 
 
 def _raw_from_array(name: str, array: Any) -> RawColumn:
@@ -149,6 +250,10 @@ def _is_null(value: Any) -> bool:
 
 
 def _read_frame(table: Any, name: str) -> dict[str, RawColumn]:
+    return dict(_frame_columns(table, name))
+
+
+def _frame_columns(table: Any, name: str) -> Mapping[str, RawColumn]:
     import narwhals as nw
 
     try:
@@ -159,67 +264,68 @@ def _read_frame(table: Any, name: str) -> dict[str, RawColumn]:
             "pandas, Polars or PyArrow table, a mapping of column name to array, "
             "or the path of a Parquet file."
         ) from None
-    columns: dict[str, RawColumn] = {}
-    for column, series in zip(frame.columns, frame.iter_columns(), strict=True):
-        dtype = series.dtype
-        missing = np.asarray(series.is_null().to_numpy(), dtype=bool)
-        values = series.to_numpy()
-        timezone = None
-        if dtype == nw.Datetime:
-            timezone = getattr(dtype, "time_zone", None)
-            if timezone is not None:
-                series = series.dt.convert_time_zone("UTC").dt.replace_time_zone(None)
-                values = series.to_numpy()
-            # Keep the unit of the input: it is the physical type Database.table
-            # gives back. Encoding converts to nanoseconds.
-            values = np.asarray(values)
-            if values.dtype.kind != "M":
-                values = values.astype("datetime64[ns]")
-            columns[column] = RawColumn(
-                values, missing | np.isnat(values), "datetime", timezone
-            )
-            continue
-        if dtype == nw.Date:
-            values = np.asarray(values)
-            if values.dtype.kind != "M":
-                values = values.astype("datetime64[D]")
-            columns[column] = RawColumn(values, missing | np.isnat(values), "datetime")
-            continue
-        if dtype.is_integer() and missing.any():
-            # to_numpy turns nullable integers into floats; keep their type.
-            values = series.fill_null(0).to_numpy()
-            columns[column] = RawColumn(np.asarray(values), missing, "numeric")
-            continue
-        if dtype in (nw.String, nw.Categorical, nw.Enum):
-            columns[column] = RawColumn(
-                np.asarray(values, dtype=object), missing, "categorical"
-            )
-            continue
-        if dtype == nw.Boolean:
-            out = np.zeros(len(missing), dtype=bool)
-            present = ~missing
-            out[present] = np.asarray(values, dtype=object)[present].astype(bool)
-            columns[column] = RawColumn(out, missing, "boolean")
-            continue
-        raw = _raw_from_array(column, values)
-        columns[column] = RawColumn(raw.values, raw.missing | missing, raw.hint)
-    return columns
+    return _LazyColumns(
+        list(frame.columns),
+        lambda column: _frame_column(nw, column, frame.get_column(column)),
+    )
 
 
-def read_table(table: Any, name: str) -> dict[str, RawColumn]:
-    """Read any supported table into raw NumPy columns."""
+def _frame_column(nw: Any, column: str, series: Any) -> RawColumn:
+    """One column of a narwhals frame as a raw column."""
+    dtype = series.dtype
+    missing = np.asarray(series.is_null().to_numpy(), dtype=bool)
+    values = series.to_numpy()
+    timezone = None
+    if dtype == nw.Datetime:
+        timezone = getattr(dtype, "time_zone", None)
+        if timezone is not None:
+            series = series.dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+            values = series.to_numpy()
+        # Keep the unit of the input: it is the physical type Database.table
+        # gives back. Encoding converts to nanoseconds.
+        values = np.asarray(values)
+        if values.dtype.kind != "M":
+            values = values.astype("datetime64[ns]")
+        return RawColumn(values, missing | np.isnat(values), "datetime", timezone)
+    if dtype == nw.Date:
+        values = np.asarray(values)
+        if values.dtype.kind != "M":
+            values = values.astype("datetime64[D]")
+        return RawColumn(values, missing | np.isnat(values), "datetime")
+    if dtype.is_integer() and missing.any():
+        # to_numpy turns nullable integers into floats; keep their type.
+        values = series.fill_null(0).to_numpy()
+        return RawColumn(np.asarray(values), missing, "numeric")
+    if dtype in (nw.String, nw.Categorical, nw.Enum):
+        return RawColumn(np.asarray(values, dtype=object), missing, "categorical")
+    if dtype == nw.Boolean:
+        out = np.zeros(len(missing), dtype=bool)
+        present = ~missing
+        out[present] = np.asarray(values, dtype=object)[present].astype(bool)
+        return RawColumn(out, missing, "boolean")
+    raw = _raw_from_array(column, values)
+    return RawColumn(raw.values, raw.missing | missing, raw.hint)
+
+
+def read_table(table: Any, name: str) -> Mapping[str, RawColumn]:
+    """Read any supported table into raw NumPy columns.
+
+    The columns of a Parquet file or a data frame are read as they are asked
+    for (see :class:`_LazyColumns`).
+    """
     if isinstance(table, str | os.PathLike):
-        return _read_parquet(table)
-    if isinstance(table, Mapping):
+        columns: Mapping[str, RawColumn] = _read_parquet(table)
+    elif isinstance(table, Mapping):
         columns = {
             str(k): v if isinstance(v, RawColumn) else _raw_from_array(str(k), v)
             for k, v in table.items()
         }
+        lengths = {len(c.values) for c in columns.values()}
+        if len(lengths) > 1:
+            raise SchemaError(f"Columns of table {name!r} have different lengths.")
     else:
-        columns = _read_frame(table, name)
-    lengths = {len(c.values) for c in columns.values()}
-    if len(lengths) > 1:
-        raise SchemaError(f"Columns of table {name!r} have different lengths.")
+        # Parquet files and data frames hold columns of one length.
+        columns = _frame_columns(table, name)
     if not columns:
         raise SchemaError(f"Table {name!r} has no columns.")
     return columns

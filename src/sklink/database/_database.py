@@ -339,6 +339,7 @@ class Database:
                 if column == time_column:
                     chosen = "datetime"
                 encoded[column] = encode_column(column, raw_column, chosen, name)
+            del raw_column  # the last raw column of the table
             storage[name] = encoded
             table_schemas.append(
                 TableSchema(
@@ -408,18 +409,15 @@ class Database:
     ) -> dict[str, dict[str, ColumnData]]:
         """Sort every table by its key so results never depend on input row order."""
         ordered: dict[str, dict[str, ColumnData]] = {}
-        for name, columns in storage.items():
+        for name in list(storage):
+            # Each column is released once sorted: the copy of only one column
+            # is held at once, not that of every table.
+            columns = storage.pop(name)
             pk = pk_tuples[name]
-            sort_columns = [columns[c] for c in pk] if pk else list(columns.values())
-            keys = []
-            for column in reversed(sort_columns):
-                values = column.values
-                if values.dtype.kind == "O":
-                    values = values.astype(str)
-                keys.append(values)
-                keys.append(column.missing)
-            order = np.lexsort(keys) if keys else np.arange(0)
-            ordered[name] = {c: data.take(order) for c, data in columns.items()}
+            order = _sort_order(
+                [columns[c] for c in pk] if pk else list(columns.values())
+            )
+            ordered[name] = {c: columns.pop(c).take(order) for c in list(columns)}
         return ordered
 
     def _link(self, rel: Relationship) -> npt.NDArray[np.int64]:
@@ -867,6 +865,18 @@ class Database:
         from sklink.plotting import SchemaDisplay
 
         return SchemaDisplay.from_database(self).to_html()
+
+
+def _sort_order(columns: list[ColumnData]) -> npt.NDArray[np.intp]:
+    """Order of the rows sorted by ``columns``, missing values last."""
+    keys = []
+    for column in reversed(columns):
+        values = column.values
+        if values.dtype.kind == "O":
+            values = values.astype(str)
+        keys.append(values)
+        keys.append(column.missing)
+    return np.lexsort(keys) if keys else np.arange(0)
 
 
 def _options_from_schema(schema: Schema) -> dict[str, Any]:

@@ -7,6 +7,7 @@ API: ``Database.table`` and ``Database.describe(statistics=True)``.
 """
 
 import pickle
+import tracemalloc
 import warnings
 from collections import Counter
 
@@ -19,6 +20,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import make_pipeline
 from sklearn.tree import DecisionTreeClassifier
 
+import sklink.database._columns
 from sklink import Database, Relationship
 from sklink.exceptions import IntegrityError, SchemaError, SklinkWarning
 from sklink.expressions import parse
@@ -124,6 +126,60 @@ def test_parquet_backed_fingerprint_depends_on_the_files(tmp_path):
     assert first is not second
     in_memory = Database(tables, **SHOP_OPTIONS)
     assert in_memory.fingerprint != Database(tables, **SHOP_OPTIONS).fingerprint
+
+
+def test_a_parquet_table_is_read_one_column_at_a_time(tmp_path, monkeypatch):
+    """A database read from Parquet holds the raw copy of one column (here;
+    of a small group of columns by default) at a time and sorts its tables
+    one column at a time, so that building it takes little more memory than
+    it keeps. Reading whole tables, then sorting them all, took more than
+    three times as much."""
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    rng = np.random.default_rng(0)
+    n = 200_000
+    columns = {f"x{i}": rng.normal(size=n) for i in range(8)}
+    columns["id"] = rng.permutation(n)
+    pq.write_table(pa.table(columns), tmp_path / "t.parquet")
+    monkeypatch.setattr(sklink.database._columns, "_PARQUET_GROUP_BYTES", 8 * n)
+    tracemalloc.start()
+    try:
+        database = Database({"t": tmp_path / "t.parquet"}, primary_keys={"t": "id"})
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    stored = 9 * n * (8 + 1)  # float64 or int64 values and a missing mask
+    assert peak < 2 * stored
+    # Rows sorted by the key, every column with its own row.
+    order = np.argsort(columns["id"])
+    np.testing.assert_array_equal(
+        database.table("t", output="numpy")["x0"], columns["x0"][order]
+    )
+
+
+def test_parquet_columns_stay_aligned_whatever_duckdb_is_set_to(tmp_path, monkeypatch):
+    """The columns of a Parquet file are read by separate scans; they keep
+    the file's row order even where the process told DuckDB not to keep it
+    (as DuckDB advises for large loads), which scrambled them otherwise."""
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    duckdb = pytest.importorskip("duckdb")
+    n = 400_000
+    x = np.arange(n)
+    table = pa.table({"x": x, "y": 2 * x, "z": x.astype(float)})
+    pq.write_table(table, tmp_path / "t.parquet", row_group_size=4_000)
+    # One column per scan, as on files larger than a group of columns.
+    monkeypatch.setattr(sklink.database._columns, "_PARQUET_GROUP_BYTES", 8 * n)
+    duckdb.execute("SET threads = 4")
+    duckdb.execute("SET preserve_insertion_order = false")
+    try:
+        database = Database({"t": tmp_path / "t.parquet"}, primary_keys={"t": "x"})
+    finally:
+        duckdb.execute("RESET threads")
+        duckdb.execute("RESET preserve_insertion_order")
+    out = database.table("t", output="numpy")
+    np.testing.assert_array_equal(out["y"], 2 * out["x"])
+    np.testing.assert_array_equal(out["z"], out["x"])
 
 
 # ------------------------------------------------------------------- A-DB-2
