@@ -9,8 +9,8 @@ description: "Recipes that combine scikit-link with skrub's TableVectorizer, SHA
 around scikit-learn work with them unchanged. These recipes show the ones
 people ask about most.** skrub, SHAP and skops are not dependencies of
 scikit-link; install the ones you use. The `tests_ecosystem` session of the
-project's test suite runs the same combinations against their latest
-releases every week.
+project's test suite runs the skrub, SHAP and skops recipes against their
+latest releases every week.
 
 ## Setup
 
@@ -79,7 +79,7 @@ the sample's path: see [explain a prediction](../tutorials/inspect-and-explain#e
 ## skops and MLflow: save without pickle {#skops}
 
 skops saves scikit-learn models without running arbitrary code at load time.
-It is the default format of MLflow's scikit-learn flavor. Detach the tables
+It is the default format of MLflow's scikit-learn flavor outside Databricks. Detach the tables
 first, so the file holds only the model. When loading, skops lists the types
 it does not know yet: check that they are `sklink` and built-in types before
 trusting them.

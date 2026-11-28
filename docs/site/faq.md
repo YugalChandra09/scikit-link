@@ -83,8 +83,9 @@ back as NumPy arrays, like scikit-learn's.
 ## Can I use XGBoost, LightGBM or any scikit-learn model?
 
 Yes. `RelationalFeaturizer` is a transformer: put it in a `Pipeline` before
-any estimator that accepts a numeric table, including gradient boosting
-libraries. The relational trees and forests are estimators of their own.
+any estimator that accepts numeric input with missing values, such as
+`HistGradientBoostingClassifier`, XGBoost or LightGBM; for others, add a
+`SimpleImputer` first. The relational trees and forests are estimators of their own.
 
 ## Does it handle regression and more than two classes?
 

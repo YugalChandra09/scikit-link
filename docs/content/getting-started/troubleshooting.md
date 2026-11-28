@@ -100,9 +100,9 @@ except SchemaError as error:
 SchemaError: Table 'orders' has no column 'customer'.
 ```
 
-Relationships are written child first, as `"table.column"`. The same error
-names the available tables when the table is misspelled, for example in
-`entity=`.
+Relationships are written child first, as `"table.column"`. When the table
+name is misspelled in `entity=`, the error lists the available tables; in a
+relationship it does not, so check the spelling against `db.describe()`.
 
 ## Fitting and predicting
 
@@ -135,8 +135,9 @@ UnknownEntityError: 1 rows of X have keys that do not exist in table 'customers'
 
 A new customer whose row is not in the database yet cannot be looked up.
 Add the row, or pass `handle_unknown_entity="empty"` to predict it as a
-customer without orders. Inside `BaggingClassifier` with `max_features` below
-1, a key given by position can point at another column: give the key by name.
+customer without orders. Inside `BaggingClassifier`, keep `max_features=1.0` and
+`bootstrap_features=False`: otherwise the columns of `X` are subsampled and
+the key column can be dropped or moved.
 
 ### The key column is missing from X
 
@@ -237,7 +238,15 @@ date you predict on.
   what to do instead, here `sklink.detach`.
 
 All warnings derive from `sklink.exceptions.SklinkWarning`, so you can filter
-them in one line with `warnings.filterwarnings("ignore", category=SklinkWarning)`.
+them in one line:
+
+<!-- skip -->
+```python
+import warnings
+from sklink.exceptions import SklinkWarning
+
+warnings.filterwarnings("ignore", category=SklinkWarning)
+```
 
 ## Still stuck?
 

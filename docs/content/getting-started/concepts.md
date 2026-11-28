@@ -95,7 +95,7 @@ to the same expression.
 | `count(orders[type == 'express'])` | Number of express orders |
 | `mean(orders.amount[type == 'express'])` | Mean amount of the express orders |
 | `count(orders[amount > 137.5 & type == 'express'])` | Express orders above 137.5 |
-| `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three relationships away |
+| `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three relationships away (needs `max_relationship_depth=3`; the default of 2 reaches products through a lookup instead) |
 | `count(orders.order_items[products.category == 'toys'])` | Order lines whose product is a toy: the condition looks up each line's product |
 | `country` | A column of the entity table itself, written without a path |
 
@@ -110,7 +110,9 @@ keys, as in the [shop diagram](./quickstart#_1-load-a-relational-database).
 A condition can also read a column of the row each aggregated row points to,
 such as the product of an order line in
 `count(orders.order_items[products.category == 'toys'])`: that step is a
-**lookup** and does not count as a relationship. Following one relationship
+**lookup**. It follows a relationship to the one row each order line points
+to, so it adds no rows to the aggregate and does not count toward
+`max_relationship_depth`. Following one relationship
 is one **hop**: `max_relationship_depth` caps the hops of a path, and
 `max_lookup_depth` caps the steps of a lookup.
 

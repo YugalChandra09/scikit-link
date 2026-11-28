@@ -23,7 +23,7 @@ figure for one fitted tree and one forest.
 
 The figures need no plotting library and load nothing from the network.
 They are drawn in Python as SVG and follow the light or dark theme of
-Jupyter, VS Code, Colab and marimo.
+JupyterLab and VS Code, and the system light or dark setting elsewhere.
 
 ## Fit a model to draw
 
@@ -173,8 +173,10 @@ sample 0: class 0
 
 <a :href="plotExplanation"><img :src="plotExplanation" alt="Three questions on number lines, each with the threshold and the value of the first test customer."></a>
 
-For a forest, the same display shows how much each expression moved the
-prediction, summed over the trees.
+For a forest, the same display lists the expressions on the sample's paths
+across the trees, each weighted by the share of training samples that reach
+those nodes; the weights sum to 1. It shows which expressions the prediction
+relied on, not in which direction they moved it.
 
 ## Where the importance comes from
 
@@ -280,7 +282,16 @@ Every display has the same methods:
 The constructors also accept the dictionaries of
 [`sklink.inspection`](./inspect-and-explain), such as `export_dict(tree)`.
 You can redraw a figure from saved JSON on a machine that has neither the
-model nor the data.
+model nor the data, with the same display class:
+
+<!-- skip -->
+```python
+import json
+from sklink.plotting import TreeDisplay
+
+with open("tree.json") as f:
+    TreeDisplay(**json.load(f)["data"])
+```
 
 ## Figures at a glance
 
