@@ -13,10 +13,13 @@ justification. The full policy is in [AGENTS.md](../AGENTS.md#testing-policy).
 
 `tools/check_unit_test_justification.py` fails the lint session when a test under
 `unit/` has no justification. Tests marked `slow` or `network` do not run by
-default.
+default. The browser tests of `sklink.plotting` need Playwright, which is in the
+separate `browser` dependency group; without it they are skipped, and the
+`tests_browser` session installs it with Chromium.
 
 ```powershell
 uv run pytest                       # default suite
 uv run pytest tests/e2e -k version  # a selection
 uv run pytest -m slow               # long-running tests
+uv run nox -s tests_browser         # figures of sklink.plotting in Chromium
 ```

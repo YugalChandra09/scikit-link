@@ -169,7 +169,29 @@ The documentation and the indexable pages of the landing site share
 - **Relational diagram.** Draw source tables and keys in ink. Trace a selected
   sample in coral and outline the resulting features in eucalyptus.
 
-For future plotting functions, use these colors as defaults on the supplied
-axes, preserve explicit user styling, and leave global plotting settings alone.
-Use the light roles for figures exported on paper and the dark roles for dark
-canvases. Include units, legends or direct labels as appropriate to the data.
+Plotting functions that draw on axes supplied by the user use these colors as
+defaults, preserve explicit user styling and leave global plotting settings
+alone. Use the light roles for figures exported on paper and the dark roles for
+dark canvases. Include units, legends or direct labels as appropriate to the data.
+
+## Figures of `sklink.plotting`
+
+The displays of `sklink.plotting` apply these roles without a plotting library.
+They draw SVG in Python and add a small inline script for interaction, so a
+figure loads nothing from the network and stays complete where scripts do not
+run, as in an untrusted notebook or a page exported to PDF.
+
+| Figure | Ink | Eucalyptus | Coral |
+| --- | --- | --- | --- |
+| `SchemaDisplay` | Tables, keys and the entity | Columns and relationships the model reads | Not used |
+| `TreeDisplay` | Node cards and questions | Edges, as wide as the samples they carry | Decision path of the selected sample |
+| `ExplanationDisplay` | Expressions and thresholds | Side of the threshold the sample takes; for a forest, each expression's share of the decision paths | The sample's value |
+| `ImportanceDisplay` | Tables | Columns and the flows between stages | Not used |
+
+Class shares use a muted lilac for the first class and eucalyptus for the
+second; further classes follow aubergine, ochre, steel blue and gray, and then
+the colors repeat. Titles are set in Instrument Serif with a Georgia fallback,
+and every label that takes part in the layout is set in monospace, whose width
+Python can predict. The theme follows, in order, an explicit `theme` argument,
+the theme of the host (JupyterLab, VS Code or a VitePress page with the `dark`
+class) and the system color scheme.

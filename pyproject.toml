@@ -62,6 +62,9 @@ lint = ["ruff>=0.17", "codespell>=2.4", "zizmor>=1.33"]
 types = ["mypy>=2.4"]
 # The site is built with Node (see docs/). Only what Python needs to feed it goes here.
 docs = ["griffe2md>=1.5"]
+# Browser tests of sklink.plotting (tests/e2e/test_plotting_browser.py). Not part of
+# `dev`: run them with `uv run nox -s tests_browser`, which also installs Chromium.
+browser = ["playwright>=1.55"]
 # Reproducible benchmarks (benchmarks/, not shipped in the wheel). Not part of `dev`:
 # install with `uv sync --group benchmarks`. Featuretools (DFS), RelBench, AutoGluon
 # and TabPFN are separate installs documented in benchmarks/README.md.

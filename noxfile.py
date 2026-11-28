@@ -4,7 +4,9 @@ Sessions install from `uv.lock`, so local runs and CI use the same versions.
 `tests_min` and `tests_nightly` resolve on purpose against the package indexes.
 """
 
+import os
 import shutil
+import sys
 from pathlib import Path
 
 import nox
@@ -80,6 +82,24 @@ def tests(session: nox.Session) -> None:
     """Test suite with every optional dependency installed."""
     sync(session, "test", extras=True)
     session.run("pytest", "--cov", "--cov-report=term", *session.posargs)
+
+
+@nox.session(python=MIN_PYTHON)
+def tests_browser(session: nox.Session) -> None:
+    """Browser tests of sklink.plotting figures in Chromium, through Playwright."""
+    sync(session, "test", "browser", extras=True)
+    # SKLINK_CHROMIUM points the tests at a Chromium that is already installed.
+    if not os.environ.get("SKLINK_CHROMIUM"):
+        install = ["playwright", "install", "chromium"]
+        if sys.platform == "linux" and os.environ.get("CI"):
+            install.insert(2, "--with-deps")  # system libraries of Chromium
+        session.run(*install)
+    session.run(
+        "pytest",
+        "tests/e2e/test_plotting_browser.py",
+        *session.posargs,
+        env={"SKLINK_REQUIRE_BROWSER": "1"},
+    )
 
 
 @nox.session(python=MIN_PYTHON)
