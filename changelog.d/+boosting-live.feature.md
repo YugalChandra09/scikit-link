@@ -1,0 +1,1 @@
+`LiveFit` follows gradient boosting models iteration by iteration and ends with their training and validation losses. The gradient boosting models take `record_candidates`, so `SearchDisplay` draws the questions scored at a node of one of their trees.

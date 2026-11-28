@@ -353,6 +353,7 @@ class BaseRelationalGradientBoosting(
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -384,6 +385,7 @@ class BaseRelationalGradientBoosting(
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
+        self.record_candidates = record_candidates
         self.allow_reverse_paths = allow_reverse_paths
         self.handle_unknown_entity = handle_unknown_entity
         self.random_state = random_state
@@ -434,7 +436,7 @@ class BaseRelationalGradientBoosting(
         return RelationalDecisionTreeRegressor(
             **params,
             criterion="squared_error",
-            record_candidates=0,
+            record_candidates=self.record_candidates,
             random_state=random_state,
         )
 
@@ -815,6 +817,11 @@ class RelationalGradientBoostingClassifier(
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=0
+        Number of best questions each tree keeps for each split node, in
+        ``tree_.candidates`` of its estimator, for
+        :class:`~sklink.plotting.SearchDisplay` (see the tree). ``0`` keeps
+        none.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -932,6 +939,7 @@ class RelationalGradientBoostingClassifier(
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -962,6 +970,7 @@ class RelationalGradientBoostingClassifier(
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
+        self.record_candidates = record_candidates
         self.allow_reverse_paths = allow_reverse_paths
         self.handle_unknown_entity = handle_unknown_entity
         self.random_state = random_state
@@ -1209,6 +1218,11 @@ class RelationalGradientBoostingRegressor(
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=0
+        Number of best questions each tree keeps for each split node, in
+        ``tree_.candidates`` of its estimator, for
+        :class:`~sklink.plotting.SearchDisplay` (see the tree). ``0`` keeps
+        none.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -1310,6 +1324,7 @@ class RelationalGradientBoostingRegressor(
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -1342,6 +1357,7 @@ class RelationalGradientBoostingRegressor(
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
+            record_candidates=record_candidates,
             allow_reverse_paths=allow_reverse_paths,
             handle_unknown_entity=handle_unknown_entity,
             random_state=random_state,

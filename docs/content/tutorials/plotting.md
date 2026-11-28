@@ -126,6 +126,9 @@ While it grows, the tree scores many questions at each node and keeps the
 best. With `record_candidates` (5 by default), it remembers the runners-up,
 and `SearchDisplay` compares them. A clear winner is a stable split; close
 runners-up mean that a small change in the data could swap the question.
+Forests and gradient boosting models keep none by default; set
+`record_candidates` on them and pass one of their trees, such as
+`forest.estimators_[0]` or `boosting.estimators_[0, 0]`.
 
 ```python
 from sklink.plotting import SearchDisplay
@@ -253,7 +256,7 @@ TemporalCutoffSplit(n_splits=3, gap='30D'): 3 splits over 6 cutoffs, gap 30 days
 
 With scikit-learn 1.9 or later, `LiveFit` is a callback that draws the
 progress of `fit` while it runs: trees done and the time left for a forest,
-nodes grown for a tree. When the fit ends it becomes a display like the others.
+iterations for gradient boosting, nodes grown for a tree. When the fit ends it becomes a display like the others.
 
 ```python
 from sklink.plotting import LiveFit

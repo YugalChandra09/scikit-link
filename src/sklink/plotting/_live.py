@@ -10,6 +10,8 @@ import time
 import warnings
 from typing import Any, Literal
 
+import numpy as np
+
 from sklink.plotting._display import Display, Figure
 from sklink.plotting._environment import notebook_kind
 from sklink.plotting._forest import (
@@ -71,8 +73,9 @@ class LiveFit(Display):
     """Draw the progress of ``fit`` while it runs, and the model when it ends.
 
     A callback for the experimental callbacks of scikit-learn 1.9 or later:
-    pass it to ``set_callbacks`` of a relational tree or forest. While a
-    forest fits, each tree is a cell that fills as the tree ends, with the
+    pass it to ``set_callbacks`` of a relational tree, forest or gradient
+    boosting model. While a forest fits, each tree is a cell that fills as
+    the tree ends (each iteration, for boosting), with the
     time spent and an estimate of the time left. While a tree fits, the count
     of its nodes grows. In a notebook the figure updates in the output of the
     cell (the fits run by one cell, as in a search, share it); in a terminal
@@ -80,7 +83,8 @@ class LiveFit(Display):
 
     When the fit ends, the figure reads the fitted model: the number of
     trees, leaves and nodes and, for a forest grown with ``bootstrap=True``,
-    the out-of-bag score after each tree. The callback keeps the last fit,
+    the out-of-bag score after each tree, and for a boosting model its
+    training (and validation) loss. The callback keeps the last fit,
     so it can be shown again, saved or turned into a dictionary like any
     display. It never stops a fit, and an error while drawing is recorded
     in ``record_["error"]`` instead of failing the fit.
@@ -104,11 +108,12 @@ class LiveFit(Display):
     Attributes
     ----------
     record_ : dict
-        The last fit: ``"estimator"``, ``"unit"`` (``"tree"`` or
-        ``"node"``), ``"total"`` (``None`` when not known in advance),
-        ``"done"``, ``"ends"`` (seconds from the start at which each subtask
-        ended), ``"status"`` (``"running"``, ``"finished"``, ``"stopped"`` or
-        ``"failed"``), ``"elapsed"``, ``"summary"``, ``"scores"`` and ``"error"``: the
+        The last fit: ``"estimator"``, ``"unit"`` (``"tree"``,
+        ``"iteration"`` or ``"node"``), ``"total"`` (``None`` when not known
+        in advance), ``"done"``, ``"ends"`` (seconds from the start at which
+        each subtask ended), ``"status"`` (``"running"``, ``"finished"``,
+        ``"stopped"`` or ``"failed"``), ``"elapsed"``, ``"summary"``,
+        ``"scores"`` and ``"error"``: the
         last error while drawing, or why the fit was not followed.
 
     See Also
@@ -122,7 +127,7 @@ class LiveFit(Display):
     at a time: a fit that starts while another one runs, as in a search
     with a threading backend, is not recorded. The callback is
     not propagated to the estimators inside a meta-estimator: set it on the
-    relational tree or forest itself.
+    relational model itself.
 
     Examples
     --------
@@ -195,18 +200,13 @@ class LiveFit(Display):
         from sklink.inspection._common import BOOSTINGS, MODELS
 
         name = type(estimator).__name__
-        if not isinstance(estimator, MODELS):
+        if not isinstance(estimator, (*MODELS, *BOOSTINGS)):
             # A Pipeline or a search reports its steps and candidates, not
             # trees or nodes: there is nothing this figure can follow.
             message = (
-                f"LiveFit follows relational trees and forests, not {name}: set "
-                "it on the tree or forest itself."
+                f"LiveFit follows relational trees, forests and gradient "
+                f"boosting models, not {name}: set it on the model itself."
             )
-            if isinstance(estimator, BOOSTINGS):
-                message = (
-                    f"LiveFit follows relational trees and forests, not {name} "
-                    "yet; its train_score_ holds the loss after each iteration."
-                )
             warnings.warn(message, UserWarning, stacklevel=2)
             with self._lock:
                 if self._owner is None:
@@ -239,7 +239,7 @@ class LiveFit(Display):
             return
         total = context.max_subtasks
         self.record_["total"] = None if total is None else int(total)
-        self.record_["unit"] = "tree" if total else "node"
+        self.record_["unit"] = _unit(estimator) if total else "node"
         if self.oob and X is not None and y is not None and total:
             self._data = (X, y)
         self._safe_draw(force=True)
@@ -253,7 +253,8 @@ class LiveFit(Display):
             return False
         if context.parent is not self._root:
             return False
-        self.record_["unit"] = "tree" if context.task_name == "tree" else "node"
+        task = context.task_name
+        self.record_["unit"] = task if task in ("tree", "iteration") else "node"
         self.record_["done"] += 1
         elapsed = round(time.perf_counter() - self._start, 4)
         self.record_["ends"].append(elapsed)
@@ -282,7 +283,16 @@ class LiveFit(Display):
         try:
             if not failed:
                 summary = record["summary"] = _summary(estimator)
-                if "n_trees" in summary:
+                if "n_iterations" in summary:
+                    # Early stopping is part of the fit; only a callback
+                    # stops a boosting model before n_estimators otherwise.
+                    total = record["total"]
+                    stopped = (
+                        total is not None
+                        and summary["n_iterations"] < total
+                        and not _early_stopped(estimator)
+                    )
+                elif "n_trees" in summary:
                     total = record["total"]
                     stopped = total is not None and summary["n_trees"] < total
                 else:
@@ -528,7 +538,7 @@ class LiveFit(Display):
                         "height": 14,
                         "rx": 2,
                     },
-                    tag("title", None, f"tree {i}"),
+                    tag("title", None, f"{self.record_['unit'] or 'tree'} {i}"),
                 )
             )
         return tag("g", {"class_": "cells"}, *parts)
@@ -540,7 +550,10 @@ class LiveFit(Display):
         unit, total = record["unit"] or "tree", record["total"]
         per = [b - a for a, b in zip([0.0, *ends[:-1]], ends, strict=True)]
         note = f"median {_seconds(statistics.median(per))} per {unit}"
-        parts = [panel_title(_MARGIN, y, f"{unit.capitalize()}s grown over time", note)]
+        verb = "fitted" if unit == "iteration" else "grown"
+        parts = [
+            panel_title(_MARGIN, y, f"{unit.capitalize()}s {verb} over time", note)
+        ]
         px, pw = _MARGIN + 40, _WIDTH - 2 * _MARGIN - 40 - 20
         py, ph = y + 50, 118.0
         left = self._remaining()
@@ -672,8 +685,50 @@ def _empty() -> dict[str, Any]:
     }
 
 
+def _unit(estimator: Any) -> str:
+    """Name the subtasks of a fit: trees of a forest, boosting iterations."""
+    return "iteration" if hasattr(estimator, "learning_rate") else "tree"
+
+
+def _early_stopped(estimator: Any) -> bool:
+    """Whether early stopping ended a boosting fit at its last iteration.
+
+    Replays the rule of the fit on ``validation_score_``: the fit stops once
+    the validation loss has not improved by ``tol`` over the last
+    ``n_iter_no_change`` iterations. A fit that a callback ended sooner, with
+    ``n_iter_no_change`` set, did not meet it.
+    """
+    scores = getattr(estimator, "validation_score_", None)
+    if estimator.n_iter_no_change is None or scores is None or not len(scores):
+        return False
+    history = np.full(int(estimator.n_iter_no_change), np.inf)
+    tol = float(estimator.tol)
+    for score in scores:
+        if not np.any(score + tol < history):
+            return True
+        history = np.roll(history, -1)
+        history[-1] = score
+    return False
+
+
 def _summary(estimator: Any) -> dict[str, Any]:
-    """Size of a fitted relational tree or forest."""
+    """Size of a fitted relational tree, forest or gradient boosting model."""
+    if hasattr(estimator, "train_score_"):
+        trees = list(estimator.estimators_.ravel())
+        leaves = [t.tree_.n_leaves for t in trees]
+        losses = [float(v) for v in estimator.train_score_]
+        summary = {
+            "n_iterations": int(estimator.n_estimators_),
+            "n_trees": len(trees),
+            "leaves_median": statistics.median(leaves) if leaves else 0,
+            "depth_max": max((t.tree_.max_depth for t in trees), default=0),
+            "loss_first": losses[0] if losses else None,
+            "loss_last": losses[-1] if losses else None,
+        }
+        validation = getattr(estimator, "validation_score_", None)
+        if validation is not None and len(validation):
+            summary["validation_last"] = float(validation[-1])
+        return summary
     if hasattr(estimator, "estimators_"):
         trees = estimator.estimators_
         leaves = [t.tree_.n_leaves for t in trees]
@@ -704,6 +759,23 @@ def _amount(record: dict[str, Any]) -> str:
 
 
 def _summary_text(summary: dict[str, Any]) -> str:
+    if "n_iterations" in summary:
+        leaves = summary["leaves_median"]
+        text = _plural(summary["n_iterations"], "iteration")
+        if summary["n_trees"] != summary["n_iterations"]:
+            text += f" ({_plural(summary['n_trees'], 'tree')})"
+        text += (
+            f", median {fmt(leaves)} lea{'f' if leaves == 1 else 'ves'}, "
+            f"depth up to {summary['depth_max']}"
+        )
+        if summary.get("loss_first") is not None:
+            text += (
+                f"; training loss {fmt(summary['loss_first'])} to "
+                f"{fmt(summary['loss_last'])}"
+            )
+        if summary.get("validation_last") is not None:
+            text += f", validation loss {fmt(summary['validation_last'])}"
+        return text
     if "n_trees" in summary:
         leaves = summary["leaves_median"]
         return (

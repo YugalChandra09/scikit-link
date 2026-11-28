@@ -191,7 +191,8 @@ class SearchDisplay(Display):
             ``record_candidates > 0``, a :class:`~sklearn.pipeline.Pipeline`
             ending with one, or a fitted search whose ``best_estimator_`` is
             one. To draw a tree of a forest grown with ``record_candidates``,
-            pass ``forest.estimators_[i]``.
+            pass ``forest.estimators_[i]``; of a gradient boosting model,
+            ``model.estimators_[i, k]``.
         node : int, default=0
             Id of a split node; ``0`` is the root.
 
@@ -207,9 +208,15 @@ class SearchDisplay(Display):
             If ``node`` is not a split node with recorded candidates.
         """
         from sklink.inspection import export_dict
-        from sklink.inspection._common import FORESTS, TREES, resolve
+        from sklink.inspection._common import BOOSTINGS, FORESTS, TREES, resolve
 
-        model, _ = resolve(estimator, (*TREES, *FORESTS), "SearchDisplay")
+        model, _ = resolve(estimator, (*TREES, *FORESTS, *BOOSTINGS), "SearchDisplay")
+        if isinstance(model, BOOSTINGS):
+            raise TypeError(
+                "SearchDisplay draws one node of one tree. Pass a tree of the "
+                "boosting model, such as model.estimators_[0, 0], grown with "
+                "record_candidates > 0."
+            )
         if isinstance(model, FORESTS):
             raise TypeError(
                 "SearchDisplay draws one node of one tree. Pass a tree of the "

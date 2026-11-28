@@ -252,6 +252,7 @@ between all trees. Choose between them, and tune their parameters, with
 | `validation_fraction` | `0.1` | Size of that validation split |
 | `alpha` | `0.9` | Quantile of `"quantile"`, and where `"huber"` turns linear (regressor) |
 | `max_conditions` | `1` | Conditions learned inside an aggregate (0, 1 or 2) |
+| `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
 | `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
 
 The relational parameters (`max_relationship_depth`, `max_lookup_depth`,

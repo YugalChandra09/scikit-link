@@ -355,6 +355,15 @@ def test_search_of_another_node_and_its_errors(tree, forest, data):
         SearchDisplay.from_estimator(forest.estimators_[0])
     with pytest.raises(ValueError, match="node must be an int"):
         SearchDisplay(exported, node="0")
+    # A boosting model records the questions of its trees like a forest.
+    db, X, _, y, _ = data
+    boosting = RelationalGradientBoostingClassifier(
+        db, **RELATIONAL, n_estimators=2, max_depth=1, record_candidates=3
+    ).fit(X, y)
+    with pytest.raises(TypeError, match=r"model.estimators_\[0, 0\]"):
+        SearchDisplay.from_estimator(boosting)
+    second = SearchDisplay.from_estimator(boosting.estimators_[1, 0])
+    assert second.to_text().splitlines()[0].endswith("3 best questions recorded")
 
 
 # -- CutoffSplitDisplay -----------------------------------------------------------
@@ -668,21 +677,68 @@ def test_live_fit_set_on_a_pipeline_warns_and_records_nothing(data):
     pipeline = Pipeline(
         [("tree", RelationalDecisionTreeClassifier(db, **RELATIONAL, max_depth=2))]
     ).set_callbacks(live)
-    with pytest.warns(UserWarning, match="not Pipeline: set it on the tree"):
+    with pytest.warns(UserWarning, match="not Pipeline: set it on the model"):
         pipeline.fit(X, y)
     assert live.record_["status"] is None
     assert live.record_["done"] == 0
-    assert "set it on the tree or forest itself" in live.record_["error"]
-    # A boosting model is not followed yet; the warning points to the loss
-    # it records itself.
+    assert "set it on the model itself" in live.record_["error"]
+
+
+@needs_callbacks
+def test_live_fit_follows_boosting_iteration_by_iteration(data):
+    """A boosting fit is counted by iteration, three trees each for three
+    classes, and ends with its training and validation losses. Early
+    stopping finishes the fit; a callback that ends it reads "stopped"."""
+
+    class IterationStop(_Stop):
+        def on_fit_task_end(self, estimator, context):
+            return context.task_name == "iteration" and context.task_id >= self.n
+
+    db, X, _, y, _ = data
+    labels = np.where(y == 1, 2, np.arange(len(y)) % 2)
     live = LiveFit(output="none")
-    boosting = RelationalGradientBoostingClassifier(
-        db, **RELATIONAL, n_estimators=2, max_depth=1, random_state=0
-    ).set_callbacks(live)
-    with pytest.warns(UserWarning, match="its train_score_ holds the loss"):
-        boosting.fit(X, y)
-    assert live.record_["done"] == 0
-    assert boosting.train_score_.shape == (2,)
+    model = (
+        RelationalGradientBoostingClassifier(
+            db,
+            **RELATIONAL,
+            n_estimators=30,
+            max_depth=1,
+            learning_rate=0.5,
+            n_iter_no_change=2,
+            random_state=0,
+        )
+        .set_callbacks(live)
+        .fit(X, labels)
+    )
+    record = live.record_
+    assert model.n_estimators_ < 30
+    assert record["unit"] == "iteration"
+    assert (record["total"], record["done"]) == (30, model.n_estimators_)
+    assert record["status"] == "finished"
+    summary = record["summary"]
+    assert summary["n_trees"] == 3 * model.n_estimators_
+    assert summary["loss_last"] == pytest.approx(model.train_score_[-1])
+    assert summary["validation_last"] == pytest.approx(model.validation_score_[-1])
+    text = live.to_text()
+    assert f"{model.n_estimators_} iterations ({3 * model.n_estimators_} trees)" in text
+    assert "validation loss" in text
+    assert "Iterations fitted over time" in live._repr_html_()
+    # With n_iter_no_change set too, early stopping has not ended this fit.
+    live = LiveFit(output="none")
+    model = (
+        RelationalGradientBoostingClassifier(
+            db,
+            **RELATIONAL,
+            n_estimators=10,
+            max_depth=1,
+            n_iter_no_change=50,
+            random_state=0,
+        )
+        .set_callbacks(live, IterationStop(2))
+        .fit(X, y)
+    )
+    assert model.n_estimators_ == 3
+    assert live.record_["status"] == "stopped"
 
 
 def test_live_fit_before_any_fit_and_its_errors():
