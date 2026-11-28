@@ -22,6 +22,8 @@ ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
 # Optional dependencies, as named in [project.optional-dependencies].
 EXTRAS = ["pandas", "polars", "pyarrow"]
+# Libraries tested by tests_ecosystem, outside the lock file and its groups.
+ECOSYSTEM = ["shap", "skops", "skrub"]
 NIGHTLY_WHEELS = "https://pypi.anaconda.org/scientific-python-nightly-wheels/simple"
 # Informative only: duckdb publishes no free-threaded wheel yet and is built
 # from source. Optional dependencies are left out.
@@ -157,6 +159,28 @@ def tests_nightly(session: nox.Session) -> None:
     )
     session.run("python", "-c", "import sklearn; print(sklearn.__version__)")
     session.run("pytest", "tests/contract", *session.posargs)
+
+
+@nox.session(python=MIN_PYTHON)
+def tests_ecosystem(session: nox.Session) -> None:
+    """Interoperability tests with libraries outside the lock file (skops, skrub,
+    SHAP), at their latest releases; without them those tests are skipped."""
+    sync(session, "test", extras=True)
+    session.run_install(
+        "uv",
+        "pip",
+        "install",
+        *ECOSYSTEM,
+        f"--python={session.virtualenv.location}",
+    )
+    # The tests skip when an import fails: a broken release must fail here.
+    session.run("python", "-c", "import shap, skops.io, skrub")
+    session.run(
+        "pytest",
+        "tests/contract/test_interoperability.py",
+        "tests/integration/test_database_persistence.py",
+        *session.posargs,
+    )
 
 
 @nox.session(python=MIN_PYTHON)
