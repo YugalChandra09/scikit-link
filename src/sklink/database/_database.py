@@ -1,5 +1,6 @@
 """The immutable relational database handle passed to estimators."""
 
+import copy
 import json
 import os
 import threading
@@ -700,6 +701,100 @@ class Database:
         current = {name: self._export_raw(name) for name in self.table_names}
         current.update(tables)
         return Database(current, **self._options)
+
+    def _with_columns(
+        self,
+        tables: Mapping[str, Mapping[str, Any]],
+        keep: Mapping[str, Sequence[str]],
+    ) -> "Database":
+        """Return a database whose ``tables`` get new columns, rows and keys unchanged.
+
+        Each table in ``tables`` keeps its columns named in ``keep``, which
+        must hold its keys and time column, and gets the columns given, one
+        value per row in the order of :meth:`table`. Declarations of columns
+        that no longer exist are dropped; the others, including
+        ``column_types`` of a new column with an old name, apply. Nothing is
+        copied: the other tables and the kept columns share their data, key
+        indexes and links with this database, which were already checked.
+        """
+        options = copy.deepcopy(self._options)
+        storage = {name: dict(columns) for name, columns in self._storage.items()}
+        table_schemas = {name: self._schema.table(name) for name in self.table_names}
+        for name, given in tables.items():
+            old = self._schema.table(name)
+            kept = list(keep[name])
+            needed = set(old.primary_key or ())
+            if old.time_column is not None:
+                needed.add(old.time_column)
+            for rel in self._schema.relationships:
+                if rel.child_table == name:
+                    needed.update(rel.child_columns)
+                if rel.parent_table == name:
+                    needed.update(rel.parent_columns)
+            if not needed <= set(kept):
+                raise SchemaError(
+                    f"Table {name!r} must keep its key and time columns "
+                    f"{sorted(needed - set(kept))}."
+                )
+            clash = sorted(set(kept) & set(given))
+            if clash:
+                raise SchemaError(f"Table {name!r} has kept and new columns {clash}.")
+            # The rule of __init__, whose checks this database skips.
+            _check_unique_names([*kept, *given], f"Column of table {name!r}")
+            types = {
+                c: t
+                for c, t in options["column_types"].get(name, {}).items()
+                if c in given or c in kept
+            }
+            excluded = [
+                c for c in options["exclude"].get(name, []) if c in given or c in kept
+            ]
+            options["column_types"].pop(name, None)
+            options["exclude"].pop(name, None)
+            if types:
+                options["column_types"][name] = types
+            if excluded:
+                options["exclude"][name] = excluded
+            columns = {c: self._storage[name][c] for c in kept}
+            for column, raw in read_table(given, name).items():
+                encoded = encode_column(column, raw, types.get(column), name)
+                if len(encoded.values) != self._n_rows[name]:
+                    raise SchemaError(
+                        f"Column {name}.{column} has {len(encoded.values)} rows; "
+                        f"the table has {self._n_rows[name]}."
+                    )
+                columns[column] = encoded
+            storage[name] = columns
+            table_schemas[name] = TableSchema(
+                name=name,
+                columns=tuple(
+                    ColumnSchema(
+                        c.name,
+                        c.semantic_type,  # type: ignore[arg-type]
+                        c.physical_type,
+                        c.timezone,
+                    )
+                    for c in columns.values()
+                ),
+                primary_key=old.primary_key,
+                time_column=old.time_column,
+                excluded=frozenset(excluded),
+            )
+        derived = type(self).__new__(type(self))
+        derived._options = options
+        derived._lock = threading.Lock()
+        with self._lock:
+            # Rows and keys are unchanged, so the children of each parent are.
+            derived._children_cache = dict(self._children_cache)
+        derived._pickle_warned = False
+        derived._schema = Schema(table_schemas.values(), self._schema.relationships)
+        derived._storage = storage
+        derived._n_rows = dict(self._n_rows)
+        derived._key_indexes = dict(self._key_indexes)
+        derived._parent_indexes = dict(self._parent_indexes)
+        derived._fingerprint = uuid.uuid4().hex
+        derived._sources = None
+        return _share(derived)
 
     @classmethod
     def from_parquet_dir(

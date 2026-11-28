@@ -23,6 +23,7 @@ from sklearn.utils.estimator_checks import (
 )
 
 from sklink.cluster import RelationalClusteringTree, RelationalKMeans
+from sklink.compose import TransformedTablesEstimator
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
     RelationalGradientBoostingRegressor,
@@ -50,6 +51,9 @@ FLAT_ESTIMATORS = [
     RelationalKMeans(n_clusters=2, random_state=0),
     RelationalClusteringTree(n_clusters=3, random_state=0),
     RelationalIsolationForest(n_estimators=10, random_state=0),
+    # Without a database there are no tables to transform: the wrapper fits
+    # the estimator as it is.
+    TransformedTablesEstimator(RelationalDecisionTreeClassifier(random_state=0)),
 ]
 
 # {estimator class: {check name: reason}}. Only for checks that genuinely do not
@@ -133,10 +137,11 @@ def test_meta_estimator_routes_sample_weight_to_a_requesting_estimator(estimator
     y = (X[:, 0] + rng.normal(size=60) > 0).astype(int)
     weights = rng.integers(1, 4, size=60).astype(float)
     with sklearn.config_context(enable_metadata_routing=True):
-        requested = (
-            sklearn.clone(estimator)
-            .set_fit_request(sample_weight=True)
-            .set_score_request(sample_weight=False)
+        requested = sklearn.clone(estimator)
+        # A meta-estimator routes metadata: the estimator inside it requests.
+        consumer = getattr(requested, "estimator", requested)
+        consumer.set_fit_request(sample_weight=True).set_score_request(
+            sample_weight=False
         )
         routed = cross_validate(
             requested,

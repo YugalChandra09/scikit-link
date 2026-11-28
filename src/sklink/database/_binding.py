@@ -89,6 +89,10 @@ def _schemas_used(obj: Any, out: list[Schema], seen: set[int]) -> None:
         schema = vars(obj).get("schema_")
         if isinstance(schema, Schema):
             out.append(schema)
+            if getattr(obj, "_sklink_owns_schema", False):
+                # Its schema_ already covers the estimators it holds, which
+                # read a database derived from the one to bind.
+                return
         for value in vars(obj).values():
             _schemas_used(value, out, seen)
 

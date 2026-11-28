@@ -70,6 +70,11 @@ TOPICS = [
         "Group entities by their related rows, without labels.",
         ["sklink.cluster"],
     ),
+    (
+        "Composition",
+        "Fit scikit-learn transformers on the tables of a database.",
+        ["sklink.compose"],
+    ),
     ("Evaluation", "Validation for temporal data.", ["sklink.model_selection"]),
     ("Inspection", "Read, explain and export fitted models.", ["sklink.inspection"]),
     (

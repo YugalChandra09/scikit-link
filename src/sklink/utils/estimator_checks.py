@@ -512,7 +512,10 @@ def _static_params(estimator: Any, **params: Any) -> dict[str, Any]:
     names = estimator.get_params(deep=False)
     out = dict(params)
     for name in ("time", "windows"):
-        if name in names:
+        # A meta-estimator can expose the time of the estimator it wraps as a
+        # property and set it through set_params.
+        exposed = isinstance(getattr(type(estimator), name, None), property)
+        if name in names or exposed:
             out[name] = None
     return out
 
@@ -963,7 +966,10 @@ def _estimator_id(estimator: Any) -> str:
     for name, value in sorted(estimator.get_params(deep=False).items()):
         if name == "database" or (name in defaults and _same(defaults[name], value)):
             continue
-        parts.append(f"{name}={value!r}")
+        # A wrapped estimator is named the same way, so that its database's
+        # random fingerprint stays out of the id.
+        wrapped = hasattr(value, "get_params") and not isinstance(value, type)
+        parts.append(f"{name}={_estimator_id(value) if wrapped else repr(value)}")
     return f"{cls.__name__}({', '.join(parts)})"
 
 

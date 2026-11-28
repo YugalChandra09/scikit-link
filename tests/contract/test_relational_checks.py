@@ -20,10 +20,12 @@ import importlib.util
 import numpy as np
 import pytest
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
 
 from sklink import Database
 from sklink.cluster import RelationalClusteringTree, RelationalKMeans
+from sklink.compose import TransformedTablesEstimator
 from sklink.engine import Population, Visibility, get_backend
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
@@ -106,6 +108,14 @@ RELATIONAL_ESTIMATORS = [
     # covers the static mode.
     RelationalIsolationForest(
         TEMPORAL, entity="customers", key=0, time=1, n_estimators=10, random_state=0
+    ),
+    # The scaler learns from the order lines that the samples reach before
+    # their cutoffs: unreachable and future rows change nothing.
+    TransformedTablesEstimator(
+        RelationalDecisionTreeClassifier(
+            TEMPORAL, entity="customers", key=1, time=0, max_depth=3, random_state=0
+        ),
+        transformers=[("order_items", StandardScaler())],
     ),
 ]
 # Key and time columns by name: the checks build X as a DataFrame, which needs

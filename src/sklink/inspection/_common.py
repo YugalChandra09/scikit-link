@@ -10,6 +10,7 @@ from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.utils.validation import check_is_fitted
 
+from sklink.compose import TransformedTablesEstimator
 from sklink.database import Database, DetachedDatabase, Schema
 from sklink.ensemble._forest import BaseRelationalForest
 from sklink.ensemble._gb import BaseRelationalGradientBoosting
@@ -101,6 +102,8 @@ def resolve(
             steps = [s for _, s in current.steps]
             before.extend(s for s in steps[:-1] if s not in (None, "passthrough"))
             current = steps[-1]
+        elif isinstance(current, TransformedTablesEstimator):
+            current = current._fitted_estimator()
         elif isinstance(current, _SEARCHES):
             current = _best_estimator(current, function)
         else:

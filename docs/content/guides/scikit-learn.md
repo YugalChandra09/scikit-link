@@ -45,7 +45,7 @@ forests and k-means also fail. The project's tests run the tools below.
 |---|---|
 | `clone`, `get_params`, `set_params`, `pickle`, joblib workers | The `Database` is shared, never copied: every clone, fold and worker reads the same object. |
 | `Pipeline`, `make_pipeline`, `FeatureUnion`, `set_output` | `RelationalFeaturizer` outputs NumPy, pandas or Polars, with native categorical columns in data frames. |
-| `ColumnTransformer` | In front of a relational model it encodes the sample features of `X` (see below). |
+| `ColumnTransformer` | In front of a relational model it encodes the sample features of `X` (see below); inside `TransformedTablesEstimator` it transforms the columns of a table. |
 | `GridSearchCV`, `RandomizedSearchCV`, `HalvingGridSearchCV`, `cross_validate` | Parameters of nested steps tune as usual, and scikit-link's `TemporalCutoffSplit` works as the splitter. |
 | `BaggingClassifier`, `AdaBoostClassifier`, `StackingClassifier`, `VotingClassifier`, `CalibratedClassifierCV`, `TunedThresholdClassifierCV`, `FixedThresholdClassifier`, `SelfTrainingClassifier`, `OneVsRestClassifier`, `MultiOutputClassifier`, `ClassifierChain`, `TransformedTargetRegressor`, `FrozenEstimator` | Fit and predict through the wrapper. Some of them pass `X` on as an array: give the key by position. |
 | `permutation_importance`, `partial_dependence` | They permute or vary columns of `X`; the key column stands for all the related rows of a sample. |
@@ -139,6 +139,77 @@ Inside a `ColumnTransformer`, give the featurizer the key column, and other
 transformers the other columns. Its output names get the transformer's
 prefix like any other.
 
+## Transform the tables with scikit-learn
+
+`TransformedTablesEstimator` fits scikit-learn transformers on the columns
+of named tables, then fits the model on the transformed tables. Each
+transformer learns only from the rows that the training samples reach, and
+only from rows before their cutoffs in temporal mode, so the test samples
+leak nothing into it; every row is then transformed. This is how a text
+column, which relational models do not read, becomes usable. In this
+example a customer's churn shows only in the words of their reviews.
+
+```python
+import pandas as pd
+from sklearn.decomposition import TruncatedSVD
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import cross_val_score
+from sklink import Database
+from sklink.compose import TransformedTablesEstimator
+
+n = 400
+churned = rng.integers(0, 2, n)
+author = rng.integers(0, n, 3 * n)
+refund = rng.random(len(author)) < np.where(churned[author] == 1, 0.6, 0.1)
+words = rng.choice(["delivery", "package", "size", "color", "price"], (len(author), 2))
+reviews = pd.DataFrame(
+    {
+        "review_id": np.arange(len(author)),
+        "customer_id": author,
+        "stars": rng.integers(1, 6, len(author)),
+        "comment": [
+            f"{a} {b} {'refund' if r else 'thanks'}"
+            for (a, b), r in zip(words, refund)
+        ],
+    }
+)
+shop = Database(
+    {"customers": pd.DataFrame({"customer_id": np.arange(n)}), "reviews": reviews},
+    primary_keys={"customers": "customer_id", "reviews": "review_id"},
+    relationships=[("reviews.customer_id", "customers.customer_id")],
+    column_types={"reviews": {"comment": "text"}},
+)
+customers = pd.DataFrame({"customer_id": np.arange(n)})
+
+tree = RelationalDecisionTreeClassifier(
+    shop, entity="customers", key="customer_id", max_depth=3, random_state=0
+)
+text = make_pipeline(TfidfVectorizer(), TruncatedSVD(2, random_state=0))
+embed = ColumnTransformer(
+    [("comment", text, "comment")],
+    remainder="passthrough",
+    verbose_feature_names_out=False,
+)
+model = TransformedTablesEstimator(tree, transformers=[("reviews", embed)])
+print(f"{cross_val_score(tree, customers, churned, cv=5).mean():.3f}")
+print(f"{cross_val_score(model, customers, churned, cv=5).mean():.3f}")
+```
+
+<!-- output -->
+```text
+0.532
+0.787
+```
+
+The tree alone reads only the stars and the number of reviews, which say
+nothing here. A transformer gives a table its new columns, `truncatedsvd0`
+and `truncatedsvd1` here, and keeps the keys and the columns it passes
+through. Its parameters tune in a search as `<table>__<parameter>`, such as
+`reviews__comment__truncatedsvd__n_components`, and `aggregate_importances`
+reads the fitted model by table. A model rebound to new tables with
+`sklink.rebind` transforms them with what it learned in fit, as `transform`
+does for `X`.
+
 ## Read the importances of a scikit-learn model by table
 
 `aggregate_importances` groups importances by expression, table, column,
@@ -204,8 +275,7 @@ same pipelines.
   scikit-learn routes: a meta-estimator that needs it per sample cannot get it.
 - Outputs are dense. A relational model returns one prediction per row of
   `X`, and the featurizer one row of features per row of `X`, in order.
-- scikit-learn transformers apply to `X` and to the featurizer's output, not
-  to the tables of the database. To change a table, such as embedding a text
-  column, build a new database with `Database.with_tables`. A transformer
-  fitted on a whole table learns its statistics, though never the labels,
-  from the rows of the test samples too.
+- A transformer of `TransformedTablesEstimator` must return dense output
+  with one row per row of its table: a sparse matrix, such as the default
+  output of `OneHotEncoder` or of `TfidfVectorizer` alone, is refused.
+  Reduce it to dense columns first, as `TruncatedSVD` does above.
