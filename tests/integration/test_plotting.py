@@ -838,3 +838,31 @@ def test_sample_and_top_accept_numpy_integers(models, mixed, figures):
     assert importance.to_text() == figures["importance-forest"].to_text()
     for display in (explanation, importance):
         assert json.loads(json.dumps(display.to_dict())) == display.to_dict()
+
+
+def test_schema_draws_the_fan_out_of_each_relationship(mixed):
+    """From a database, each relationship gets a histogram of child rows per
+    parent row built from Database.describe(statistics=True), whose bars add
+    up to the number of parent rows."""
+    db, _, _ = mixed
+    display = SchemaDisplay.from_database(db, entity="customers")
+    described = db.describe(statistics=True)["relationships"]
+    assert set(display.statistics) == {r["name"] for r in described}
+    root = parse_svg(display)
+    bars = [r for r in root.iter(f"{SVG}rect") if "fan" in classes(r)]
+    assert bars
+    titles = [r.find(f"{SVG}title").text for r in bars]
+    for r in described:
+        parents = sum(n for _, n in r["statistics"]["children_per_parent"])
+        drawn = sum(
+            int(t.split(": ")[1].split()[0].replace(",", ""))
+            for t in titles
+            if t.endswith(f"{r['parent_table']} rows")
+            and f" {r['child_table']} rows:" in t
+        )
+        assert drawn == parents
+    assert "children per parent on average" in display.to_text()
+    plain = SchemaDisplay(db.schema.to_dict())
+    assert not [r for r in parse_svg(plain).iter(f"{SVG}rect") if "fan" in classes(r)]
+    with pytest.raises(ValueError, match="not a relationship of the schema"):
+        SchemaDisplay(db.schema.to_dict(), statistics={"nope": {}})

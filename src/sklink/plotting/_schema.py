@@ -32,6 +32,9 @@ _MARGIN = 8.0
 _TOP = 22.0
 _TARGET = 56.0
 _MAX_ROWS = 14
+_FAN_W = 240.0
+_FAN_H = 92.0
+_FAN_GAP = 28.0
 #: Width of one character of the ``lbl`` labels (11 px monospace).
 _LBL_CHAR = 11 * MONO_ADVANCE
 _TAGS = {
@@ -44,6 +47,9 @@ _TAGS = {
 }
 
 _SVG_CSS = (
+    "{s} .fan{{fill:var(--pattern-soft)}}"
+    "{s} .fantitle{{font-size:12px;font-weight:600;fill:var(--ink)}}"
+    "{s} .fan.none{{fill:var(--muted)}}"
     "{s} .tbl{{fill:var(--paper);stroke:var(--ink);stroke-width:1.25}}"
     "{s} .tbl.entity{{stroke-width:2.25}}"
     "{s} .name{{font-size:13px;font-weight:600;fill:var(--ink)}}"
@@ -105,6 +111,10 @@ class SchemaDisplay(Display):
         table whose rows are counted.
     used_relationships : list of str or None, default=None
         Names of the relationships followed by a model.
+    statistics : dict of str to dict or None, default=None
+        Fan-out of each relationship, by name: the ``"statistics"`` of
+        ``Database.describe(statistics=True)``. Each relationship then gets a
+        histogram of the number of child rows per parent row.
 
     Raises
     ------
@@ -137,6 +147,7 @@ class SchemaDisplay(Display):
         target: Mapping[str, Any] | None = None,
         used_columns: Sequence[str] | None = None,
         used_relationships: Sequence[str] | None = None,
+        statistics: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> None:
         if "tables" not in schema or "relationships" not in schema:
             raise ValueError(
@@ -168,6 +179,16 @@ class SchemaDisplay(Display):
         self.used_columns = None if used_columns is None else list(used_columns)
         self.used_relationships = (
             None if used_relationships is None else list(used_relationships)
+        )
+        known = {r["name"] for r in schema["relationships"]}
+        unknown = sorted(set(statistics or {}) - known)
+        if unknown:
+            raise ValueError(
+                f"statistics names {unknown[0]!r}, which is not a relationship of "
+                "the schema."
+            )
+        self.statistics = (
+            None if statistics is None else {k: dict(v) for k, v in statistics.items()}
         )
 
     @classmethod
@@ -206,11 +227,14 @@ class SchemaDisplay(Display):
                 f"{type(database).__name__}. For a fitted model, use "
                 "SchemaDisplay.from_estimator."
             )
-        description = database.describe()
-        n_rows = {name: t["n_rows"] for name, t in description["tables"].items()}
+        n_rows, statistics = _describe(database)
         target = None if y is None else _summarize(y)
         return cls(
-            database.schema.to_dict(), n_rows=n_rows, entity=entity, target=target
+            database.schema.to_dict(),
+            n_rows=n_rows,
+            entity=entity,
+            target=target,
+            statistics=statistics,
         )
 
     @classmethod
@@ -246,9 +270,9 @@ class SchemaDisplay(Display):
 
         model, _ = resolve(estimator, (RelationalFeaturizer, *MODELS), "SchemaDisplay")
         database = model.database
-        n_rows = None
+        n_rows, statistics = None, None
         if isinstance(database, Database):
-            n_rows = {k: t["n_rows"] for k, t in database.describe()["tables"].items()}
+            n_rows, statistics = _describe(database)
         entity = model.entity
         used_columns, used_relationships = [], []
         for entry in describe_expressions(model):
@@ -287,6 +311,7 @@ class SchemaDisplay(Display):
             target=target,
             used_columns=sorted(set(used_columns)),
             used_relationships=sorted(set(used_relationships)),
+            statistics=statistics,
         )
 
     def _view(self) -> dict[str, Any]:
@@ -297,6 +322,7 @@ class SchemaDisplay(Display):
             "target": self.target,
             "used_columns": self.used_columns,
             "used_relationships": self.used_relationships,
+            "statistics": self.statistics,
         }
 
     def _summary(self) -> str:
@@ -441,6 +467,7 @@ class SchemaDisplay(Display):
         cards = [self._card(t, width) for t in tables.values()]
         n_columns = max(by_column, default=0) + 1
         figure_width = 2 * _MARGIN + n_columns * width + (n_columns - 1) * _GAP_X + 44
+        fanouts, fanout_height = self._fanouts(_TOP + total + 28, figure_width)
         tools = ""
         if self.used_columns is not None:
             tools = (
@@ -454,8 +481,8 @@ class SchemaDisplay(Display):
             subtitle += f" · entity {self.entity}"
         return Figure(
             width=figure_width,
-            height=_TOP + total + _MARGIN,
-            body=tag("g", None, *links) + tag("g", None, *cards),
+            height=_TOP + total + _MARGIN + fanout_height,
+            body=tag("g", None, *links) + tag("g", None, *cards) + fanouts,
             label=f"Schema with {len(tables)} tables",
             kicker="Relational database",
             title="What the model reads"
@@ -465,6 +492,127 @@ class SchemaDisplay(Display):
             svg_css=_SVG_CSS,
             tools=tools,
         )
+
+    def _fanouts(self, top: float, width: float) -> tuple[str, float]:
+        """Draw one histogram of children per parent for each relationship."""
+        if not self.statistics:
+            return "", 0.0
+        relationships = [
+            r for r in self.schema["relationships"] if r["name"] in self.statistics
+        ]
+        per_row = max(1, int((width - 2 * _MARGIN + _FAN_GAP) // (_FAN_W + _FAN_GAP)))
+        panels = []
+        for i, r in enumerate(relationships):
+            x = _MARGIN + (i % per_row) * (_FAN_W + _FAN_GAP)
+            y = top + 16 + (i // per_row) * (_FAN_H + _FAN_GAP)
+            panels.append(self._fanout(r, self.statistics[r["name"]], x, y))
+        rows = (len(relationships) + per_row - 1) // per_row
+        heading = tag(
+            "text",
+            {"class_": "m kick", "x": _MARGIN, "y": top},
+            "CHILD ROWS PER PARENT ROW",
+        )
+        return heading + "".join(panels), 16 + rows * (_FAN_H + _FAN_GAP)
+
+    def _fanout(
+        self, r: Mapping[str, Any], stats: Mapping[str, Any], x: float, y: float
+    ) -> str:
+        parent, child = r["parent_table"], r["child_table"]
+        pairs = [(int(k), int(n)) for k, n in stats.get("children_per_parent") or []]
+        capped = (
+            bool(pairs)
+            and stats.get("max") is not None
+            and pairs[-1][0] < int(stats["max"])
+        )
+        title = f"{parent} → {child}"
+        parts = [
+            tag("title", None, esc(f"{r['name']}: {child} rows per {parent} row")),
+            tag(
+                "text",
+                {"class_": "m fantitle", "x": x, "y": y + 12},
+                esc(truncate(title, int(_FAN_W // (13 * 0.6)))),
+            ),
+        ]
+        base = y + 58
+        if pairs:
+            low, high = pairs[0][0], pairs[-1][0]
+            span = high - low + 1
+            step = max(1, -(-span // 30))  # at most 30 bars
+            bins: dict[int, int] = {}
+            for k, n in pairs:
+                bins[(k - low) // step] = bins.get((k - low) // step, 0) + n
+            n_bins = (span + step - 1) // step
+            tallest = max(bins.values())
+            bar = _FAN_W / n_bins
+            for b, n in bins.items():
+                start = low + b * step
+                end = min(high, start + step - 1)
+                h = max(2.0, 32 * n / tallest)
+                label = str(start) if start == end else f"{start} to {end}"
+                if capped and end == high:
+                    label = f"{high} or more" if start == end else f"{label} or more"
+                parts.append(
+                    tag(
+                        "rect",
+                        {
+                            "class_": "fan none" if start == 0 else "fan",
+                            "x": round(x + b * bar + 0.5, 1),
+                            "y": round(base - h, 1),
+                            "width": round(max(1.0, bar - 1.5), 1),
+                            "height": round(h, 1),
+                            "rx": 1.5,
+                        },
+                        tag(
+                            "title",
+                            None,
+                            esc(f"{label} {child} rows: {count(n)} {parent} rows"),
+                        ),
+                    )
+                )
+            parts.append(
+                tag(
+                    "line",
+                    {
+                        "class_": "rule",
+                        "x1": x,
+                        "x2": x + _FAN_W,
+                        "y1": base + 0.5,
+                        "y2": base + 0.5,
+                    },
+                )
+            )
+            parts.append(
+                tag("text", {"class_": "lbl", "x": x, "y": base + 13}, str(low))
+            )
+            parts.append(
+                tag(
+                    "text",
+                    {
+                        "class_": "lbl",
+                        "x": x + _FAN_W,
+                        "y": base + 13,
+                        "text_anchor": "end",
+                    },
+                    f"{high}{'+' if capped else ''}",
+                )
+            )
+        notes = []
+        if stats.get("mean") is not None:
+            notes.append(f"mean {fmt(stats['mean'])}")
+        if stats.get("max") is not None:
+            notes.append(f"max {count(stats['max'])}")
+        if stats.get("n_parents_without_children"):
+            notes.append(f"{count(stats['n_parents_without_children'])} with none")
+        if stats.get("n_orphans"):
+            notes.append(f"{count(stats['n_orphans'])} orphans")
+        parts.append(
+            tag(
+                "text",
+                {"class_": "lbl", "x": x, "y": base + 28},
+                esc(truncate(" · ".join(notes) or "no rows", int(_FAN_W // _LBL_CHAR))),
+            )
+        )
+        return tag("g", None, *parts)
 
     def _anchor(
         self, table: _Table, column: str, side: str, width: float
@@ -765,11 +913,26 @@ class SchemaDisplay(Display):
             for r in self.schema["relationships"]:
                 child = ", ".join(r["child_columns"])
                 parent = ", ".join(r["parent_columns"])
-                lines.append(
+                line = (
                     f"    {r['child_table']}.{child} -> "
                     f"{r['parent_table']}.{parent} (n to 1)"
                 )
+                stats = (self.statistics or {}).get(r["name"])
+                if stats and stats.get("mean") is not None:
+                    line += (
+                        f", {fmt(stats['mean'])} children per parent on average, "
+                        f"at most {count(stats['max'])}"
+                    )
+                lines.append(line)
         return "\n".join(lines)
+
+
+def _describe(database: Any) -> tuple[dict[str, int], dict[str, Any]]:
+    """Return the row counts of the tables and the fan-out of the relationships."""
+    description = database.describe(statistics=True)
+    n_rows = {name: t["n_rows"] for name, t in description["tables"].items()}
+    statistics = {r["name"]: r["statistics"] for r in description["relationships"]}
+    return n_rows, statistics
 
 
 def _jsonable(value: Any) -> Any:
