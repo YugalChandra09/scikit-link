@@ -29,6 +29,7 @@ from typing import Any, Protocol, TypeVar
 
 import numpy as np
 import numpy.typing as npt
+import scipy.sparse
 
 from sklink._numba import use_numba
 from sklink.expressions import Aggregate, Condition, Expression, SampleFeature
@@ -2155,6 +2156,13 @@ def _histograms_nbytes(hists: dict[int, _Hists]) -> int:
     )
 
 
+# Outer histograms with at least this many channels (and indicator entries)
+# use one sparse product instead of a bincount per channel, which is faster
+# from three or four channels on, such as the many targets of a clustering tree.
+_SPARSE_CHANNELS = 3
+_SPARSE_ENTRIES = 4096
+
+
 @dataclass
 class _HistWeights:
     """Per-chunk weights of the outer histograms, shared by every primitive."""
@@ -2193,6 +2201,19 @@ class _HistWeights:
             return hist, counts
         flat = codes.ravel()
         counts = np.bincount(flat, minlength=size).astype(np.float64)
+        m = codes.shape[0]
+        if node.n_channels >= _SPARSE_CHANNELS and m * q >= _SPARSE_ENTRIES:
+            # One sparse product instead of a bincount per channel: column i
+            # of the indicator holds the q bins of sample i, so every bin adds
+            # its samples in increasing order, as bincount does, and the sums
+            # are identical.
+            indicator = scipy.sparse.csc_array(
+                (np.ones(m * q), flat, np.arange(0, m * q + 1, q)),
+                shape=(size, m),
+            )
+            stats = np.ascontiguousarray(node.stats, dtype=np.float64)
+            hist = np.asarray(indicator @ stats).reshape(q, n_bins, node.n_channels)
+            return hist, counts.reshape(q, n_bins)
         if self._weights is None:
             self._weights = [
                 np.repeat(node.stats[:, c], q) for c in range(node.n_channels)

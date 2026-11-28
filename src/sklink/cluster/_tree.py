@@ -275,11 +275,9 @@ class RelationalClusteringTree(ClusterMixin, BaseRelationalTree):  # type: ignor
     decrease; raise ``min_samples_leaf`` for clusters of a useful size.
 
     Every candidate split sums each standardized feature over the samples,
-    so the fit takes time in proportion to the number of features: tens of them
-    make it much slower than a supervised tree on the same rows. A float
-    ``n_components`` such as ``0.9`` usually keeps far fewer columns, and the
-    optional Numba kernels (``pip install scikit-link[numba]``) speed up the
-    sums.
+    so the fit takes longer with more features: tens of them make it slower
+    than a supervised tree on the same rows. A float ``n_components`` such as
+    ``0.9`` usually keeps far fewer columns.
 
     References
     ----------
