@@ -1,8 +1,8 @@
-"""Draw how a relational random forest fitted.
+"""Draw how a relational random forest or gradient boosting model fitted.
 
-Three readings of a fitted forest: its score as trees are added (out of bag,
-and on a test set when one is given), the size of its trees, and where each
-tree asks the expressions the forest uses most.
+Three readings of a fitted ensemble: its score as trees are added (out of
+bag, and on a test set when one is given), the size of its trees, and where
+each tree asks the expressions the ensemble uses most.
 """
 
 import math
@@ -19,6 +19,7 @@ from sklink.plotting._svg import esc, fmt, tag, text_width, ticks, truncate
 
 __all__ = [
     "ForestDisplay",
+    "boosting_scores",
     "forest_scores",
     "gain",
     "last_score",
@@ -53,12 +54,17 @@ _SVG_CSS = (
 )
 
 
-def _check_scores(scores: Any, n_trees: int) -> dict[str, Any] | None:
+def _check_scores(
+    scores: Any, n_trees: int, n_iterations: int | None = None
+) -> dict[str, Any] | None:
     if scores is None:
         return None
     if not isinstance(scores, Mapping):
         raise TypeError(f"scores must be a dict or None, got {type(scores).__name__}.")
-    out: dict[str, Any] = {"metric": str(scores.get("metric") or "score")}
+    out: dict[str, Any] = {
+        "metric": str(scores.get("metric") or "score"),
+        "unit": "iterations" if scores.get("unit") == "iterations" else "trees",
+    }
     for name in ("oob", "test", "coverage"):
         values = scores.get(name)
         if values is None:
@@ -69,7 +75,13 @@ def _check_scores(scores: Any, n_trees: int) -> dict[str, Any] | None:
         ]
         if name == "coverage" and None in values:
             raise ValueError("scores['coverage'] must hold finite shares.")
-        if len(values) > n_trees:
+        if out["unit"] == "iterations" and n_iterations is not None:
+            if len(values) > n_iterations:
+                raise ValueError(
+                    f"scores[{name!r}] has {len(values)} values and the model has "
+                    f"{n_iterations} iterations."
+                )
+        elif len(values) > n_trees:
             raise ValueError(
                 f"scores[{name!r}] has {len(values)} values and the forest has "
                 f"{n_trees} trees."
@@ -80,8 +92,9 @@ def _check_scores(scores: Any, n_trees: int) -> dict[str, Any] | None:
     return out
 
 
-def trees_text(n: int) -> str:
-    return f"{n} tree{'s' * (n != 1)}"
+def trees_text(n: int, unit: str = "trees") -> str:
+    """Write a number of trees, or of boosting iterations with ``unit``."""
+    return f"{n} {unit if n != 1 else unit[:-1]}"
 
 
 def share_text(share: float) -> str:
@@ -160,6 +173,37 @@ def forest_scores(
     return out
 
 
+def boosting_scores(
+    model: Any, X_test: Any = None, y_test: Any = None
+) -> dict[str, Any] | None:
+    """Score a fitted gradient boosting model on held-out data by iteration.
+
+    The score after ``k`` iterations is that of the staged predictions of the
+    model made of its first ``k`` iterations.
+
+    Returns ``None`` when there is nothing to score.
+    """
+    from sklearn.metrics import accuracy_score, r2_score
+
+    if X_test is None or y_test is None:
+        return None
+    classes = getattr(model, "classes_", None)
+    target = np.asarray(y_test)
+    if classes is not None:
+        test = [float(accuracy_score(target, p)) for p in model.staged_predict(X_test)]
+    elif target.shape[0] < 2:
+        return None
+    else:
+        test = [float(r2_score(target, p)) for p in model.staged_predict(X_test)]
+    return {
+        "metric": "accuracy" if classes is not None else "R²",
+        "unit": "iterations",
+        "oob": None,
+        "test": test,
+        "coverage": None,
+    }
+
+
 def _tree_stats(nodes: Sequence[Mapping[str, Any]]) -> tuple[int, int, dict[str, int]]:
     """Leaves, depth and the shallowest depth of each expression of one tree."""
     by_id = {int(n["id"]): n for n in nodes}
@@ -220,7 +264,8 @@ def gain(
         return None
     delta = value - float(values[start])  # type: ignore[arg-type]
     one = k - start == 1
-    trees = "the last tree" if one else f"the last {k - start} trees"
+    unit = str(scores.get("unit") or "trees")
+    trees = f"the last {unit[:-1]}" if one else f"the last {k - start} {unit}"
 
     def verb(word: str) -> str:
         return f"{word}s" if one else word
@@ -257,6 +302,7 @@ def panel_title(
 def score_panel(scores: Mapping[str, Any], x: float, y: float, width: float) -> str:
     """Draw the scores of a forest after each tree, as in ``forest_scores``."""
     metric = scores["metric"]
+    unit = str(scores.get("unit") or "trees")
     oob, test = scores["oob"], scores["test"]
     n = max(len(oob or []), len(test or []))
     notes = []
@@ -273,7 +319,7 @@ def score_panel(scores: Mapping[str, Any], x: float, y: float, width: float) -> 
     title = (
         f"Out-of-bag {metric} by number of trees"
         if last_score(oob)
-        else f"Test {metric} by number of trees"
+        else f"Test {metric} by number of {unit}"
     )
     parts = [panel_title(x, y, title, notes, width)]
     px, pw = x + 40, width - 40 - 96
@@ -357,7 +403,7 @@ def score_panel(scores: Mapping[str, Any], x: float, y: float, width: float) -> 
                 "y": py + ph + 30,
                 "text_anchor": "end",
             },
-            "trees",
+            unit,
         )
     )
     ends: list[tuple[float, str, str]] = []
@@ -389,7 +435,7 @@ def score_panel(scores: Mapping[str, Any], x: float, y: float, width: float) -> 
                     "title",
                     None,
                     esc(
-                        f"{name} {metric} after {trees_text(last[0] + 1)}: "
+                        f"{name} {metric} after {trees_text(last[0] + 1, unit)}: "
                         f"{fmt(last[1])}"
                     ),
                 ),
@@ -418,7 +464,7 @@ def score_panel(scores: Mapping[str, Any], x: float, y: float, width: float) -> 
 
 
 class ForestDisplay(Display):
-    """How a relational random forest fitted.
+    """How a relational random forest or gradient boosting model fitted.
 
     The figure has three parts. The score of the forest as trees are added:
     out of bag when the training data are given, and on a test set when one
@@ -428,25 +474,32 @@ class ForestDisplay(Display):
     expressions most trees ask, one column per tree: a dot is bigger and
     stronger the closer to the root the tree first asks the expression.
 
+    A gradient boosting model is drawn the same way, its trees in the order
+    they were fitted (one per class and iteration for more than two classes),
+    with its test score by iteration.
+
     Parameters
     ----------
     forest : dict
         Output of :func:`sklink.inspection.export_dict` for a fitted relational
-        forest. Only the estimator name, the task, the parameters and the
-        nodes of the trees are kept.
+        forest or gradient boosting model. Only the estimator name, the task,
+        the parameters and the nodes of the trees are kept.
     scores : dict or None, default=None
         Scores after each tree, as returned by :meth:`from_estimator` in
         ``to_dict()["data"]["scores"]``: ``"metric"``, ``"oob"``, ``"test"``
         and ``"coverage"`` (the share of training samples with an
-        out-of-bag tree), each a list with one value per tree or ``None``.
+        out-of-bag tree), each a list with one value per tree or ``None``,
+        and ``"unit"``: ``"trees"``, or ``"iterations"`` for boosting.
     top : int, default=12
         Number of expressions in the matrix, those asked by most trees.
 
     Raises
     ------
     ValueError
-        If ``forest`` is not the export of a forest, a list of ``scores`` is
-        longer than the forest or ``top`` is not a positive int.
+        If ``forest`` is not the export of a forest or gradient boosting
+        model, a list of ``scores`` is longer than the forest (than its
+        iterations, for ``"unit": "iterations"``) or ``top`` is not a
+        positive int.
 
     See Also
     --------
@@ -478,11 +531,29 @@ class ForestDisplay(Display):
         top: int = 12,
     ) -> None:
         estimators = forest.get("estimators") if isinstance(forest, Mapping) else None
+        n_iterations = forest.get("n_iterations") if estimators else None
+        if estimators and all(isinstance(e, Sequence) for e in estimators):
+            # A boosting export lists the trees of each iteration.
+            n_iterations = len(estimators)
+            estimators = [tree for iteration in estimators for tree in iteration]
         if not estimators or any("nodes" not in e for e in estimators):
             raise ValueError(
                 "forest must be the output of sklink.inspection.export_dict for a "
-                "fitted relational forest, with its 'estimators'."
+                "fitted relational forest or gradient boosting model, with its "
+                "'estimators'."
             )
+        if n_iterations is not None:
+            if (
+                isinstance(n_iterations, bool)
+                or not isinstance(n_iterations, numbers.Integral)
+                or n_iterations < 1
+                or len(estimators) % n_iterations
+            ):
+                raise ValueError(
+                    "forest['n_iterations'] must be a positive int that divides "
+                    f"the {len(estimators)} trees, got {n_iterations!r}."
+                )
+            n_iterations = int(n_iterations)
         given: Any = top  # numpy integers too
         if (
             isinstance(given, bool)
@@ -497,15 +568,22 @@ class ForestDisplay(Display):
             "task": forest.get("task"),
             "params": {
                 k: params[k]
-                for k in ("n_estimators", "max_depth", "max_features", "bootstrap")
+                for k in (
+                    "n_estimators",
+                    "max_depth",
+                    "max_features",
+                    "bootstrap",
+                    "learning_rate",
+                )
                 if k in params
             },
+            "n_iterations": n_iterations,
             "estimators": [
                 {"nodes": [{k: n[k] for k in _NODE_KEYS if k in n} for n in e["nodes"]]}
                 for e in estimators
             ],
         }
-        self.scores = _check_scores(scores, len(estimators))
+        self.scores = _check_scores(scores, len(estimators), n_iterations)
         self.top = top
         stats = [_tree_stats(e["nodes"]) for e in self.forest["estimators"]]
         self._leaves = [s[0] for s in stats]
@@ -527,16 +605,18 @@ class ForestDisplay(Display):
 
         Parameters
         ----------
-        estimator : relational forest
-            A fitted relational random forest, a
+        estimator : relational forest or gradient boosting model
+            A fitted relational random forest or gradient boosting model, a
             :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted
             search whose ``best_estimator_`` is one.
         X, y : DataFrame or array-like, default=None
             The training data, in the order given to ``fit``, for the
             out-of-bag score after each tree. It needs the database, so a
-            detached model must be rebound, and ``bootstrap=True``.
+            detached model must be rebound, and ``bootstrap=True``. A boosting
+            model has no out-of-bag score and does not use them.
         X_test, y_test : DataFrame or array-like, default=None
-            Held-out data, for the score of the first ``k`` trees.
+            Held-out data, for the score of the first ``k`` trees, or of the
+            first ``k`` iterations of a boosting model.
         top : int, default=12
             Number of expressions in the matrix.
 
@@ -547,18 +627,22 @@ class ForestDisplay(Display):
         Raises
         ------
         TypeError
-            If ``estimator`` is not a relational forest.
+            If ``estimator`` is not a relational forest or gradient boosting
+            model.
         sklearn.exceptions.NotFittedError
             If it is not fitted.
         """
         from sklink.inspection import export_dict
-        from sklink.inspection._common import FORESTS, resolve
+        from sklink.inspection._common import BOOSTINGS, FORESTS, resolve
 
-        model, before = resolve(estimator, FORESTS, "ForestDisplay")
+        model, before = resolve(estimator, (*FORESTS, *BOOSTINGS), "ForestDisplay")
         for step in before:
             X = None if X is None else step.transform(X)
             X_test = None if X_test is None else step.transform(X_test)
-        scores = forest_scores(model, X, y, X_test, y_test)
+        if isinstance(model, BOOSTINGS):
+            scores = boosting_scores(model, X_test, y_test)
+        else:
+            scores = forest_scores(model, X, y, X_test, y_test)
         return cls(export_dict(model), scores=scores, top=top)
 
     def _view(self) -> dict[str, Any]:
@@ -584,7 +668,11 @@ class ForestDisplay(Display):
 
     def _heading(self) -> str:
         n = len(self._leaves)
-        text = f"{words(str(self.forest['estimator']))}: {n} tree{'s' * (n != 1)}"
+        text = f"{words(str(self.forest['estimator']))}: "
+        iterations = self.forest.get("n_iterations")
+        if iterations is not None and iterations != n:
+            text += f"{trees_text(iterations, 'iterations')}, "
+        text += trees_text(n)
         max_depth = self.forest["params"].get("max_depth")
         if max_depth is not None:
             text += f", max_depth {max_depth}"
@@ -605,8 +693,10 @@ class ForestDisplay(Display):
                 last = last_score(self.scores[name])
                 if last is None:
                     continue
+                unit = self.scores.get("unit", "trees")
                 line = (
-                    f"{title} {metric} {fmt(last[1])} after {trees_text(last[0] + 1)}"
+                    f"{title} {metric} {fmt(last[1])} after "
+                    f"{trees_text(last[0] + 1, unit)}"
                 )
                 coverage = self.scores.get("coverage") if name == "oob" else None
                 if coverage and coverage[last[0]] < 1.0:
@@ -648,13 +738,18 @@ class ForestDisplay(Display):
             width=width,
             height=top + _PANEL_H + 12 + height,
             body="".join(parts),
-            label=f"Forest of {n} trees: scores, tree sizes and expression use",
-            kicker="Relational random forest",
-            title="How the forest fitted",
+            label=f"{self._kind_name().capitalize()} of {trees_text(n)}: scores, "
+            "tree sizes and expression use",
+            kicker=words(str(self.forest["estimator"])),
+            title=f"How the {self._kind_name()} fitted",
             subtitle=self._heading(),
             svg_css=_SVG_CSS,
             natural_size=width > _WIDTH,
         )
+
+    def _kind_name(self) -> str:
+        boosting = self.forest.get("n_iterations") is not None
+        return "boosted model" if boosting else "forest"
 
     def _leaf_plot(self, x: float, y: float, width: float) -> str:
         values = self._leaves

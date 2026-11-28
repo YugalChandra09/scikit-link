@@ -206,6 +206,36 @@ def test_forest_regressor_scores_r2(data):
     )
 
 
+def test_forest_display_draws_boosting_by_iteration(data):
+    """A boosting model is drawn as a forest of its trees in fitting order,
+    with its held-out score after each iteration from its staged predictions;
+    for three classes, each iteration has three trees."""
+    db, X, X_test, y, y_test = data
+    labels = np.where(y == 1, 2, np.arange(len(y)) % 2)
+    test_labels = np.where(y_test == 1, 2, np.arange(len(y_test)) % 2)
+    model = RelationalGradientBoostingClassifier(
+        db, **RELATIONAL, n_estimators=4, max_depth=2, random_state=0
+    ).fit(X, labels)
+    display = ForestDisplay.from_estimator(
+        model, X, labels, X_test=X_test, y_test=test_labels
+    )
+    staged = [np.mean(p == test_labels) for p in model.staged_predict(X_test)]
+    assert display.scores["unit"] == "iterations"
+    assert display.scores["oob"] is None
+    np.testing.assert_allclose(display.scores["test"], staged)
+    text = display.to_text()
+    assert text.splitlines()[0].startswith(
+        "Relational gradient boosting classifier: 4 iterations, 12 trees"
+    )
+    assert "after 4 iterations" in text
+    assert "Test accuracy by number of iterations" in display._repr_html_()
+    again = ForestDisplay(**display.to_dict()["data"])
+    assert again.to_text() == text
+    longer = {**display.scores, "test": display.scores["test"] * 3}
+    with pytest.raises(ValueError, match="the model has 4 iterations"):
+        ForestDisplay(display.forest, scores=longer)
+
+
 def test_forest_in_a_pipeline_and_wrong_training_data(forest, data):
     """A pipeline is unwrapped to its forest, and the steps before it transform
     the training and test data before they are scored."""

@@ -197,7 +197,9 @@ importance.save("plot-importance.svg")
 
 `ForestDisplay` shows the score as trees are added, the size of the trees and
 which expressions each tree asks, and how close to its root. A score curve
-that is still rising asks for more trees; a flat one says you can use fewer.
+that is still rising asks for more trees; a flat one says you can use fewer. It
+draws a gradient boosting model too, with its test score after each
+iteration.
 
 ```python
 from sklink.ensemble import RelationalRandomForestClassifier
@@ -302,7 +304,7 @@ with open("tree.json") as f:
 | `SearchDisplay` | `from_estimator(tree, node=0)` | The questions scored at one node |
 | `ExplanationDisplay` | `from_estimator(model, X, sample=0)` | Why one sample got its prediction |
 | `ImportanceDisplay` | `from_estimator(model)` | Importance by table, column and primitive |
-| `ForestDisplay` | `from_estimator(forest, X, y, X_test=, y_test=)` | Score by number of trees, tree sizes, expressions per tree |
+| `ForestDisplay` | `from_estimator(forest, X, y, X_test=, y_test=)` | Score by number of trees (or boosting iterations), tree sizes, expressions per tree |
 | `CutoffSplitDisplay` | `from_splitter(cv, X, y)` | Train and test cutoffs of each temporal split |
 | `LiveFit` | `model.set_callbacks(LiveFit())` | The progress of a fit, then its summary |
 

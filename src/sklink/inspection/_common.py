@@ -112,8 +112,8 @@ def _boosting_hint(model: Any, accepted: tuple[type, ...]) -> str:
         return ""
     return (
         " Gradient boosting models work with explain, aggregate_importances, "
-        "describe_expressions, export_dict, export_json, ExplanationDisplay and "
-        "ImportanceDisplay; each entry of their estimators_ is a "
+        "describe_expressions, export_dict, export_json, ExplanationDisplay, "
+        "ForestDisplay and ImportanceDisplay; each entry of their estimators_ is a "
         "RelationalDecisionTreeRegressor, which TreeDisplay draws."
     )
 

@@ -87,6 +87,10 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 keeps falling while the test loss rises means the model has started to fit
 noise.
 
+`ForestDisplay.from_estimator(boosting, X_test=X_test, y_test=y_test)` draws
+the test accuracy after each iteration, the size of each tree and where the
+trees ask each expression.
+
 ## Stop early
 
 With `n_iter_no_change`, the model sets aside `validation_fraction` of the
