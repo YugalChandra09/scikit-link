@@ -40,8 +40,8 @@ function writeRootPublicFiles() {
   const payload = { stable: versions[0] ?? null, versions }
   writeFileSync(join(publicDir, 'versions.json'), `${JSON.stringify(payload, null, 2)}\n`)
 
-  const sitemaps = [`${site}/sitemap.xml`]
-  if (versions.length) sitemaps.push(`${site}/stable/sitemap.xml`)
+  // The canonical docs: stable once a release exists, the development docs before.
+  const sitemaps = [`${site}/sitemap.xml`, `${site}/${versions.length ? 'stable' : 'dev'}/sitemap.xml`]
   // Search engines and AI assistants are welcome; naming the assistant crawlers
   // makes the intent explicit for operators that default to opting out.
   const crawlers = ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended']

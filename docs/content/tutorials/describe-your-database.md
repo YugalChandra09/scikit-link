@@ -1,6 +1,6 @@
 ---
-title: Describe your database
-description: Build a scikit-link Database from pandas, Polars, PyArrow or Parquet files, with primary keys, foreign keys, composite keys, column types, excluded columns and orphan rows.
+title: "Describe your database: tables, keys and relationships"
+description: "Build a scikit-link Database from pandas, Polars, PyArrow or Parquet: primary keys, relationships, column types, exclusions, orphans and validation."
 ---
 
 # Describe your database

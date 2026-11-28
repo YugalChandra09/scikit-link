@@ -1,6 +1,6 @@
 ---
-title: "Data leakage in multi-table feature engineering, and how to avoid it"
-description: Why aggregating child tables leaks future information into machine learning models, how to measure the damage with a temporal cross-validation, and how cutoffs and TemporalCutoffSplit prevent it in Python.
+title: Data leakage in multi-table features, and how to avoid it
+description: Why aggregating child tables leaks future data into a model, how to measure it with temporal cross-validation, and how per-sample cutoffs prevent it.
 date: 2026-11-27
 ---
 

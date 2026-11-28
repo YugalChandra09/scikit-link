@@ -1,5 +1,5 @@
 ---
-title: Quickstart
+title: "Quickstart: machine learning on related tables in 5 minutes"
 description: Train your first scikit-learn model on several related tables with scikit-link in five minutes, from loading the data to reading the learned rules.
 ---
 

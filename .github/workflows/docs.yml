@@ -138,6 +138,28 @@ jobs:
           name: site
           path: dist
 
+      # Only the IndexNow script: this job publishes, it does not build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: docs/scripts/indexnow.mjs
+          sparse-checkout-cone-mode: false
+          path: source
+          persist-credentials: false
+
+      # IndexNow (Bing and others): the key lives in the INDEXNOW_KEY secret, is
+      # written into the published site only in this job, and is never part of
+      # the build artifact. Without the secret these steps do nothing.
+      - name: List the pages this deployment changes
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: node source/docs/scripts/indexnow.mjs plan dist "$RUNNER_TEMP/indexnow.json"
+
+      - name: Add the IndexNow key file to the landing site
+        if: needs.build.outputs.release == ''
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: node source/docs/scripts/indexnow.mjs key dist/root
+
       - name: Publish development docs
         if: needs.build.outputs.release == ''
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
@@ -171,6 +193,11 @@ jobs:
           publish_dir: dist/root
           keep_files: true
           cname: scikit-link.rodrigo-arenas.com
+
+      - name: Notify IndexNow of the changed pages
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: node source/docs/scripts/indexnow.mjs submit "$RUNNER_TEMP/indexnow.json"
 
       - name: Refresh the landing site and development docs from main
         if: needs.build.outputs.release != ''

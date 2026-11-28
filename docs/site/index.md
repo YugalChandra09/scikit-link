@@ -1,7 +1,7 @@
 ---
 layout: page
 title: Machine learning on multiple related tables for scikit-learn
-description: scikit-link is an open source Python library for machine learning on multi-table relational data, such as customers and their orders, with scikit-learn estimators, readable features and leakage-safe cross-validation.
+description: "Machine learning on multiple related tables in Python: scikit-learn estimators, readable relational features and leakage-safe cross-validation."
 ---
 
 <script setup>

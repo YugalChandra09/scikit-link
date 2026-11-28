@@ -1,6 +1,6 @@
 ---
 title: Relational features for any scikit-learn model
-description: Use RelationalFeaturizer to turn related tables into readable aggregate features inside a scikit-learn Pipeline, and control depth, primitives, conditional aggregates, categories, feature selection and unknown keys.
+description: "Turn related tables into features for any scikit-learn model with RelationalFeaturizer: depth, primitives, conditional aggregates and catalog control."
 ---
 
 # Relational features for any scikit-learn model

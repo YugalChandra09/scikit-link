@@ -1,6 +1,6 @@
 ---
 title: Time, cutoffs and temporal cross-validation
-description: Predict at a point in time with scikit-link - declare time columns, pass a cutoff per sample, aggregate over windows such as the last 30 days, and validate with TemporalCutoffSplit without looking into the future.
+description: "Predict at a point in time: declare time columns, pass a cutoff per sample, use windows such as the last 30 days, and validate with TemporalCutoffSplit."
 ---
 
 # Time, cutoffs and temporal cross-validation

@@ -1,6 +1,6 @@
 ---
 title: "Cookbook: evaluation and tuning"
-description: Recipes to measure what related tables add, cross-validate with several rows per entity, run a randomized search over a relational forest and compare the featurizer with relational trees.
+description: "Recipes to evaluate relational models: cross-validation, grouped and temporal splits, hyperparameter search and fair comparisons with flattened features."
 ---
 
 # Evaluation and tuning

@@ -1,6 +1,6 @@
 ---
-title: "Relational decision trees: splits that learn conditions on related tables"
-description: How relational decision trees work, why they find interactions that flattened features miss, and how to fit, read and tune them in Python with scikit-link.
+title: Relational decision trees, explained with Python
+description: How relational decision trees learn conditions on related tables, why they find interactions flat features miss, and how to fit and tune them in Python.
 date: 2026-11-27
 ---
 

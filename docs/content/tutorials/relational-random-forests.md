@@ -1,6 +1,6 @@
 ---
-title: Relational random forests
-description: Train random forests of relational decision trees in Python, estimate accuracy out of bag, choose max_features and max_conditions, run in parallel and group importances by table.
+title: Relational random forests in Python
+description: "Relational random forests for classification and regression: out-of-bag score, max_features, parallel training, importances and every parameter."
 ---
 
 # Relational random forests

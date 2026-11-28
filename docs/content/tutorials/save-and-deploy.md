@@ -1,6 +1,6 @@
 ---
 title: Save, load and deploy relational models
-description: Persist scikit-link models without their training data using detach and rebind, predict for new entities and fresh data, and tune memory and caching for production.
+description: Save relational models without their data, load them with a new Database and predict on today's tables, with joblib, pickle and skops.
 ---
 
 # Save, load and deploy relational models

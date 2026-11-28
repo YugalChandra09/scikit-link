@@ -1,6 +1,6 @@
 ---
 title: "How to train a scikit-learn model on multiple tables"
-description: A step-by-step Python tutorial for machine learning on related tables, such as customers and orders - from the usual groupby and merge to relational features and decision trees with scikit-link, with cross-validation that does not leak.
+description: "Step-by-step Python tutorial: train a scikit-learn model on customers and orders, from groupby and merge to relational features and trees, without leakage."
 date: 2026-11-27
 ---
 

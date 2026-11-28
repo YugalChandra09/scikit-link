@@ -1,6 +1,6 @@
 ---
 title: Inspect and explain relational models
-description: Read what a scikit-link model learned - list the expressions it reads, group importances by table or column, explain individual predictions and export trees and forests to JSON.
+description: "Read fitted relational trees and forests: export rules as text or JSON, explain single predictions and group importances by table or primitive."
 ---
 
 # Inspect and explain relational models

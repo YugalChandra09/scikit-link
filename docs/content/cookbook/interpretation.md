@@ -1,6 +1,6 @@
 ---
-title: "Cookbook: interpretation"
-description: Recipes to turn scikit-link models into tables you can share - importances as a DataFrame, the tables a model depends on, the most important featurizer columns, explanations for a batch of customers and rules exported to JSON.
+title: "Cookbook: interpreting relational models"
+description: "Recipes to read relational models: importances as a DataFrame, the tables a model needs, top featurizer columns, batch explanations and rules as JSON."
 ---
 
 # Interpretation

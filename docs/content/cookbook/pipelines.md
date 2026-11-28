@@ -1,6 +1,6 @@
 ---
-title: "Cookbook: pipelines and meta-estimators"
-description: Recipes that combine scikit-link with scikit-learn - native categorical features in HistGradientBoosting, linear models with imputation, calibration, bagging, stacking and class imbalance.
+title: "Cookbook: pipelines and meta-estimators with related tables"
+description: "Recipes for scikit-link in scikit-learn pipelines: ColumnTransformer, native categorical features, bagging, calibration and stacking on related tables."
 ---
 
 # Pipelines and meta-estimators

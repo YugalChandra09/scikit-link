@@ -1,5 +1,5 @@
 ---
-title: "Introducing scikit-link: machine learning on related tables with scikit-learn"
+title: "Introducing scikit-link: scikit-learn for related tables"
 description: Why we are building scikit-link, what problem it solves, and what the first release will include.
 date: 2026-11-27
 ---

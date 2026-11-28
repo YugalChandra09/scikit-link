@@ -1,6 +1,6 @@
 ---
-title: Relational decision trees
-description: Fit decision trees whose splits are learned conditions on related tables, such as exists(orders[amount > 100 & type == 'express']), read the rules, explain one prediction and tune every parameter.
+title: Relational decision trees in Python
+description: "Fit relational decision trees that learn conditions on related tables: max_conditions, thresholds, depth, missing values, readable rules and every parameter."
 ---
 
 # Relational decision trees

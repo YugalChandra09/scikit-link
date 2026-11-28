@@ -1,6 +1,6 @@
 ---
-title: Installation
-description: How to install scikit-link and check that your environment is ready.
+title: "Installation: pip and optional dependencies"
+description: Install scikit-link with pip, add pandas, Polars or PyArrow support, and check the installed versions.
 pageClass: steps-page
 ---
 

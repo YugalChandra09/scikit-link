@@ -24,10 +24,13 @@ const DOCS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const released = releaseVersions()
 // Until the first release exists, "the docs" are the development docs.
 const DOCS_HOME = `${SITE}/${released.length ? 'stable' : 'dev'}/`
-// Only one copy of each page is indexed: the landing site and the stable docs.
-const INDEXABLE = IS_ROOT || VERSION === 'stable'
-// Pages of a numbered version point search engines at their stable counterpart.
-const CANONICAL_BASE = /^\d+\.\d+$/.test(VERSION) ? '/stable/' : BASE
+// One copy of each docs page is canonical: the stable docs, or the development
+// docs until the first release. Other copies stay crawlable, with no noindex, and
+// point search engines at that copy with rel=canonical. A noindex on them can
+// make a search engine drop the page it would have chosen as canonical.
+const CANONICAL_BASE = IS_ROOT ? '/' : released.length ? '/stable/' : '/dev/'
+// Only canonical builds go into a sitemap.
+const IN_SITEMAP = IS_ROOT || BASE === CANONICAL_BASE
 
 // Links to another build are full URLs opened in the same tab: the client router
 // only knows the pages of its own build.
@@ -141,7 +144,18 @@ const SECTION_NAMES: Record<string, string> = {
 
 // Structured data for search engines and assistants: a BlogPosting for each post,
 // a TechArticle for each documentation page, and the breadcrumb that leads to it.
-function articleJsonLd(pageData: { title: string; description: string; frontmatter: Record<string, any> }, path: string) {
+function isBlogPost(path: string) {
+  return IS_ROOT && path.startsWith('blog/') && path !== 'blog/'
+}
+
+function isoDate(value: unknown) {
+  return value ? new Date(value as string | number).toISOString().slice(0, 10) : undefined
+}
+
+function articleJsonLd(
+  pageData: { title: string; description: string; frontmatter: Record<string, any>; lastUpdated?: number },
+  path: string,
+) {
   if (!path || pageData.frontmatter.layout === 'home') return undefined
   const url = `${SITE}${CANONICAL_BASE}${path}`
   const segments = path.split('/').filter(Boolean)
@@ -153,8 +167,9 @@ function articleJsonLd(pageData: { title: string; description: string; frontmatt
     crumbs.push({ name: SECTION_NAMES[section], url: `${SITE}${CANONICAL_BASE}${section}/` })
   }
   crumbs.push({ name: pageData.title, url })
-  const isPost = IS_ROOT && section === 'blog' && path !== 'blog/'
-  const date = pageData.frontmatter.date ? new Date(pageData.frontmatter.date).toISOString().slice(0, 10) : undefined
+  const isPost = isBlogPost(path)
+  const date = isoDate(pageData.frontmatter.date)
+  const modified = isoDate(pageData.lastUpdated)
   const article = {
     '@type': isPost ? 'BlogPosting' : 'TechArticle',
     headline: pageData.title,
@@ -166,6 +181,7 @@ function articleJsonLd(pageData: { title: string; description: string; frontmatt
     publisher: { '@type': 'Person', name: 'Rodrigo Arenas' },
     about: { '@type': 'SoftwareSourceCode', name: 'scikit-link', codeRepository: REPOSITORY, programmingLanguage: 'Python' },
     ...(date ? { datePublished: date } : {}),
+    ...(modified ? { dateModified: modified } : {}),
   }
   const breadcrumb = {
     '@type': 'BreadcrumbList',
@@ -182,7 +198,8 @@ function articleJsonLd(pageData: { title: string; description: string; frontmatt
 export default defineConfig({
   lang: 'en-US',
   title: 'scikit-link',
-  titleTemplate: IS_ROOT ? ':title | scikit-link' : `:title | scikit-link ${VERSION}`,
+  // The canonical copy carries the plain brand; other versions name themselves.
+  titleTemplate: IN_SITEMAP ? ':title | scikit-link' : `:title | scikit-link ${VERSION}`,
   description: DESCRIPTION,
   base: BASE,
   srcDir: IS_ROOT ? 'site' : 'content',
@@ -190,7 +207,7 @@ export default defineConfig({
   outDir: join('.vitepress', 'dist', IS_PREVIEW ? '_site' : VERSION),
   cleanUrls: true,
   lastUpdated: true,
-  sitemap: INDEXABLE ? { hostname: `${SITE}${BASE}` } : undefined,
+  sitemap: IN_SITEMAP ? { hostname: `${SITE}${BASE}` } : undefined,
   // Doctest sessions in docstrings are fenced as `pycon`.
   markdown: { languageAlias: { pycon: 'python' } },
 
@@ -198,10 +215,12 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${BASE}brand/atlas-mark.svg` }],
     ['meta', { name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' }],
     ['meta', { name: 'theme-color', content: '#212127', media: '(prefers-color-scheme: dark)' }],
-    ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'scikit-link' }],
-    ['meta', { name: 'twitter:card', content: 'summary' }],
-    ...(INDEXABLE ? [] : ([['meta', { name: 'robots', content: 'noindex, follow' }]] as HeadConfig[])),
+    ['meta', { property: 'og:image', content: `${SITE}/brand/social-card.png` }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { property: 'og:image:alt', content: 'scikit-link: machine learning on multiple related tables, with the scikit-learn API.' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ...(IS_ROOT
       ? ([['script', { type: 'application/ld+json' }, JSON.stringify(softwareJsonLd)]] as HeadConfig[])
       : []),
@@ -213,12 +232,13 @@ export default defineConfig({
   ],
 
   transformHead({ pageData }) {
-    if (pageData.isNotFound) return []
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
     const path = pagePath(pageData.relativePath)
     const title = pageData.title ? `${pageData.title} | scikit-link` : 'scikit-link'
     const head: HeadConfig[] = [
       ['link', { rel: 'canonical', href: `${SITE}${CANONICAL_BASE}${path}` }],
-      ['meta', { property: 'og:url', content: `${SITE}${BASE}${path}` }],
+      ['meta', { property: 'og:url', content: `${SITE}${CANONICAL_BASE}${path}` }],
+      ['meta', { property: 'og:type', content: isBlogPost(path) ? 'article' : 'website' }],
       ['meta', { property: 'og:title', content: title }],
       ['meta', { property: 'og:description', content: pageData.description || DESCRIPTION }],
     ]

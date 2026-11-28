@@ -1,5 +1,5 @@
 ---
-title: Cookbook
+title: "Cookbook: short recipes for related tables"
 description: Short, runnable scikit-link recipes for loading relational data, building pipelines, evaluating and tuning models and interpreting what they learned.
 ---
 

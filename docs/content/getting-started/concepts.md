@@ -1,6 +1,6 @@
 ---
-title: Core concepts
-description: The ideas behind scikit-link in one page - the Database, the entity table, X with one row per sample, the key, expressions with canonical names, and static versus temporal mode.
+title: Core concepts of relational machine learning
+description: "The ideas behind scikit-link: the Database, the entity table, X with one row per sample, relationships, canonical expression names and cutoffs."
 ---
 
 # Core concepts

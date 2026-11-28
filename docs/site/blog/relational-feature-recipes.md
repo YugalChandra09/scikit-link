@@ -1,6 +1,6 @@
 ---
-title: "8 relational feature recipes for Python, with scikit-link"
-description: A code cookbook for multi-table machine learning in Python - counts, conditional aggregates, multi-hop features, windows, custom primitives, catalog control, feature names and explanations, each in a few lines.
+title: 8 relational feature recipes for Python
+description: "Copyable Python recipes for multi-table features: counts, aggregates per category, multi-hop paths, catalog control, short names and a tree that picks features."
 date: 2026-11-27
 ---
 

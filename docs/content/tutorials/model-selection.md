@@ -1,6 +1,6 @@
 ---
 title: Model selection and hyperparameter search
-description: Cross-validate and tune scikit-link models with GridSearchCV, Pipeline parameters, StratifiedKFold and GroupKFold, without copying the database or leaking information between folds.
+description: Tune relational models with GridSearchCV and cross_validate, choose a splitter, and use pipelines and scikit-learn meta-estimators with scikit-link.
 ---
 
 # Model selection and hyperparameter search

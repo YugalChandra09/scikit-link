@@ -1,6 +1,6 @@
 ---
 title: Benchmarks against the best flattened pipelines
-description: How scikit-link compares with the strongest known solutions on well-known multi-table datasets such as Home Credit, Elo and RelBench, where the standard approach is to merge everything into one table.
+description: How scikit-link compares with the best flattened-table pipelines on Home Credit, Elo and RelBench, with the dataset, models and protocol of every result.
 kicker: Benchmarks
 pageClass: wide-page
 aside: false
