@@ -9,6 +9,7 @@ the samples it draws.
 
 import warnings
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any, Literal, Self
 
 import numpy as np
@@ -298,8 +299,13 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # once per group. Trees come back in order, so that callbacks see each
         # one end here, in the main process, whatever the number of workers.
         size = _group_size(len(jobs), self.n_jobs, len(rows), unit_stats.shape[1])
+        # partial: scikit-learn's delayed copies the function's __annotate__
+        # onto its wrapper, and Python 3.14.0 to 3.14.4 cannot pickle that by
+        # reference, which breaks process backends such as "multiprocessing".
         tasks = [
-            delayed(_grow_group)(data, unit_stats, labels, jobs[lo : lo + size], target)
+            delayed(partial(_grow_group))(
+                data, unit_stats, labels, jobs[lo : lo + size], target
+            )
             for lo in range(0, len(jobs), size)
         ]
         try:
