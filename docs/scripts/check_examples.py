@@ -9,7 +9,8 @@ fails when it differs. ``<!-- skip -->`` on the line before a block skips it.
 An SVG that the examples save into the working directory is a figure of the
 page when the page shows ``./figures/<the same name>``: the check fails when
 the saved figure differs from that file, ignoring the random element ids, and
-``--update`` rewrites it.
+``--update`` rewrites it. A figure whose file contains ``<!-- Exported from``
+was adjusted by hand after export and is left alone.
 
 Usage:
     python docs/scripts/check_examples.py              # check every page
@@ -38,6 +39,8 @@ SKIP_MARK = "<!-- skip -->"
 FIGURE = re.compile(r"\./figures/([\w.-]+\.svg)")
 # Displays give each figure a random id, so two drawings of the same figure differ.
 RANDOM_ID = re.compile(r"skl-[0-9a-f]+")
+# Marks a figure exported once and then adjusted by hand: it is not compared.
+HAND_TUNED = "<!-- Exported from"
 
 
 def pages(arguments: list[str]) -> list[Path]:
@@ -73,6 +76,8 @@ def check_figures(page: Path, text: str, directory: Path, update: bool) -> list[
         saved, shown = directory / name, page.parent / "figures" / name
         if not saved.exists():
             continue  # a figure drawn by hand, not by the examples
+        if shown.exists() and HAND_TUNED in shown.read_text(encoding="utf-8"):
+            continue  # an export adjusted by hand after drawing
         drawn = saved.read_text(encoding="utf-8")
         current = shown.read_text(encoding="utf-8") if shown.exists() else None
         if current is not None and normalize_figure(current) == normalize_figure(drawn):

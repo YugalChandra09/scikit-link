@@ -215,7 +215,6 @@ import customerPath from './figures/customer-path.svg?url'
 To generate this view in a notebook or export it, as with the other figures of
 [Plot a model](./plotting):
 
-<!-- skip -->
 ```python
 from sklink.plotting import ExplanationDisplay
 
