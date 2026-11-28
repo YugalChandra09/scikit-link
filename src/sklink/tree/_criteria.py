@@ -28,10 +28,21 @@ class Criterion(Protocol):
     def cost(self, stats: Array) -> Array:
         """Weight times impurity of each node, computed without fractions."""
 
+    def leaf_value(self, sums: Array) -> Array:
+        """Prediction stored in a leaf whose statistics sum to ``sums``.
+
+        ``sums`` has one entry per channel; the result has one entry per output
+        value (class fractions, or the mean target).
+        """
+
 
 class _Classification:
     def weight(self, stats: Array) -> Array:
         return stats.sum(axis=-1)
+
+    def leaf_value(self, sums: Array) -> Array:
+        total = sums.sum()
+        return sums / total if total > 0 else sums
 
     def _fractions(self, stats: Array) -> Array:
         total = stats.sum(axis=-1, keepdims=True)
@@ -47,8 +58,9 @@ class Gini(_Classification):
 
     def cost(self, stats: Array) -> Array:
         w = stats.sum(axis=-1)
-        squares = np.einsum("...k,...k->...", stats, stats)
-        return w - squares / np.where(w > 0, w, 1.0)  # type: ignore[no-any-return]
+        squares = np.asarray(np.einsum("...k,...k->...", stats, stats))
+        np.divide(squares, np.where(w > 0, w, 1.0), out=squares)
+        return np.subtract(w, squares, out=squares)
 
 
 class Entropy(_Classification):
@@ -75,6 +87,10 @@ class SquaredError:
 
     def weight(self, stats: Array) -> Array:
         return stats[..., 0]
+
+    def leaf_value(self, sums: Array) -> Array:
+        w = sums[0]
+        return np.array([sums[1] / w if w > 0 else 0.0])
 
     def impurity(self, stats: Array) -> Array:
         w = stats[..., 0]

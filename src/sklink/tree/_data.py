@@ -42,18 +42,6 @@ class BaseFeature:
 
 
 @dataclass(frozen=True, eq=False)
-class CondColumn:
-    """A column of the last table of a path on which conditions are learned."""
-
-    name: str
-    categorical: bool
-    codes: npt.NDArray[np.unsignedinteger[Any]]  # per row; ``n_codes``: missing/unused
-    n_codes: int
-    edges: np.ndarray  # numeric: thresholds; categorical: labels
-    values: npt.NDArray[np.float64] | None = None  # numeric: raw value per row
-
-
-@dataclass(frozen=True, eq=False)
 class AggColumn:
     """A numeric column aggregated with ``sum`` and ``mean`` under conditions."""
 
@@ -65,11 +53,34 @@ class AggColumn:
 
 
 @dataclass(frozen=True, eq=False)
+class CondColumn:
+    """A column of the last table of a path on which conditions are learned."""
+
+    name: str
+    categorical: bool
+    codes: npt.NDArray[np.unsignedinteger[Any]]  # per row; ``n_codes``: missing/unused
+    n_codes: int
+    edges: np.ndarray  # numeric: thresholds; categorical: labels
+    # Numeric: the aggregated column of the same values, which holds them once.
+    source: AggColumn | None = None
+
+    def raw(self, rows: np.ndarray) -> npt.NDArray[np.float64]:
+        """Numeric values of the rows ``rows``, NaN where missing."""
+        assert self.source is not None
+        return np.where(self.source.present[rows], self.source.values[rows], np.nan)
+
+    def distinct(self) -> npt.NDArray[np.float64]:
+        """Sorted distinct numeric values of all rows."""
+        assert self.source is not None
+        present = self.source.values[self.source.present]
+        return np.unique(present[~np.isnan(present)])
+
+
+@dataclass(frozen=True, eq=False)
 class Family:
     """Rows reached through one path for every training sample."""
 
     path: Path
-    row_sample: npt.NDArray[np.int64]
     total_rows: npt.NDArray[np.float64]
     cond: list[CondColumn]
     aggs: list[AggColumn]
@@ -321,31 +332,34 @@ def _families(
                 )
             else:
                 reachable = values[~missing]
-                raw = np.where(missing, np.nan, values)[block_rows]
-                edges = make_edges(reachable, max_condition_bins)
-                if edges.size:
-                    codes = bin_values(raw, edges)
-                    cond.append(
-                        CondColumn(
-                            column.name, False, codes, len(edges) + 1, edges, raw
-                        )
-                    )
                 row_values = np.where(missing, 0.0, values)[block_rows]
                 present = ~missing[block_rows]
                 sums = np.bincount(
                     row_sample, weights=row_values, minlength=resolved.n_samples
                 )
-                aggs.append(
-                    AggColumn(
-                        column.name,
-                        row_values,
-                        present,
-                        make_edges(reachable, outer_bins),
-                        np.unique(
-                            np.append(make_edges(sums, outer_bins, sample_weight), 0.0)
-                        ),
-                    )
+                agg = AggColumn(
+                    column.name,
+                    row_values,
+                    present,
+                    make_edges(reachable, outer_bins),
+                    np.unique(
+                        np.append(make_edges(sums, outer_bins, sample_weight), 0.0)
+                    ),
                 )
+                aggs.append(agg)
+                edges = make_edges(reachable, max_condition_bins)
+                if edges.size:
+                    codes = bin_values(np.where(missing, np.nan, values), edges)
+                    cond.append(
+                        CondColumn(
+                            column.name,
+                            False,
+                            codes[block_rows],
+                            len(edges) + 1,
+                            edges,
+                            agg,
+                        )
+                    )
         if not cond:
             continue
         max_count = float(total_rows.max()) if total_rows.size else 0.0
@@ -358,7 +372,6 @@ def _families(
         families.append(
             Family(
                 path,
-                row_sample,
                 total_rows,
                 cond,
                 aggs,

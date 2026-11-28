@@ -13,12 +13,18 @@ a row of weight zero is as good as absent: it leaves no trace in bins,
 condition cuts, rounded thresholds or category vocabularies. Recording split
 candidates (``record_candidates``) changes nothing else that is learned; the
 first candidate of a node is exactly its split, in any kind of fit, and the
-candidates add little to a pickled tree.
+candidates add little to a pickled tree. What a fixed-seed relational fit learns
+(nodes and candidates) is pinned, so that speed-ups of the split search stay
+exact; sibling subtraction learns the same trees as the direct search, and what
+the search keeps in memory stays bounded for deep trees and for samples that
+reach thousands of rows.
 """
 
 import dataclasses
+import hashlib
 import json
 import pickle
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -430,3 +436,126 @@ def test_first_candidate_is_the_split_of_the_node(seed):
         tolerance = 1e-9 * max(1.0, first["improvement"])
         assert all(i <= first["improvement"] + tolerance for i in improvements)
     assert n_split == int(np.sum(model.tree_.children_left != -1)) >= 1
+
+
+def _rounded(value):
+    """``value`` with every float written to 10 significant digits."""
+    if isinstance(value, float):
+        return f"{value:.10g}"
+    if isinstance(value, dict):
+        return {k: _rounded(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_rounded(v) for v in value]
+    return value
+
+
+@pytest.mark.parametrize(
+    ("max_leaf_nodes", "expected"),
+    [(None, "4149f061f9a0fa9d"), (12, "1ecee2193247a9c1")],
+)
+def test_fixed_seed_fit_is_pinned(max_leaf_nodes, expected):
+    """The split search takes shortcuts that must not change any result
+    (histograms of a node from its parent's minus its sibling's, small nodes
+    scored on their own values, compact condition codes). A fully grown
+    relational tree, depth-first and best-first, with two conditions, missing
+    values and recorded candidates, keeps exactly the nodes it had when pinned.
+    Floats are pinned to 10 significant digits: last-bit differences between
+    platforms (in the generated data or in NumPy's sums) do not count, any
+    real change of a split does. A deliberate change of what is learned updates
+    the digests."""
+    database, X, y = make_relational_classification(
+        300, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
+    )
+    model = RelationalDecisionTreeClassifier(
+        database,
+        entity="customers",
+        key=0,
+        max_conditions=2,
+        max_leaf_nodes=max_leaf_nodes,
+        random_state=0,
+    ).fit(X, y)
+    nodes = _rounded(export_dict(model)["nodes"])
+    text = json.dumps(nodes, sort_keys=True)
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == expected, text[:2000]
+
+
+@pytest.mark.parametrize("max_leaf_nodes", [None, 30])
+@pytest.mark.parametrize("weights", ["none", "integer", "class"])
+def test_sibling_subtraction_is_exact(max_leaf_nodes, weights):
+    """With integer statistics and every group searched, a node's condition
+    histograms are its parent's minus its sibling's. ``max_features=1.0``
+    searches the same groups the direct way, so both fits learn exactly the
+    same tree, candidates included, on every platform (no reference values)."""
+    database, X, y = make_relational_classification(
+        800, signal="mixed", flip_y=0.15, missing_rate=0.1, random_state=3
+    )
+    rng = np.random.default_rng(0)
+    params = {
+        "entity": "customers",
+        "key": 0,
+        "max_conditions": 2,
+        "max_leaf_nodes": max_leaf_nodes,
+        "record_candidates": 4,
+        "random_state": 0,
+    }
+    weight = None
+    if weights == "integer":
+        weight = rng.integers(0, 4, len(y)).astype(float)
+    elif weights == "class":
+        params["class_weight"] = {0: 1, 1: 3}
+    exports = [
+        export_dict(
+            RelationalDecisionTreeClassifier(
+                database, max_features=max_features, **params
+            ).fit(X, y, sample_weight=weight)
+        )["nodes"]
+        for max_features in (None, 1.0)
+    ]
+    assert sum(not node["leaf"] for node in exports[0]) > 10
+    assert exports[0] == exports[1]
+
+
+def test_one_sample_with_many_rows_keeps_memory_low():
+    """A sample that reaches thousands of rows does not make the fit hold
+    tables that grow with the square of its number of rows."""
+    database, X, y = make_relational_classification(
+        400, signal="mixed", flip_y=0.1, random_state=0
+    )
+    tables = export_tables(database)
+    orders = tables["orders"]
+    n_extra = 4000
+    picked = np.random.default_rng(0).integers(0, len(orders["order_id"]), n_extra)
+    extra = {name: values[picked] for name, values in orders.items()}
+    extra["order_id"] = np.arange(n_extra) + int(orders["order_id"].max()) + 1
+    extra["customer_id"] = np.full(n_extra, orders["customer_id"][0])
+    tables["orders"] = {k: np.concatenate([orders[k], extra[k]]) for k in orders}
+    model = RelationalDecisionTreeClassifier(
+        rebuild(database, tables), entity="customers", key=0, random_state=0
+    )
+    tracemalloc.start()
+    try:
+        model.fit(X, y)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 100 * 2**20
+
+
+def test_deep_growth_caps_the_histograms_it_keeps():
+    """Sibling subtraction keeps histograms for the pairs of nodes waiting on
+    the depth-first stack; their total is capped, so a deep fit with many
+    conditions holds a bounded amount on top of its training data."""
+    database, X, y = make_relational_classification(
+        400, signal="mixed", flip_y=0.4, n_noise_child=14, random_state=1
+    )
+    model = RelationalDecisionTreeClassifier(
+        database, entity="customers", key=0, max_bins=1000, random_state=0
+    )
+    tracemalloc.start()
+    try:
+        model.fit(X, y)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert model.get_depth() >= 8
+    assert peak < 150 * 2**20

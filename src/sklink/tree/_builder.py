@@ -27,7 +27,7 @@ import numpy as np
 import numpy.typing as npt
 
 from sklink.expressions import Aggregate, Condition, Expression, SampleFeature
-from sklink.tree._binning import make_edges, short_threshold
+from sklink.tree._binning import make_edges, short_threshold, short_threshold_sorted
 from sklink.tree._criteria import Criterion
 from sklink.tree._data import CondColumn, Family, TrainingData
 from sklink.tree._splitter import (
@@ -55,6 +55,17 @@ _CHUNK_ELEMENTS = 1 << 21
 # when both its samples and their total size weight are below the limit, so
 # that integer weights take the same path as repeated rows.
 _SORT_LIMIT = 96
+# Sibling subtraction keeps first-scan histograms while nodes wait (see
+# _HistogramStore): best-first growth for the nodes in its heap, depth-first
+# growth for the sibling pairs on its stack (one pair per level of the current
+# path). This caps their total size in either mode; nodes beyond it compute
+# their histograms directly (same result).
+_HELD_HISTOGRAM_BYTES = 64 << 20
+# Proportions are binned through a table of every (total, count) pair of a
+# family, which grows with the square of its largest number of rows per sample;
+# a family whose table would exceed this many entries (2 MiB of codes, a few
+# more while it is built) bins them directly (same result).
+_PROPORTION_TABLE_ENTRIES = 1 << 18
 TREE_LEAF = -1
 
 
@@ -408,6 +419,12 @@ class _ColumnSpec:
     n_codes: int
     ops: list[str]
     conds: list[_Cond]
+    # Codes of the scanned rows only, in their order, instead of all rows.
+    positional: bool = False
+
+    def take(self, rows: np.ndarray, r0: int, r1: int) -> np.ndarray:
+        """Codes of the scanned rows ``r0:r1``."""
+        return self.codes[r0:r1] if self.positional else self.codes[rows[r0:r1]]
 
 
 def _column_spec(column: CondColumn, c: int) -> _ColumnSpec:
@@ -469,7 +486,7 @@ class _Split:
     ranked: list[_Record] | None = None
 
 
-@dataclass
+@dataclass(eq=False)  # compared by identity: keys of the histogram store
 class _Node:
     samples: npt.NDArray[np.int64]
     depth: int
@@ -484,6 +501,161 @@ class _Node:
     reported: bool = False  # began as a subtask of the observer, not yet ended
 
 
+# A primitive of a family: ``(prim, aggregated column or None)``.
+_Key = tuple[str, int | None]
+# Outer histograms of a condition scan, per primitive: statistics
+# ``(q, n_bins, C)`` and counts ``(q, n_bins)``, one row per condition.
+_Hists = dict[_Key, tuple[Array, Array]]
+# Scores of a condition scan, per primitive: gain, threshold and missing
+# direction of the best cut under each condition.
+_Scores = dict[_Key, tuple[Array, Array, np.ndarray]]
+
+
+@dataclass
+class _Scan:
+    """Conditions of a scan, their scores and the histograms they come from.
+
+    ``hists`` is ``None`` for a small node, which is scored by sorting.
+    """
+
+    conds: list[_Cond]
+    scores: _Scores
+    hists: _Hists | None = None
+
+
+class _HistogramStore:
+    """Owner of the outer histograms kept for sibling subtraction.
+
+    The first condition scan of a node bins every primitive of a family into
+    outer histograms. With integer statistics a child's histograms are exactly
+    its parent's minus its sibling's, so a node's own histograms are kept, per
+    family, for two readers: its children, which receive them as their parent's
+    when it splits, and its sibling, which subtracts them while its own search
+    is pending. The histograms waiting in a growth are capped at ``budget``
+    bytes (see ``_HELD_HISTOGRAM_BYTES``); nodes beyond it compute theirs
+    directly, with the same result.
+    """
+
+    def __init__(self, enabled: bool, budget: int) -> None:
+        self.enabled = enabled
+        self.budget = budget
+        self.held = 0  # bytes charged against the budget
+        self._own: dict[_Node, dict[int, _Hists]] = {}
+        self._parent: dict[_Node, dict[int, _Hists]] = {}
+        self._sibling: dict[_Node, _Node] = {}
+        self._lent: set[_Node] = set()  # done, kept only for the sibling
+        self._charged: dict[_Node, int] = {}
+
+    def first(
+        self,
+        node: _Node,
+        f: int,
+        prims: Sequence[_Key],
+        sibling_hists: Callable[[_Node], _Hists],
+    ) -> _Hists | None:
+        """Histograms of the first scan of ``node`` on family ``f``, if known.
+
+        Either the node's own, computed by its sibling, or its parent's minus
+        its sibling's. The sibling's are computed with ``sibling_hists`` when
+        missing and the sibling is no larger. ``None``: compute them directly.
+        """
+        own = self._own.get(node, {}).get(f)
+        if own is not None:
+            return own
+        parent = self._parent.get(node, {}).pop(f, None)
+        sibling = self._sibling.get(node)
+        if parent is None or sibling is None:
+            return None
+        other = self._own.get(sibling, {}).get(f)
+        if other is None:
+            if len(sibling.samples) > len(node.samples):
+                return None
+            other = sibling_hists(sibling)
+            if sibling.id < 0:  # not searched yet: it reads them as its own
+                self.keep(sibling, f, other)
+        if any(key not in parent or key not in other for key in prims):
+            return None
+        return {
+            key: (parent[key][0] - other[key][0], parent[key][1] - other[key][1])
+            for key in prims
+        }
+
+    def keep(self, node: _Node, f: int, hists: _Hists) -> None:
+        """Keep the first-scan histograms of ``node`` on family ``f``."""
+        self._own.setdefault(node, {})[f] = hists
+
+    def searched(self, node: _Node) -> None:
+        """Spend the parent's histograms of a searched node.
+
+        Once both of a pair are searched, the sibling's own go too if it is done.
+        """
+        self._release(node)
+        self._parent.pop(node, None)
+        sibling = self._sibling.get(node)
+        if sibling is not None and 0 <= sibling.id < node.id:
+            del self._sibling[node], self._sibling[sibling]
+            if sibling in self._lent:
+                self._lent.discard(sibling)
+                self._own.pop(sibling, None)
+
+    def split(self, node: _Node, left: _Node, right: _Node) -> None:
+        """Give the histograms of ``node`` to its children as their parent's."""
+        own = self._own.get(node)
+        if own:
+            self._parent[left] = dict(own)
+            self._parent[right] = dict(own)
+            self._sibling[left], self._sibling[right] = right, left
+
+    def done(self, node: _Node) -> None:
+        """Drop the histograms of a node split or a leaf for good.
+
+        They are only lent while its sibling's search is pending.
+        """
+        self._release(node)
+        if node in self._sibling:
+            self._lent.add(node)
+        else:
+            self._own.pop(node, None)
+
+    def hold(self, node: _Node) -> None:
+        """Keep the histograms of a node waiting in a best-first heap.
+
+        Beyond the budget they are only lent to the sibling, if its search is
+        pending, and the children compute theirs directly.
+        """
+        size = _histograms_nbytes(self._own.get(node, {}))
+        if self.held + size <= self.budget:
+            self._charge(node, size)
+        elif node in self._sibling:
+            self._lent.add(node)
+        else:
+            self._own.pop(node, None)
+
+    def hold_pair(self, left: _Node, right: _Node) -> None:
+        """Keep the parent's histograms of a pair waiting on a depth-first stack.
+
+        Until ``right`` is searched they stay, and so do ``left``'s own: about
+        twice as much. Beyond the budget the pair is unlinked.
+        """
+        parent = self._parent.get(right)
+        if not parent:
+            return
+        size = 2 * _histograms_nbytes(parent)
+        if self.held + size > self.budget:
+            for child in (left, right):
+                self._parent.pop(child, None)
+                self._sibling.pop(child, None)
+        else:
+            self._charge(right, size)
+
+    def _charge(self, node: _Node, size: int) -> None:
+        self._charged[node] = self._charged.get(node, 0) + size
+        self.held += size
+
+    def _release(self, node: _Node) -> None:
+        self.held -= self._charged.pop(node, 0)
+
+
 @dataclass
 class _Builder:
     data: TrainingData
@@ -494,8 +666,14 @@ class _Builder:
     rng: np.random.Generator | np.random.RandomState
     entity: str | None
     sizes: Array  # multiplicity of each sample (sample weight or bootstrap count)
+    histograms: _HistogramStore
     expressions: dict[str, int] = field(default_factory=dict)
     expression_list: list[Expression] = field(default_factory=list)
+    _orders: list[tuple[int, int, str]] | None = None
+    _distinct: dict[int, np.ndarray] = field(default_factory=dict)
+    _proportion_tables: dict[int, tuple[np.ndarray, np.ndarray]] = field(
+        default_factory=dict
+    )
     # node arrays
     left: list[int] = field(default_factory=list)
     right: list[int] = field(default_factory=list)
@@ -558,14 +736,17 @@ class _Builder:
         self.impurity.append(node.impurity)
         self.n_samples.append(int(self.counts[node.samples].sum()))
         self.weighted.append(node.weight)
-        if self.params.classification:
-            total = node.sums.sum()
-            self.value.append(node.sums / total if total > 0 else node.sums)
-        else:
-            w = node.sums[0]
-            self.value.append(np.array([node.sums[1] / w if w > 0 else 0.0]))
+        self.value.append(self.params.criterion.leaf_value(node.sums))
         self.improvement.append(0.0)
         return node_id
+
+    def _base_orders(self) -> list[tuple[int, int, str]]:
+        if self._orders is None:
+            self._orders = [
+                (_depth(f.expression), _n_conditions(f.expression), f.expression.name)
+                for f in self.data.base
+            ]
+        return self._orders
 
     def register(self, expression: Expression) -> int:
         name = expression.name
@@ -587,6 +768,12 @@ class _Builder:
 
     # ------------------------------------------------------------- search
     def find_split(self, node: _Node) -> None:
+        try:
+            self._find_split(node)
+        finally:
+            self.histograms.searched(node)
+
+    def _find_split(self, node: _Node) -> None:
         if self.stopped or self.is_leaf(node):
             return
         p = self.params
@@ -601,7 +788,7 @@ class _Builder:
         for groups in self.group_batches():
             if pool is not None:
                 pool.clear()
-            best = self.best_candidate(samples, stats, parent_cost, tol, groups, pool)
+            best = self.best_candidate(node, stats, parent_cost, tol, groups, pool)
             if best is not None:
                 break
         if best is None:
@@ -658,7 +845,7 @@ class _Builder:
 
     def best_candidate(
         self,
-        samples: np.ndarray,
+        node: _Node,
         stats: NodeStats,
         parent_cost: float,
         tol: float,
@@ -671,19 +858,30 @@ class _Builder:
         candidates replace the binned ones they come from.
         """
         p = self.params
+        samples = node.samples
         best: _Candidate | None = None
-        for candidate in self.base_candidates(samples, stats, parent_cost, groups):
+        folded, extra = self.base_candidates(
+            samples,
+            stats,
+            parent_cost,
+            groups,
+            tol,
+            0 if pool is None else p.record_candidates,
+        )
+        for candidate in folded:
             if pool is not None:
                 pool.append(candidate)
             if _better(candidate, best, tol):
                 best = candidate
+        if pool is not None:
+            pool.extend(extra)
         derived: list[_Candidate] = []
         for f, family in enumerate(self.data.families):
             allowed = groups.get(("family", f))
             if groups and allowed is None:
                 continue
             derived.extend(
-                self.family_candidates(f, family, samples, stats, parent_cost, allowed)
+                self.family_candidates(f, family, node, stats, parent_cost, allowed)
             )
         derived.sort(key=lambda c: (-c.gain, c.order()))
         n_refine = 1 if self.is_small(samples) else p.n_refine
@@ -739,9 +937,20 @@ class _Builder:
         stats: NodeStats,
         parent_cost: float,
         groups: dict[tuple[Any, ...], set[Any] | None],
-    ) -> list[_Candidate]:
+        tol: float,
+        n_extra: int,
+    ) -> tuple[list[_Candidate], list[_Candidate]]:
+        """Base-feature questions of a node.
+
+        Returns the questions to fold with ``_better``, in column order, and
+        ``n_extra`` more numeric ones (the best by gain after the winner) that
+        only matter for the recorded candidates. Of the numeric columns only the
+        winner is folded: base names are distinct, so folding it alone gives the
+        same result as folding every column.
+        """
         p = self.params
         data = self.data
+        extra: list[_Candidate] = []
         columns = [
             j for j in range(len(data.base)) if not groups or ("base", j) in groups
         ]
@@ -750,19 +959,29 @@ class _Builder:
         if numeric:
             missing_codes = data.missing_codes[numeric]
             n_bins = int(missing_codes.max()) + 1
-            hist = None
-            counts = None
-            step = max(1, _CHUNK_ELEMENTS // len(numeric))
-            for lo in range(0, len(samples), step):
-                part = samples[lo : lo + step]
-                h, c = numeric_histograms(
-                    data.codes[np.ix_(part, numeric)],
+            if 2 * len(samples) < n_bins:
+                # Few samples: histograms over the node's own distinct codes
+                # hold the same sums, in the same order, as the full ones.
+                hist, counts, missing_codes, code_of = _node_histograms(
+                    data.codes[np.ix_(samples, numeric)],
                     missing_codes,
-                    n_bins,
-                    self.node_stats(part),
+                    self.node_stats(samples),
                 )
-                hist = h if hist is None else hist + h
-                counts = c if counts is None else counts + c
+            else:
+                code_of = None
+                hist = None
+                counts = None
+                step = max(1, _CHUNK_ELEMENTS // len(numeric))
+                for lo in range(0, len(samples), step):
+                    part = samples[lo : lo + step]
+                    h, c = numeric_histograms(
+                        data.codes[np.ix_(part, numeric)],
+                        missing_codes,
+                        n_bins,
+                        self.node_stats(part),
+                    )
+                    hist = h if hist is None else hist + h
+                    counts = c if counts is None else counts + c
             assert hist is not None
             assert counts is not None
             gain, bins, missing_left, _, _ = score_numeric(
@@ -774,28 +993,49 @@ class _Builder:
                 min_samples_leaf=p.min_samples_leaf,
                 min_weight_leaf=p.min_weight_leaf,
             )
+            orders = self._base_orders()
+            win = -1
             for i, j in enumerate(numeric):
-                if not np.isfinite(gain[i]):
+                g = float(gain[i])
+                if not np.isfinite(g):
                     continue
+                if win < 0:
+                    win = i
+                    continue
+                wg = float(gain[win])
+                if g > wg + tol or (g >= wg - tol and orders[j] < orders[numeric[win]]):
+                    win = i
+
+            def numeric_candidate(i: int) -> _Candidate:
+                j = numeric[i]
                 feature = data.base[j]
-                b = int(bins[i])
+                b = int(bins[i]) if code_of is None else int(code_of[i][int(bins[i])])
                 column = data.values[samples, j]
                 if b >= len(feature.edges):
                     threshold = np.inf
                 else:
                     threshold = _node_midpoint(column, float(feature.edges[b]))
-                out.append(
-                    _Candidate(
-                        float(gain[i]),
-                        _depth(feature.expression),
-                        _n_conditions(feature.expression),
-                        feature.expression.name,
-                        threshold,
-                        bool(missing_left[i]),
-                        feature.expression,
-                        _constant(column),
-                    )
+                return _Candidate(
+                    float(gain[i]),
+                    orders[j][0],
+                    orders[j][1],
+                    orders[j][2],
+                    threshold,
+                    bool(missing_left[i]),
+                    feature.expression,
+                    _constant(column),
                 )
+
+            if win >= 0:
+                out.append(numeric_candidate(win))
+                if n_extra > 0:
+                    rest = [
+                        i
+                        for i in range(len(numeric))
+                        if i != win and np.isfinite(gain[i])
+                    ]
+                    rest.sort(key=lambda i: (-float(gain[i]), orders[numeric[i]]))
+                    extra = [numeric_candidate(i) for i in rest[:n_extra]]
         for j in columns:
             feature = data.base[j]
             if not feature.categorical:
@@ -830,19 +1070,20 @@ class _Builder:
                     left_categories=result.left_categories,
                 )
             )
-        return out
+        return out, extra
 
     # ------------------------------------------------------- families
     def family_candidates(
         self,
         f: int,
         family: Family,
-        samples: np.ndarray,
+        node: _Node,
         stats: NodeStats,
         parent_cost: float,
         allowed: set[Any] | None,
     ) -> list[_Candidate]:
         p = self.params
+        samples = node.samples
         rows, local = _gather(family.offsets, samples)
         prims = _prim_keys(family, allowed)
         if not prims or rows.size == 0:
@@ -854,10 +1095,30 @@ class _Builder:
         first: dict[_Cond, list[tuple[float, tuple[str, int | None]]]] = {}
         specs = [_column_spec(column, c) for c, column in enumerate(family.cond)]
         if specs:
-            conds, scores = self.scan(
-                family, rows, local, samples, stats, parent_cost, specs, prims
+            # Sibling subtraction needs every primitive and the binned scan.
+            store = self.histograms
+            keep = store.enabled and allowed is None and not self.is_small(samples)
+
+            def sibling_hists(sibling: _Node) -> _Hists:
+                other_rows, other_local = _gather(family.offsets, sibling.samples)
+                return self.outer_hists(
+                    family, other_rows, other_local, sibling.samples, specs, prims
+                )
+
+            scan = self.scan(
+                family,
+                rows,
+                local,
+                samples,
+                parent_cost,
+                specs,
+                prims,
+                hists=store.first(node, f, prims, sibling_hists) if keep else None,
             )
-            for key, (gain, cuts, missing_left) in scores.items():
+            if keep and scan.hists is not None:
+                store.keep(node, f, scan.hists)
+            conds = scan.conds
+            for key, (gain, cuts, missing_left) in scan.scores.items():
                 i = int(np.argmax(gain))
                 if np.isfinite(gain[i]) and (key not in best or gain[i] > best[key][0]):
                     best[key] = (
@@ -884,17 +1145,11 @@ class _Builder:
                 mask = _condition_mask(family.cond[cond1[0]], cond1, rows)
                 sub_rows, sub_local = rows[mask], local[mask]
                 if specs:
-                    conds, scores = self.scan(
-                        family,
-                        sub_rows,
-                        sub_local,
-                        samples,
-                        stats,
-                        parent_cost,
-                        specs,
-                        keys,
+                    scan = self.scan(
+                        family, sub_rows, sub_local, samples, parent_cost, specs, keys
                     )
-                    for key, (gain, cuts, missing_left) in scores.items():
+                    conds = scan.conds
+                    for key, (gain, cuts, missing_left) in scan.scores.items():
                         for i in np.argsort(-gain, kind="stable")[:2]:
                             if not np.isfinite(gain[i]) or conds[i] == cond1:
                                 continue
@@ -987,134 +1242,110 @@ class _Builder:
         rows: np.ndarray,
         local: np.ndarray,
         samples: np.ndarray,
-        stats: NodeStats,
         parent_cost: float,
         columns: Sequence["_ColumnSpec"],
-        prims: Sequence[tuple[str, int | None]],
-    ) -> tuple[
-        list[_Cond], dict[tuple[str, int | None], tuple[Array, np.ndarray, np.ndarray]]
-    ]:
+        prims: Sequence[_Key],
+        *,
+        hists: _Hists | None = None,
+    ) -> _Scan:
         """Score every condition on several columns for every primitive at once.
 
         The condition codes of all columns share one per-sample histogram, so a
         node costs one ``bincount`` per aggregated quantity, not one per column.
+        A small node is scored exactly by sorting; any other node from its outer
+        histograms, which ``hists`` gives when they are known already.
         """
-        p = self.params
         conds: list[_Cond] = [cond for spec in columns for cond in spec.conds]
-        m = len(samples)
-        small = self.is_small(samples)
-        q = len(conds)
-        if q == 0:
-            return conds, {}
-        widths = np.asarray([spec.n_codes + 1 for spec in columns], dtype=np.int64)
-        offsets = np.concatenate(([0], np.cumsum(widths)[:-1]))
-        total_width = int(widths.sum())
-        n_columns = len(columns)
-        step = max(1, _CHUNK_ELEMENTS // max(total_width, q * 2))
-        hists: dict[tuple[str, int | None], tuple[Array, Array]] = {}
-        sorted_scores: dict[
-            tuple[str, int | None], tuple[Array, Array, np.ndarray]
-        ] = {}
-        edges_of = {key: _outer_edges(family, *key) for key in prims}
-        if small:
-            step = m
-
-        def matrix_of(hist: Array) -> Array:
-            parts = [
-                _condition_matrix(
-                    hist[:, int(o) : int(o) + int(w)], spec.n_codes, spec.ops
-                )
-                for spec, o, w in zip(columns, offsets, widths, strict=True)
-            ]
-            return parts[0] if n_columns == 1 else np.hstack(parts)
-
-        for lo in range(0, m, step):
-            hi = min(m, lo + step)
-            r0, r1 = np.searchsorted(local, [lo, hi])
-            chunk_rows = rows[r0:r1]
-            codes_stack = np.column_stack(
-                [spec.codes[chunk_rows].astype(np.int64) for spec in columns]
+        if not conds:
+            return _Scan(conds, {})
+        if self.is_small(samples):
+            scores = self._sorted_scores(
+                family, rows, local, samples, parent_cost, columns, prims
             )
-            index = (
-                (local[r0:r1] - lo)[:, None] * total_width
-                + offsets[None, :]
-                + codes_stack
-            ).ravel()
+            return _Scan(conds, scores)
+        if hists is None:
+            hists = self.outer_hists(family, rows, local, samples, columns, prims)
+        return _Scan(conds, self._binned_scores(family, hists, parent_cost), hists)
 
-            def histogram(
-                weights: np.ndarray | None,
-                index: np.ndarray = index,
-                shape: tuple[int, int] = (hi - lo, total_width),
-            ) -> Array:
-                w = None if weights is None else np.repeat(weights, n_columns)
-                flat = np.bincount(index, weights=w, minlength=shape[0] * shape[1])
-                return flat.reshape(shape).astype(np.float64)
-
-            count = matrix_of(histogram(None))
-            part = samples[lo:hi]
+    def _sorted_scores(
+        self,
+        family: Family,
+        rows: np.ndarray,
+        local: np.ndarray,
+        samples: np.ndarray,
+        parent_cost: float,
+        columns: Sequence["_ColumnSpec"],
+        prims: Sequence[_Key],
+    ) -> _Scores:
+        """Exact scores of a small node, from the sorted values of each condition."""
+        p = self.params
+        scores: _Scores = {}
+        for part, matrices in self._condition_matrices(
+            family, rows, local, samples, columns, prims, small=True
+        ):
             node = self.node_stats(part)
-            matrices: dict[tuple[str, int | None], Array] = {}
-            for key in prims:
-                prim, agg = key
-                if prim == "count":
-                    matrices[key] = count
-                elif prim == "proportion":
-                    total = family.total_rows[part][:, None]
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        matrices[key] = np.where(
-                            total > 0, count / np.where(total > 0, total, 1.0), np.nan
-                        )
-                else:
-                    assert agg is not None
-                    column_agg = family.aggs[agg]
-                    sums = matrix_of(histogram(column_agg.values[chunk_rows]))
-                    if prim == "sum":
-                        matrices[key] = sums
-                    else:
-                        present = matrix_of(
-                            histogram(column_agg.present[chunk_rows].astype(np.float64))
-                        )
-                        with np.errstate(invalid="ignore", divide="ignore"):
-                            matrices[key] = np.where(
-                                present > 0,
-                                sums / np.where(present > 0, present, 1.0),
-                                np.nan,
-                            )
-            if small:
-                for key, matrix in matrices.items():
-                    sorted_scores[key] = score_values(
-                        matrix,
-                        node,
-                        p.criterion,
-                        parent_cost,
-                        min_samples_leaf=p.min_samples_leaf,
-                        min_weight_leaf=p.min_weight_leaf,
-                    )
-                continue
             for key, matrix in matrices.items():
-                edges = edges_of[key]
+                scores[key] = score_values(
+                    matrix,
+                    node,
+                    p.criterion,
+                    parent_cost,
+                    min_samples_leaf=p.min_samples_leaf,
+                    min_weight_leaf=p.min_weight_leaf,
+                )
+        return scores
+
+    def outer_hists(
+        self,
+        family: Family,
+        rows: np.ndarray,
+        local: np.ndarray,
+        samples: np.ndarray,
+        columns: Sequence["_ColumnSpec"],
+        prims: Sequence[_Key],
+    ) -> _Hists:
+        """Histograms of each primitive's outer bins, one row per condition."""
+        q = sum(len(spec.conds) for spec in columns)
+        unit = self._unit_weights(samples)
+        hists: _Hists = {}
+        for part, matrices in self._condition_matrices(
+            family, rows, local, samples, columns, prims, small=False
+        ):
+            hist_weights = _HistWeights(self.node_stats(part), q, unit)
+            for key, matrix in matrices.items():
+                edges = _outer_edges(family, *key)
+                n_out = len(edges) + 2
                 if key[0] == "count":
                     lut = np.searchsorted(
                         edges, np.arange(int(matrix.max(initial=0)) + 1), side="left"
                     )
-                    codes = lut.astype(np.uint16)[matrix.astype(np.int64)]
-                else:
-                    codes = np.searchsorted(edges, matrix, side="left").astype(
-                        np.uint16
+                    codes = lut[matrix.astype(np.int64)]
+                elif key[0] == "proportion":
+                    codes = self._proportion_codes(
+                        family, edges, matrix, family.total_rows[part]
                     )
-                    codes[np.isnan(matrix)] = len(edges) + 1
-                missing_codes = np.full(q, len(edges) + 1, dtype=np.int64)
-                h, cnt = numeric_histograms(codes, missing_codes, len(edges) + 2, node)
+                else:
+                    codes = np.searchsorted(edges, matrix, side="left")
+                    codes[np.isnan(matrix)] = n_out - 1
+                h, cnt = hist_weights.histograms(codes, n_out)
                 if key in hists:
-                    hists[key] = (hists[key][0] + h, hists[key][1] + cnt)
+                    total_h, total_cnt = hists[key]
+                    total_h += h
+                    total_cnt += cnt
                 else:
                     hists[key] = (h, cnt)
-        if small:
-            return conds, sorted_scores
-        scores = {}
+            del matrices, matrix, codes  # free this chunk before the next one
+        return hists
+
+    def _binned_scores(
+        self, family: Family, hists: _Hists, parent_cost: float
+    ) -> _Scores:
+        """Best outer cut of every condition, from its outer histograms."""
+        p = self.params
+        scores: _Scores = {}
         for key, (h, cnt) in hists.items():
-            edges = edges_of[key]
-            missing_codes = np.full(q, len(edges) + 1, dtype=np.int64)
+            edges = _outer_edges(family, *key)
+            missing_codes = np.full(len(h), len(edges) + 1, dtype=np.int64)
             gain, bins, missing_left, _, _ = score_numeric(
                 h,
                 cnt,
@@ -1127,7 +1358,163 @@ class _Builder:
             padded = np.append(edges, np.inf)
             threshold = padded[np.minimum(bins, len(edges))]
             scores[key] = (gain, threshold, missing_left)
-        return conds, scores
+        return scores
+
+    def _condition_matrices(
+        self,
+        family: Family,
+        rows: np.ndarray,
+        local: np.ndarray,
+        samples: np.ndarray,
+        columns: Sequence["_ColumnSpec"],
+        prims: Sequence[_Key],
+        *,
+        small: bool,
+    ) -> Iterator[tuple[np.ndarray, dict[_Key, Array]]]:
+        """Per-sample value of every primitive under every condition, by chunk.
+
+        Yields the samples of each chunk and, per primitive, a matrix with one
+        row per sample and one column per condition. A small node comes in one
+        chunk, with its proportions divided out; otherwise proportions stay
+        counts, binned later through a table.
+        """
+        q = sum(len(spec.conds) for spec in columns)
+        m = len(samples)
+        widths = np.asarray([spec.n_codes + 1 for spec in columns], dtype=np.int64)
+        offsets = np.concatenate(([0], np.cumsum(widths)[:-1]))
+        total_width = int(widths.sum())
+        n_columns = len(columns)
+        step = m if small else max(1, _CHUNK_ELEMENTS // max(total_width, q * 2))
+        # Column ``i`` of the condition matrix of every chunk: which histogram
+        # columns it reads and how.
+        layout = _matrix_layout(columns, offsets)
+
+        def matrix_of(hist: Array) -> Array:
+            return _fill_condition_matrix(hist, layout, q)
+
+        for lo in range(0, m, step):
+            hi = min(m, lo + step)
+            r0, r1 = np.searchsorted(local, [lo, hi])
+            chunk_rows = rows[r0:r1]
+            if n_columns == 1:
+                index = columns[0].take(rows, r0, r1).astype(np.int64)
+                index += (local[r0:r1] - lo) * total_width
+            else:
+                index = np.empty((r1 - r0, n_columns), dtype=np.int64)
+                for c, spec in enumerate(columns):
+                    index[:, c] = spec.take(rows, r0, r1)
+                index += offsets[None, :]
+                index += ((local[r0:r1] - lo) * total_width)[:, None]
+                index = index.ravel()
+            shape = (hi - lo, total_width)
+
+            def histogram(
+                weights: np.ndarray | None,
+                index: np.ndarray = index,
+                shape: tuple[int, int] = shape,
+            ) -> Array:
+                w = (
+                    None
+                    if weights is None
+                    else (weights if n_columns == 1 else np.repeat(weights, n_columns))
+                )
+                flat = np.bincount(index, weights=w, minlength=shape[0] * shape[1])
+                return flat.reshape(shape).astype(np.float64, copy=False)
+
+            count = matrix_of(histogram(None))
+            part = samples[lo:hi]
+            matrices: dict[_Key, Array] = {}
+            sums_of: dict[int, Array] = {}
+            for key in prims:
+                prim, agg = key
+                if prim == "count":
+                    matrices[key] = count
+                elif prim == "proportion":
+                    if small:
+                        total = family.total_rows[part][:, None]
+                        with np.errstate(invalid="ignore", divide="ignore"):
+                            matrices[key] = np.where(
+                                total > 0,
+                                count / np.where(total > 0, total, 1.0),
+                                np.nan,
+                            )
+                    else:
+                        matrices[key] = count
+                else:
+                    assert agg is not None
+                    column_agg = family.aggs[agg]
+                    if agg not in sums_of:
+                        sums_of[agg] = matrix_of(
+                            histogram(column_agg.values[chunk_rows])
+                        )
+                    sums = sums_of[agg]
+                    if prim == "sum":
+                        matrices[key] = sums
+                    else:
+                        present = matrix_of(
+                            histogram(column_agg.present[chunk_rows].astype(np.float64))
+                        )
+                        zero = present == 0
+                        present[zero] = 1.0
+                        with np.errstate(invalid="ignore", divide="ignore"):
+                            mean = np.divide(sums, present)
+                        mean[zero] = np.nan
+                        matrices[key] = mean
+            yield part, matrices
+            # Free this chunk before building the next one.
+            del count, matrices, sums_of
+
+    def _short_condition(self, column: CondColumn, threshold: float) -> float:
+        """``short_threshold`` of the column's values, from its distinct values."""
+        distinct = self._distinct.get(id(column))
+        if distinct is None:
+            distinct = column.distinct()
+            self._distinct[id(column)] = distinct
+        return short_threshold_sorted(threshold, distinct)
+
+    def _unit_weights(self, samples: np.ndarray) -> bool:
+        """Whether every sample of the node has criterion weight exactly 1."""
+        if self.labels is None:
+            return False
+        w = self.stats[samples, self.labels[samples]]
+        return bool(np.all(w == 1.0))
+
+    def _proportion_codes(
+        self, family: Family, edges: np.ndarray, count: Array, total: Array
+    ) -> np.ndarray:
+        """Outer codes of ``count / total`` through a table of every (total, count)."""
+        table = self._proportion_tables.get(id(family))
+        if table is None:
+            totals = family.total_rows.astype(np.int64)
+            t_max = int(totals.max(initial=0))
+            if (t_max + 1) * (t_max + 2) // 2 > _PROPORTION_TABLE_ENTRIES:
+                table = (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
+            else:
+                start = np.concatenate(([0], np.cumsum(np.arange(1, t_max + 2))))
+                t_of = np.repeat(np.arange(t_max + 1), np.arange(1, t_max + 2))
+                c_of = np.arange(len(t_of)) - start[t_of]
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    value = np.where(
+                        t_of > 0, c_of / np.where(t_of > 0, t_of, 1.0), np.nan
+                    )
+                codes = np.searchsorted(edges, value, side="left")
+                codes[np.isnan(value)] = len(edges) + 1
+                table = (start[:-1].astype(np.int64), codes.astype(np.int64))
+            self._proportion_tables[id(family)] = table
+        start, codes = table
+        if start.size == 0:
+            with np.errstate(invalid="ignore", divide="ignore"):
+                value = np.where(
+                    total[:, None] > 0,
+                    count / np.where(total > 0, total, 1.0)[:, None],
+                    np.nan,
+                )
+            out = np.searchsorted(edges, value, side="left")
+            out[np.isnan(value)] = len(edges) + 1
+            return out
+        index = count.astype(np.int64)
+        index += start[total.astype(np.int64)][:, None]
+        return codes[index]
 
     def refine(
         self,
@@ -1154,7 +1541,6 @@ class _Builder:
             column = family.cond[c]
             if column.categorical:
                 continue
-            assert column.values is not None
             others = [cond for j, cond in enumerate(conds) if j != i]
             mask = np.ones(rows.size, dtype=bool)
             for other in others:
@@ -1163,7 +1549,7 @@ class _Builder:
             k = int(np.searchsorted(column.edges, value))
             lo = column.edges[k - 1] if k > 0 else -np.inf
             hi = column.edges[k + 1] if k + 1 < len(column.edges) else np.inf
-            raw = column.values[sub_rows]
+            raw = column.raw(sub_rows)
             near = (raw > lo) & (raw < hi)
             # Rows weigh as much as their sample, as repeated rows would; the
             # current cut is only added to the distinct values.
@@ -1176,19 +1562,14 @@ class _Builder:
             fine = fine[(fine > lo) & (fine < hi)]
             if fine.size <= 1:
                 continue
-            codes = np.full(len(column.values), len(fine) + 1, dtype=np.uint16)
-            sub_values = column.values[sub_rows]
-            codes[sub_rows] = np.where(
-                np.isnan(sub_values),
-                len(fine) + 1,
-                np.searchsorted(fine, sub_values, side="left"),
+            codes = np.where(
+                np.isnan(raw), len(fine) + 1, np.searchsorted(fine, raw, side="left")
             )
-            _, scores = self.scan(
+            scan = self.scan(
                 family,
                 sub_rows,
                 sub_local,
                 samples,
-                stats,
                 parent_cost,
                 [
                     _ColumnSpec(
@@ -1196,14 +1577,15 @@ class _Builder:
                         len(fine) + 1,
                         [op],
                         [(c, op, float(k)) for k in range(len(fine))],
+                        positional=True,
                     )
                 ],
                 [key],
             )
-            fine_gain = scores[key][0]
+            fine_gain = scan.scores[key][0]
             j = int(np.argmax(fine_gain))
             if np.isfinite(fine_gain[j]):
-                conds[i] = (c, op, short_threshold(float(fine[j]), column.values))
+                conds[i] = (c, op, self._short_condition(column, float(fine[j])))
         exact_conds = tuple(sorted((c, op, k) for c, op, k in conds))
         refined = self.family_candidate(
             f,
@@ -1266,6 +1648,7 @@ class _Builder:
             self.recorded[i] = split.ranked
         left = self.make_node(node.samples[split.left], node.depth + 1, i, True)
         right = self.make_node(node.samples[~split.left], node.depth + 1, i, False)
+        self.histograms.split(node, left, right)
         node.split = None
         return left, right
 
@@ -1285,6 +1668,7 @@ class _Builder:
 
         Only nodes that began are reported; a true return stops the growth.
         """
+        self.histograms.done(node)
         if self.observer is None or not node.reported:
             return
         node.reported = False
@@ -1300,14 +1684,20 @@ class _Builder:
                 self.open(node)
                 if node.split is not None:
                     left, right = self.apply_split(node)
+                    self.histograms.hold_pair(left, right)
                     stack.append(right)
                     stack.append(left)
                 self.end(node)
             return
         self.open(root)
         heap: list[tuple[float, int, _Node]] = []
+
+        def push(node: _Node) -> None:
+            self.histograms.hold(node)
+            heapq.heappush(heap, (-node.improvement, node.id, node))
+
         if root.split is not None:
-            heapq.heappush(heap, (-root.improvement, root.id, root))
+            push(root)
         else:
             self.end(root)
         leaves = 1
@@ -1319,7 +1709,7 @@ class _Builder:
             for child in (left, right):
                 self.open(child)
                 if child.split is not None:
-                    heapq.heappush(heap, (-child.improvement, child.id, child))
+                    push(child)
                 else:
                     self.end(child)
         # Nodes still waiting to be split stay leaves.
@@ -1402,6 +1792,15 @@ def grow_tree(
     else:
         samples = np.sort(np.asarray(samples, dtype=np.int64))
         samples = samples[weight[samples] > 0]
+    # Sibling subtraction is exact with integer statistics whose sums fit the
+    # mantissa, and needs every family searched in full at every node.
+    stats_w = stats[samples]
+    subtract = (
+        params.max_features is None
+        and labels is not None
+        and bool(np.all(stats_w == np.floor(stats_w)))
+        and float(stats_w.sum()) < 2.0**52
+    )
     builder = _Builder(
         data,
         stats,
@@ -1411,12 +1810,109 @@ def grow_tree(
         rng,
         data.entity,
         weight if sizes is None else np.asarray(sizes, dtype=np.float64),
+        _HistogramStore(subtract, _HELD_HISTOGRAM_BYTES),
         observer=observer,
     )
     builder.grow(samples)
     tree = builder.tree()
     # Leaves keep the placeholder feature index -2, as in scikit-learn.
     return tree, builder.expression_list
+
+
+def _histograms_nbytes(hists: dict[int, _Hists]) -> int:
+    return sum(
+        counts.nbytes + sums.nbytes
+        for family in hists.values()
+        for counts, sums in family.values()
+    )
+
+
+@dataclass
+class _HistWeights:
+    """Per-chunk weights of the outer histograms, shared by every primitive."""
+
+    node: NodeStats
+    q: int
+    unit: bool
+    _weights: list[np.ndarray] | None = None
+
+    def histograms(self, codes: np.ndarray, n_bins: int) -> tuple[Array, Array]:
+        """Statistics ``(q, n_bins, C)`` and counts ``(q, n_bins)`` of ``codes``.
+
+        ``codes`` has shape ``(m, q)`` with missing values already in the last
+        bin; it is overwritten. Same sums, in the same order, as
+        :func:`numeric_histograms`.
+        """
+        node, q = self.node, self.q
+        codes += (np.arange(q, dtype=np.int64) * n_bins)[None, :]
+        size = q * n_bins
+        if node.labels is not None:
+            k = node.n_channels
+            codes *= k
+            codes += node.labels[:, None]
+            flat = codes.ravel()
+            by_label = np.bincount(flat, minlength=size * k).reshape(q, n_bins, k)
+            if self.unit:
+                hist = by_label.astype(np.float64)
+            else:
+                if self._weights is None:
+                    w = node.stats[np.arange(len(node.labels)), node.labels]
+                    self._weights = [np.repeat(w, q)]
+                hist = np.bincount(
+                    flat, weights=self._weights[0], minlength=size * k
+                ).reshape(q, n_bins, k)
+            counts = by_label.sum(axis=2).astype(np.float64)
+            return hist, counts
+        flat = codes.ravel()
+        counts = np.bincount(flat, minlength=size).astype(np.float64)
+        if self._weights is None:
+            self._weights = [
+                np.repeat(node.stats[:, c], q) for c in range(node.n_channels)
+            ]
+        hist = np.empty((q, n_bins, node.n_channels))
+        for c in range(node.n_channels):
+            hist[:, :, c] = np.bincount(
+                flat, weights=self._weights[c], minlength=size
+            ).reshape(q, n_bins)
+        return hist, counts.reshape(q, n_bins)
+
+
+def _matrix_layout(
+    columns: Sequence["_ColumnSpec"], offsets: np.ndarray
+) -> list[tuple[int, int, bool, list[str]]]:
+    layout = []
+    for spec, o in zip(columns, offsets, strict=True):
+        layout.append((int(o), spec.n_codes, spec.ops == ["=="], spec.ops))
+    return layout
+
+
+def _fill_condition_matrix(
+    hist: Array, layout: list[tuple[int, int, bool, list[str]]], q: int
+) -> Array:
+    """Per-sample totals of rows matching every condition, one column each.
+
+    ``==`` columns are the counts of their codes; ``<=`` the cumulative sums of
+    the present codes and ``>`` the present total minus them.
+    """
+    out = np.empty((hist.shape[0], q))
+    at = 0
+    for o, n_codes, equal, ops in layout:
+        if equal:
+            out[:, at : at + n_codes] = hist[:, o : o + n_codes]
+            at += n_codes
+            continue
+        n = n_codes - 1
+        le = out[:, at : at + n] if ops[0] == "<=" else np.empty((hist.shape[0], n))
+        np.cumsum(hist[:, o : o + n], axis=1, out=le)
+        if ops == ["<="]:
+            at += n
+            continue
+        total = le[:, -1] + hist[:, o + n] if n else hist[:, o + n]
+        if ops[0] == "<=":
+            at += n
+        np.subtract(total[:, None], le, out=out[:, at : at + n])
+        at += n
+    return out
 
 
 # ---------------------------------------------------------------- helpers
@@ -1432,6 +1928,37 @@ def _group_batch(
         else:
             out.setdefault(("family", g[1]), set()).add(g[2])  # type: ignore[union-attr]
     return out
+
+
+def _node_histograms(
+    block: np.ndarray, missing_codes: np.ndarray, node: NodeStats
+) -> tuple[Array, Array, np.ndarray, list[np.ndarray]]:
+    """Histograms of a small block over each column's distinct codes.
+
+    Returns the histograms, the per-column missing bin (number of distinct
+    present codes) and, per column, the original code of each compressed bin.
+    """
+    m, n_columns = block.shape
+    codes = block.astype(np.int64)
+    order = np.argsort(codes, axis=0, kind="stable")
+    ordered = np.take_along_axis(codes, order, axis=0)
+    new = np.ones((m, n_columns), dtype=bool)
+    new[1:] = ordered[1:] != ordered[:-1]
+    rank_sorted = np.cumsum(new, axis=0) - 1
+    ranks = np.empty_like(rank_sorted)
+    np.put_along_axis(ranks, order, rank_sorted, axis=0)
+    missing = codes == missing_codes[None, :]
+    present_ranks = np.where(missing, -1, ranks).max(axis=0, initial=-1) + 1
+    n_bins = int(present_ranks.max(initial=0)) + 2
+    ranks[missing] = n_bins - 1
+    code_of = []
+    for j in range(n_columns):
+        firsts = ordered[new[:, j], j]
+        code_of.append(firsts[: int(present_ranks[j])])
+    hist, counts = numeric_histograms(
+        ranks, np.full(n_columns, n_bins - 1), n_bins, node
+    )
+    return hist, counts, present_ranks.astype(np.int64), code_of
 
 
 def _constant(values: Array) -> Callable[[], Array]:
@@ -1497,18 +2024,6 @@ def _outer_edges(family: Family, prim: str, agg: int | None) -> np.ndarray:
     return family.aggs[agg].sum_edges if prim == "sum" else family.aggs[agg].mean_edges
 
 
-def _condition_matrix(hist: Array, n_codes: int, ops: Sequence[str]) -> Array:
-    """Per-sample totals of rows matching every condition, one column each."""
-    if ops == ["=="]:
-        return hist[:, :n_codes]
-    cumulative = np.cumsum(hist[:, :n_codes], axis=1)
-    le = cumulative[:, :-1]
-    out = []
-    for op in ops:
-        out.append(le if op == "<=" else cumulative[:, -1:] - le)
-    return np.hstack(out) if len(out) > 1 else out[0]
-
-
 def _condition_mask(
     column: CondColumn, cond: _Cond, rows: np.ndarray
 ) -> npt.NDArray[np.bool_]:
@@ -1529,10 +2044,9 @@ def _value_mask(
     _, op, value = cond
     if column.categorical:
         return column.codes[rows].astype(np.int64) == int(value)  # type: ignore[no-any-return]
-    assert column.values is not None
-    raw = column.values[rows]
+    raw = column.raw(rows)
     with np.errstate(invalid="ignore"):
-        return raw <= value if op == "<=" else raw > value  # type: ignore[no-any-return]
+        return raw <= value if op == "<=" else raw > value
 
 
 def _family_values(

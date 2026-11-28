@@ -86,6 +86,14 @@ def _children_cost(criterion: Criterion, left: Array, right: Array) -> Array:
     return criterion.cost(left) + criterion.cost(right)
 
 
+def _set_gains(
+    out: Array, ok: npt.NDArray[np.bool_], parent_cost: float, cost: Array
+) -> None:
+    """``out[ok] = parent_cost - cost[ok]``; ``out`` holds ``-inf`` elsewhere."""
+    np.subtract(parent_cost, cost, out=cost)
+    np.copyto(out, cost, where=ok)
+
+
 def _valid(
     criterion: Criterion,
     left: Array,
@@ -143,23 +151,31 @@ def score_numeric(
     left_n = np.cumsum(present_counts, axis=1)
     total = left[:, -1:, :]
     total_n = left_n[:, -1:]
-    right = total - left
-    right_n = total_n - left_n
     miss = missing_hist[:, None, :]
     miss_n = missing_counts[:, None]
     gains = np.full((2, n_columns, n_bins - 1), -np.inf)
     # Missing values to the right.
-    l1, r1, nl1, nr1 = left, right + miss, left_n, right_n + miss_n
-    ok1 = _valid(criterion, l1, r1, nl1, nr1, min_samples_leaf, min_weight_leaf)
-    gains[0] = np.where(ok1, parent_cost - _children_cost(criterion, l1, r1), -np.inf)
-    # Missing values to the left (only meaningful when there are missing values).
-    l2, r2, nl2, nr2 = left + miss, right, left_n + miss_n, right_n
-    if np.any(miss_n > 0):
+    right_n = total_n - left_n
+    nr1 = right_n + miss_n
+    right = total - left
+    r1 = right + miss
+    ok1 = _valid(criterion, left, r1, left_n, nr1, min_samples_leaf, min_weight_leaf)
+    _set_gains(gains[0], ok1, parent_cost, _children_cost(criterion, left, r1))
+    del r1
+    # Missing values to the left, scored only for the columns that have any.
+    has_missing = missing_counts > 0
+    if np.any(has_missing):
+        every = bool(np.all(has_missing))
+        rows: slice | np.ndarray = slice(None) if every else np.flatnonzero(has_missing)
+        l2 = left[rows] + miss[rows]
+        r2 = right[rows]
+        nl2 = left_n[rows] + miss_n[rows]
+        nr2 = right_n[rows]
         ok2 = _valid(criterion, l2, r2, nl2, nr2, min_samples_leaf, min_weight_leaf)
-        ok2 &= miss_n > 0
-        gains[1] = np.where(
-            ok2, parent_cost - _children_cost(criterion, l2, r2), -np.inf
-        )
+        sub = gains[1] if every else np.full((l2.shape[0], n_bins - 1), -np.inf)
+        _set_gains(sub, ok2, parent_cost, _children_cost(criterion, l2, r2))
+        if not every:
+            gains[1][rows] = sub
     # Restrict thresholds to the column's own bins.
     limit = np.arange(n_bins - 1)[None, :] < missing_codes[:, None]
     gains[:, ~limit] = -np.inf
@@ -169,8 +185,10 @@ def score_numeric(
     best_gain = flat[columns, best]
     side = best // (n_bins - 1)
     bins = best % (n_bins - 1)
-    n_left = np.where(side == 0, nl1[columns, bins], nl2[columns, bins])
-    n_right = np.where(side == 0, nr1[columns, bins], nr2[columns, bins])
+    chosen_left = left_n[columns, bins]
+    chosen_right = right_n[columns, bins]
+    n_left = np.where(side == 0, chosen_left, chosen_left + missing_counts)
+    n_right = np.where(side == 0, chosen_right + missing_counts, chosen_right)
     return best_gain, bins, side == 1, n_left, n_right
 
 

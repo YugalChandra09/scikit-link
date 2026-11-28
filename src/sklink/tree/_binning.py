@@ -10,11 +10,19 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["bin_values", "code_dtype", "make_edges", "short_threshold"]
+__all__ = [
+    "bin_values",
+    "code_dtype",
+    "make_edges",
+    "short_threshold",
+    "short_threshold_sorted",
+]
 
 
 def code_dtype(n_codes: int) -> type[np.unsignedinteger[Any]]:
     """Smallest unsigned integer type that holds codes ``0..n_codes - 1``."""
+    if n_codes <= np.iinfo(np.uint8).max + 1:
+        return np.uint8
     return np.uint16 if n_codes <= np.iinfo(np.uint16).max + 1 else np.uint32
 
 
@@ -77,7 +85,21 @@ def short_threshold(threshold: float, values: np.ndarray) -> float:
     above = present[present > threshold]
     if below.size == 0 or above.size == 0:
         return threshold
-    lo, hi = float(below.max()), float(above.min())
+    return _shortest_between(float(below.max()), float(above.min()), threshold)
+
+
+def short_threshold_sorted(threshold: float, distinct: np.ndarray) -> float:
+    """:func:`short_threshold` given the sorted distinct present values."""
+    if not np.isfinite(threshold):
+        return threshold
+    i = int(np.searchsorted(distinct, threshold, side="right"))
+    if i == 0 or i == distinct.size:
+        return threshold
+    return _shortest_between(float(distinct[i - 1]), float(distinct[i]), threshold)
+
+
+def _shortest_between(lo: float, hi: float, threshold: float) -> float:
+    """Fewest-decimals number in ``[lo, hi)``, else ``threshold``."""
     middle = lo + (hi - lo) / 2.0
     for digits in range(-12, 18):
         candidate = float(np.round(middle, digits))
