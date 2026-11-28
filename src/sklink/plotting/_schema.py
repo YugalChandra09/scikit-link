@@ -245,8 +245,9 @@ class SchemaDisplay(Display):
         ----------
         estimator : relational tree, forest or featurizer
             A fitted estimator, a :class:`~sklearn.pipeline.Pipeline` ending
-            with one, or a fitted search whose ``best_estimator_`` is one. A
-            detached model works, without row counts.
+            with one or holding one featurizer in front of a scikit-learn
+            model, or a fitted search whose ``best_estimator_`` is one of
+            them. A detached model works, without row counts.
         y : array-like of shape (n_samples,) or None, default=None
             Target used to summarize the classes or values. By default, a tree
             summarizes its training samples, a forest shows its classes (or

@@ -105,6 +105,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Tune models: where to start', link: '/guides/tuning' },
       { text: 'Tune trees and forests', link: '/guides/tune-trees-and-forests' },
       { text: 'Tune gradient boosting', link: '/guides/tune-gradient-boosting' },
+      { text: 'Use with scikit-learn', link: '/guides/scikit-learn' },
       { text: 'Migrate from Featuretools', link: '/guides/migrate-from-featuretools' },
     ],
   },

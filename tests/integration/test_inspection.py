@@ -22,10 +22,26 @@ import re
 import numpy as np
 import pytest
 from sklearn.base import clone, is_classifier
+from sklearn.compose import (
+    ColumnTransformer,
+    make_column_selector,
+    make_column_transformer,
+)
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import NotFittedError
+from sklearn.feature_selection import SelectKBest
+from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
+from sklearn.preprocessing import (
+    MinMaxScaler,
+    OneHotEncoder,
+    OrdinalEncoder,
+    PolynomialFeatures,
+    StandardScaler,
+)
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from sklearn.tree import export_text as sklearn_export_text
 
@@ -47,6 +63,7 @@ from sklink.inspection import (
     export_json,
     export_text,
 )
+from sklink.plotting import ImportanceDisplay, SchemaDisplay
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
     RelationalDecisionTreeRegressor,
@@ -691,6 +708,287 @@ def test_describe_expressions_lists_what_the_model_reads(models, mixed):
     segment = next(d for d in describe_expressions(featurizer) if d["name"] == SEGMENT)
     assert segment["output_type"] == "categorical"
     assert segment["kind"] == "sample_feature"
+
+
+def test_importances_of_a_scikit_learn_model_behind_a_featurizer():
+    """INS-04, INS-09: behind a featurizer, the feature_importances_ or the
+    coefficients of any scikit-learn model, or permutation importances of the
+    featurizer's output, are grouped like a relational model's. Columns are
+    matched by name through imputers, scalers, selectors, nested pipelines,
+    searches and ColumnTransformer prefixes; columns renamed by one-hot
+    encoding are refused, not guessed."""
+    db, X, y = make_relational_classification(
+        200, signal="child_categorical", flip_y=0.1, random_state=0
+    )
+    featurizer = RelationalFeaturizer(db, **RELATIONAL, max_relationship_depth=1)
+    forest = make_pipeline(
+        clone(featurizer),
+        SimpleImputer(),
+        RandomForestClassifier(n_estimators=20, random_state=0),
+    ).fit(X, y)
+    totals = [sum(aggregate_importances(forest, by=by).values()) for by in BY]
+    assert totals == pytest.approx([1.0] * len(BY))
+    assert next(iter(aggregate_importances(forest, by="column"))) == "orders.type"
+    assert describe_expressions(forest) == describe_expressions(forest[0])
+    assert (
+        SchemaDisplay.from_estimator(forest).to_dict()
+        == SchemaDisplay.from_estimator(forest[0]).to_dict()
+    )
+    display = ImportanceDisplay.from_estimator(forest)
+    assert display.importances == aggregate_importances(forest)
+
+    # Each column that reaches the model keeps the importance given for it,
+    # whatever the nesting; the columns a selector drops get none.
+    nested = make_pipeline(
+        clone(featurizer).set_params(feature_names="safe"),
+        make_pipeline(
+            SimpleImputer(keep_empty_features=True),
+            ColumnTransformer(
+                [
+                    (
+                        "outer",
+                        ColumnTransformer(
+                            [("inner", StandardScaler(), slice(0, None))]
+                        ),
+                        slice(0, None),
+                    )
+                ]
+            ),
+            SelectKBest(k=10),
+        ),
+        GridSearchCV(LogisticRegression(max_iter=1000), {"C": [0.1, 1.0]}, cv=2),
+    ).fit(X, y)
+    weights = np.abs(nested[-1].best_estimator_.coef_[0])
+    expected = np.zeros(nested[0].n_features_out_)
+    expected[nested[1][-1].get_support()] = weights
+    got = aggregate_importances(nested, importances=weights, normalize=False)
+    names = [e.name for e in nested[0].expressions_]
+    assert got == pytest.approx(dict(zip(names, expected.tolist(), strict=True)))
+    with pytest.raises(ValueError, match="finite"):
+        aggregate_importances(nested, importances=np.full(len(weights), np.nan))
+
+    linear = make_pipeline(
+        clone(featurizer),
+        SimpleImputer(),
+        ColumnTransformer([("scaled", StandardScaler(), slice(0, None))]),
+        LogisticRegression(max_iter=1000),
+    ).fit(X, y)
+    with pytest.raises(TypeError, match="abs\\(coef_\\)"):
+        aggregate_importances(linear)
+    weights = np.abs(linear[-1].coef_[0])
+    by_table = aggregate_importances(linear, by="table", importances=weights)
+    assert next(iter(by_table)) == "orders"
+    assert sum(by_table.values()) == pytest.approx(1.0)
+    with pytest.raises(ValueError, match="columns to describe"):
+        aggregate_importances(linear, importances=weights[:-1])
+
+    one_hot = make_pipeline(
+        clone(featurizer),
+        SimpleImputer(),
+        OneHotEncoder(handle_unknown="ignore"),
+        LogisticRegression(max_iter=1000),
+    ).fit(X, y)
+    with pytest.raises(ValueError, match="do not come from one column"):
+        aggregate_importances(one_hot, importances=np.ones(len(one_hot[-1].coef_[0])))
+
+    # Permutation importances of the rest of the pipeline on the featurizer's
+    # output can be negative: grouped unchanged, refused as shares.
+    fitted = forest[0]
+    result = permutation_importance(
+        forest[1:], fitted.transform(X), y, n_repeats=2, random_state=0
+    )
+    raw = aggregate_importances(
+        fitted, by="table", importances=result.importances_mean, normalize=False
+    )
+    assert sum(raw.values()) == pytest.approx(result.importances_mean.sum())
+    assert next(iter(raw)) == "orders"
+    # The figure draws shares of the positive importances and leaves out the
+    # negative ones.
+    given = result.importances_mean - 0.001
+    assert (given < 0).any()
+    drawn, positive = (
+        ImportanceDisplay.from_estimator(fitted, importances=v, normalize=False)
+        for v in (given, np.clip(given, 0, None))
+    )
+    assert drawn.to_text() == positive.to_text()
+    with pytest.raises(ValueError, match="not negative"):
+        aggregate_importances(fitted, importances=-np.ones(fitted.n_features_out_))
+    with pytest.raises(TypeError, match="no importances of its own"):
+        aggregate_importances(fitted)
+    tree = RelationalDecisionTreeClassifier(db, **RELATIONAL, max_depth=2).fit(X, y)
+    with pytest.raises(TypeError, match="has its own importances"):
+        aggregate_importances(tree, importances=[1.0])
+
+
+TRACED = {
+    "remainder passthrough and a drop transformer": lambda: [
+        SimpleImputer(),
+        ColumnTransformer(
+            [("gone", "drop", [0]), ("scale", StandardScaler(), [2, 3])],
+            remainder="passthrough",
+        ),
+    ],
+    "remainder estimator": lambda: [
+        SimpleImputer(keep_empty_features=True),
+        ColumnTransformer(
+            [("scale", StandardScaler(), [2, 3])], remainder=MinMaxScaler()
+        ),
+    ],
+    "remainder drop and automatic names": lambda: [
+        SimpleImputer(),
+        make_column_transformer(
+            (StandardScaler(), [2, 3]), (StandardScaler(), [4]), (MinMaxScaler(), [2])
+        ),
+    ],
+    "format string": lambda: [
+        SimpleImputer(keep_empty_features=True),
+        ColumnTransformer(
+            [("scale", StandardScaler(), [2, 3]), ("again", MinMaxScaler(), [2])],
+            remainder="passthrough",
+            verbose_feature_names_out="{feature_name}@{transformer_name}",
+        ),
+    ],
+    "no prefixes and a nested selector": lambda: [
+        SimpleImputer(keep_empty_features=True),
+        ColumnTransformer(
+            [("best", make_pipeline(StandardScaler(), SelectKBest(k=3)), slice(2, 30))],
+            remainder="passthrough",
+            verbose_feature_names_out=False,
+        ),
+    ],
+    "feature union": lambda: [
+        SimpleImputer(keep_empty_features=True),
+        FeatureUnion(
+            [
+                ("num", ColumnTransformer([("num", StandardScaler(), slice(0, None))])),
+                ("raw", "passthrough"),
+                ("gone", "drop"),
+            ],
+            verbose_feature_names_out=np.True_,
+        ),
+    ],
+    "pandas output": lambda: [
+        ColumnTransformer(
+            [
+                (
+                    "num",
+                    SimpleImputer(),
+                    make_column_selector(dtype_include="number"),
+                ),
+                (
+                    "cat",
+                    OrdinalEncoder(),
+                    make_column_selector(dtype_include="category"),
+                ),
+            ]
+        ),
+    ],
+}
+
+
+# SimpleImputer warns when it drops the empty column, as it should.
+@pytest.mark.filterwarnings("ignore:Skipping features without any observed")
+@pytest.mark.parametrize("case", TRACED)
+def test_importances_follow_each_column_through_column_transformers(case):
+    """INS-04: behind a featurizer, the importance given for each column that
+    reaches the model goes to the one featurizer column it is computed from,
+    through ColumnTransformer remainders, dropped transformers and columns,
+    FeatureUnion members, verbose_feature_names_out formats and pandas output.
+    The oracle replaces the values of one featurizer column at a time and
+    sees which columns that reach the model change. X has an empty column,
+    which SimpleImputer drops, and columns named like transformer prefixes."""
+    pytest.importorskip("pandas")
+    db, X, y = make_relational_classification(
+        200, signal="child_categorical", output="pandas", random_state=0
+    )
+    rng = np.random.default_rng(0)
+    X = X.assign(
+        empty=np.nan,
+        v=rng.normal(size=len(X)),
+        **{"num__v": rng.normal(size=len(X)), "remainder__v": rng.normal(size=len(X))},
+    )
+    pipe = make_pipeline(
+        RelationalFeaturizer(db, **RELATIONAL, max_relationship_depth=1),
+        *TRACED[case](),
+        RandomForestClassifier(n_estimators=5, random_state=0),
+    )
+    if case == "pandas output":
+        pipe.set_output(transform="pandas")
+    pipe.fit(X, y)
+    featurizer, middle = pipe[0], pipe[1:-1]
+    assert {"empty", "num__v", "remainder__v"} <= set(
+        featurizer.get_feature_names_out()
+    )
+    Z = featurizer.transform(X)
+    reached = np.asarray(middle.transform(Z), dtype=float)
+    given = np.arange(1.0, reached.shape[1] + 1)
+    names = [e.name for e in featurizer.expressions_]
+    expected = dict.fromkeys(names, 0.0)
+    sources = np.zeros(reached.shape[1], dtype=int)
+    for j, name in enumerate(names):
+        changed = Z.copy()
+        if hasattr(Z, "iloc"):
+            values = Z.iloc[:, j]
+            changed[Z.columns[j]] = (
+                rng.normal(size=len(Z))
+                if values.dtype.kind == "f"
+                else values.iloc[::-1].to_numpy()
+            )
+        else:
+            changed[:, j] = rng.normal(size=len(Z))
+        after = np.asarray(middle.transform(changed), dtype=float)
+        moved = ~np.isclose(after, reached, equal_nan=True).all(axis=0)
+        sources += moved
+        expected[name] = float(given[moved].sum())
+    assert (sources == 1).all()
+    got = aggregate_importances(pipe, importances=given, normalize=False)
+    assert got == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("rename", "match"),
+    [
+        (
+            ColumnTransformer(
+                [("poly", PolynomialFeatures(2, include_bias=False), [2, 3])],
+                remainder="passthrough",
+            ),
+            "do not come from one column",
+        ),
+        (
+            ColumnTransformer(
+                [("scale", StandardScaler(), [2, 3])],
+                remainder="passthrough",
+                verbose_feature_names_out=lambda transformer, feature: feature,
+            ),
+            "do not come from one column",
+        ),
+        (
+            ColumnTransformer(
+                [("scale", StandardScaler(), [2, 3])],
+                remainder="passthrough",
+                verbose_feature_names_out="{name}__{feature_name}",
+            ),
+            "have no names",
+        ),
+    ],
+    ids=["polynomial features", "names made by a function", "unknown format field"],
+)
+def test_importances_refuse_columns_that_cannot_be_traced(rename, match):
+    """INS-04: products of two featurizer columns, names that a function made
+    and a format whose field get_feature_names_out cannot fill are refused
+    with the documented ValueError rather than guessed."""
+    db, X, y = make_relational_classification(
+        200, signal="child_categorical", random_state=0
+    )
+    pipe = make_pipeline(
+        RelationalFeaturizer(db, **RELATIONAL, max_relationship_depth=1),
+        SimpleImputer(keep_empty_features=True),
+        rename,
+        RandomForestClassifier(n_estimators=5, random_state=0),
+    ).fit(X, y)
+    with pytest.raises(ValueError, match=match):
+        aggregate_importances(pipe)
 
 
 # --------------------------------------------------------------- A-INS-5

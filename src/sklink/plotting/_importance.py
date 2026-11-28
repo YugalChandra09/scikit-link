@@ -57,7 +57,8 @@ class ImportanceDisplay(Display):
     its importance equally among the columns it reads. Columns of ``X`` count
     for the table ``X``. Hovering a node in a notebook highlights its flows.
 
-    Impurity-based importances favour expressions with many possible cuts.
+    The impurity-based importances of a relational tree, forest or boosting
+    model favour expressions with many possible cuts.
     :func:`sklearn.inspection.permutation_importance` on held-out data is less
     biased.
 
@@ -127,25 +128,40 @@ class ImportanceDisplay(Display):
 
     @classmethod
     def from_estimator(
-        cls, estimator: Any, *, normalize: bool = True, top: int = 10
+        cls,
+        estimator: Any,
+        *,
+        normalize: bool = True,
+        top: int = 10,
+        importances: Any = None,
     ) -> "ImportanceDisplay":
-        """Draw the impurity-based importances of a fitted relational model.
+        """Draw the importances of a fitted relational model.
 
         Parameters
         ----------
-        estimator : relational tree, forest or boosting model
-            A fitted relational tree, forest or gradient boosting model, a
-            :class:`~sklearn.pipeline.Pipeline` ending with one, or a fitted
-            search whose ``best_estimator_`` is one. A detached model works.
+        estimator : relational model, featurizer or pipeline
+            What :func:`~sklink.inspection.aggregate_importances` accepts: a
+            fitted relational tree, forest or gradient boosting model, a
+            :class:`~sklearn.pipeline.Pipeline` ending with one or holding a
+            ``RelationalFeaturizer`` in front of a scikit-learn model, a
+            fitted featurizer with ``importances``, or a fitted search whose
+            ``best_estimator_`` is one of them. A detached model works.
         normalize : bool, default=True
             Passed to :func:`~sklink.inspection.aggregate_importances`.
-            ``True`` starts from ``expression_importances_``; ``False`` from
-            the mean decrease in impurity before normalization, which gives
-            other shares for a forest or a boosting model. The figure shows
-            shares of the total either way.
+            For a relational model, ``True`` starts from
+            ``expression_importances_`` and ``False`` from the mean decrease
+            in impurity before normalization, which gives other shares for a
+            forest or a boosting model. Pass ``False`` to draw importances
+            that can be negative, such as permutation importances. The figure
+            shows shares of the total of the positive importances either way
+            and leaves out the others.
         top : int, default=10
             Number of columns drawn; the others are drawn together as
             ``other columns``.
+        importances : array-like of shape (n_columns,), default=None
+            Passed to :func:`~sklink.inspection.aggregate_importances`: the
+            importance of each column that the model behind a featurizer
+            receives, or of each output column of a featurizer.
 
         Returns
         -------
@@ -154,17 +170,25 @@ class ImportanceDisplay(Display):
         Raises
         ------
         TypeError
-            If ``estimator`` is not a relational tree, forest or boosting model.
+            If ``estimator`` is none of the above, or ``importances`` is
+            missing or not accepted, as in
+            :func:`~sklink.inspection.aggregate_importances`.
+        ValueError
+            If ``importances`` does not describe the columns, as in
+            :func:`~sklink.inspection.aggregate_importances`.
         sklearn.exceptions.NotFittedError
             If it is not fitted.
         """
         from sklink.inspection import aggregate_importances, describe_expressions
-        from sklink.inspection._common import IMPORTANCE_MODELS, resolve
 
-        model, _ = resolve(estimator, IMPORTANCE_MODELS, "ImportanceDisplay")
         return cls(
-            aggregate_importances(model, by="expression", normalize=normalize),
-            describe_expressions(model),
+            aggregate_importances(
+                estimator,
+                by="expression",
+                normalize=normalize,
+                importances=importances,
+            ),
+            describe_expressions(estimator),
             top=top,
         )
 
@@ -222,7 +246,7 @@ class ImportanceDisplay(Display):
         )
         common: dict[str, Any] = {
             "label": "Importance by table, column and primitive",
-            "kicker": "Impurity-based importance",
+            "kicker": "Importance",
             "title": "Which tables and columns matter",
             "svg_css": _SVG_CSS,
         }
@@ -230,7 +254,7 @@ class ImportanceDisplay(Display):
             body = tag(
                 "text",
                 {"class_": "lbl", "x": 0, "y": 20},
-                "No split, so no expression has importance.",
+                "No expression has a positive importance.",
             )
             return Figure(
                 width=_WIDTH,

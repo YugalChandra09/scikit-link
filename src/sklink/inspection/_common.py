@@ -26,6 +26,7 @@ __all__ = [
     "TREES",
     "check_int",
     "expression_type",
+    "flatten_steps",
     "jsonable",
     "label",
     "requires_time",
@@ -65,7 +66,11 @@ def resolve(
     """Return the fitted relational estimator inside ``estimator``.
 
     A :class:`~sklearn.pipeline.Pipeline` is replaced by its last step and a
-    fitted search by its ``best_estimator_``, recursively. The second value
+    fitted search by its ``best_estimator_``, recursively. Where ``accepted``
+    holds :class:`RelationalFeaturizer`, a pipeline whose steps, once nested
+    pipelines and searches are unwrapped (see :func:`flatten_steps`), hold one
+    featurizer and end with a model that is not relational, such as a
+    scikit-learn model, is replaced by that featurizer. The second value
     holds the transformers that come before the estimator in pipelines, in
     order, so that :func:`explain` can apply them to ``X``.
 
@@ -80,28 +85,79 @@ def resolve(
     current = estimator
     while True:
         if isinstance(current, Pipeline):
+            if RelationalFeaturizer in accepted:
+                flat = flatten_steps(current, function)
+                featurizers = [
+                    i
+                    for i, s in enumerate(flat[:-1])
+                    if isinstance(s, RelationalFeaturizer)
+                ]
+                if len(featurizers) == 1 and not isinstance(flat[-1], accepted):
+                    # A featurizer in front of a scikit-learn model: what the
+                    # pipeline reads from the database is what it reads.
+                    before.extend(flat[: featurizers[0]])
+                    current = flat[featurizers[0]]
+                    break
             steps = [s for _, s in current.steps]
             before.extend(s for s in steps[:-1] if s not in (None, "passthrough"))
             current = steps[-1]
         elif isinstance(current, _SEARCHES):
-            check_is_fitted(current)
-            if not hasattr(current, "best_estimator_"):
-                raise ValueError(
-                    f"{function} needs the best_estimator_ of "
-                    f"{type(current).__name__}; fit it with refit=True."
-                )
-            current = current.best_estimator_
+            current = _best_estimator(current, function)
         else:
             break
     if not isinstance(current, accepted):
         names = [n for cls in accepted for n in _NAMES.get(cls, (cls.__name__,))]
         raise TypeError(
             f"{function} accepts {', '.join(names)}, a Pipeline whose last step is "
-            "one of them, or a fitted GridSearchCV or RandomizedSearchCV over them; "
+            "one of them"
+            + (
+                ", a Pipeline that holds one RelationalFeaturizer in front of a "
+                "scikit-learn model"
+                if RelationalFeaturizer in accepted
+                else ""
+            )
+            + ", or a fitted GridSearchCV or RandomizedSearchCV over them; "
             f"got {type(current).__name__}." + _boosting_hint(current, accepted)
         )
     check_is_fitted(current)
     return current, before
+
+
+def flatten_steps(estimator: Any, function: str) -> list[Any]:
+    """Return the steps of ``estimator`` in the order they apply to ``X``.
+
+    Nested pipelines are expanded and fitted searches replaced by their
+    ``best_estimator_``; ``None`` and ``"passthrough"`` steps are left out.
+    Any other estimator is a single step.
+
+    Raises
+    ------
+    NotFittedError
+        If a search is not fitted.
+    ValueError
+        If a search was fitted with ``refit=False``.
+    """
+    if isinstance(estimator, Pipeline):
+        return [
+            step
+            for _, inner in estimator.steps
+            if inner not in (None, "passthrough")
+            for step in flatten_steps(inner, function)
+        ]
+    if isinstance(estimator, _SEARCHES):
+        return flatten_steps(_best_estimator(estimator, function), function)
+    return [estimator]
+
+
+def _best_estimator(search: Any, function: str) -> Any:
+    """Return ``best_estimator_`` of a fitted search."""
+    check_is_fitted(search)
+    if not hasattr(search, "best_estimator_"):
+        raise ValueError(
+            f"{function} needs the best_estimator_ of "
+            f"{type(search).__name__}; fit it with refit=True."
+        )
+    return search.best_estimator_
 
 
 def _boosting_hint(model: Any, accepted: tuple[type, ...]) -> str:

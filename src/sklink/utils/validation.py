@@ -185,12 +185,16 @@ def _resolve(
             if lookup is None:
                 raise ValueError(
                     f"{what}={item!r} is a column name but X has no column names. Pass "
-                    "a DataFrame or give the column position as an integer."
+                    "a DataFrame or give the column position as an integer. Some "
+                    "scikit-learn steps pass X on as an array: a ColumnTransformer "
+                    "or other transformer before this estimator keeps the names "
+                    "with set_output(transform='pandas'), and a meta-estimator "
+                    "such as BaggingClassifier needs the position."
                 )
             if item not in lookup:
                 raise ValueError(
                     f"{what} column {item!r} not found in X. Available columns: "
-                    f"{lookup}."
+                    f"{lookup}.{_prefixed_hint(item, lookup, what)}"
                 )
             positions.append(lookup.index(item))
         else:
@@ -202,6 +206,18 @@ def _resolve(
                 )
             positions.append(position % n_columns)
     return positions
+
+
+def _prefixed_hint(name: str, columns: Sequence[str], what: str) -> str:
+    """Hint for ``name`` renamed by a ColumnTransformer, such as ``remainder__id``."""
+    renamed = [c for c in columns if c.endswith(f"__{name}")]
+    if len(renamed) != 1:
+        return ""
+    return (
+        f" Column {renamed[0]!r} looks like {name!r} renamed by a "
+        "ColumnTransformer: build it with verbose_feature_names_out=False to keep "
+        f"the original names, or pass {what}={renamed[0]!r}."
+    )
 
 
 def _cutoff_ns(raw: RawColumn, column: str) -> np.ndarray:
