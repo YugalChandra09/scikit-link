@@ -112,7 +112,9 @@ def public_modules(package: griffe.Module) -> list[griffe.Module]:
 def render_page(module: griffe.Module) -> str:
     body = render_object_docs(module, CONFIG)
     # griffe2md links to `#package.module.name`; give each heading that anchor.
-    return _HEADING.sub(r"\1 `\2` {#\2}", body)
+    body = _HEADING.sub(r"\1 `\2` {#\2}", body)
+    # griffe2md puts a dash before member summaries and raised errors; use colons.
+    return body.replace(") \u2013 ", "): ").replace("</code> \u2013 ", "</code>: ")
 
 
 def public_path(target: str) -> str:

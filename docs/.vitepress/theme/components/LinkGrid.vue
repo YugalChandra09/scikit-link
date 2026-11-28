@@ -3,7 +3,9 @@
 // destination, a serif title, one line of text and the path it leads to.
 import { withBase } from 'vitepress'
 
-type Icon = 'install' | 'api' | 'contribute' | 'changes' | 'concepts' | 'compare' | 'roadmap' | 'benchmarks'
+type Icon =
+  | 'install' | 'api' | 'contribute' | 'changes' | 'concepts' | 'compare' | 'roadmap' | 'benchmarks'
+  | 'tutorials' | 'recipes' | 'data' | 'pipeline' | 'evaluate' | 'inspect' | 'ecosystem' | 'speed'
 
 defineProps<{ links: { title: string; text: string; href: string; tag?: string; icon?: Icon }[] }>()
 
@@ -65,6 +67,66 @@ const shown = (href: string) => (external(href) ? new URL(href).pathname : href)
             <circle class="accent-fill" cx="8" cy="38" r="4" />
             <circle class="frame" cx="24" cy="24" r="4" />
             <circle class="frame" cx="40" cy="10" r="4" />
+          </template>
+          <template v-else-if="link.icon === 'tutorials'">
+            <path class="ink" d="M6 40h10v-9h10v-9h10v-9h6" />
+            <circle class="frame" cx="11" cy="35" r="2.5" />
+            <circle class="frame" cx="21" cy="26" r="2.5" />
+            <circle class="accent-fill" cx="31" cy="17" r="3.5" />
+            <path class="accent" d="M11 35c3-4 6-6 10-9s7-6 10-9" />
+          </template>
+          <template v-else-if="link.icon === 'recipes'">
+            <rect class="frame" x="9" y="6" width="30" height="36" rx="3" />
+            <path class="accent" d="M14 15l2.5 2.5 4-4.5M14 25l2.5 2.5 4-4.5" />
+            <path class="ink" d="M24 16h10M24 26h10M14 35h20" />
+          </template>
+          <template v-else-if="link.icon === 'data'">
+            <rect class="frame" x="5" y="7" width="22" height="17" rx="2" />
+            <path class="ink" d="M5 13h22M13 13v11" />
+            <rect class="frame" x="21" y="24" width="22" height="17" rx="2" />
+            <path class="ink" d="M21 30h22M29 30v11" />
+            <rect class="hit" x="5.5" y="17" width="7" height="4" />
+            <rect class="hit" x="21.5" y="34" width="7" height="4" />
+            <path class="accent" d="M9 21c0 9 4 12 12 13" />
+          </template>
+          <template v-else-if="link.icon === 'pipeline'">
+            <rect class="frame" x="3" y="17" width="12" height="14" rx="2" />
+            <rect class="learned" x="19" y="17" width="12" height="14" rx="2" />
+            <path class="ink" d="M15 24h4M31 24h4" />
+            <path class="ink" d="M6 22h6M6 26h6" />
+            <circle class="accent-fill" cx="40" cy="24" r="4.5" />
+          </template>
+          <template v-else-if="link.icon === 'evaluate'">
+            <rect class="frame" x="6" y="8" width="36" height="7" rx="1.5" />
+            <rect class="frame" x="6" y="20.5" width="36" height="7" rx="1.5" />
+            <rect class="frame" x="6" y="33" width="36" height="7" rx="1.5" />
+            <rect class="hit" x="6.5" y="8.5" width="11" height="6" />
+            <rect class="hit" x="18.5" y="21" width="11" height="6" />
+            <rect class="hit" x="30.5" y="33.5" width="11" height="6" />
+          </template>
+          <template v-else-if="link.icon === 'inspect'">
+            <path class="ink" d="M24 11L13 24M24 11l11 13M13 24l-6 12M13 24l6 12M35 24l-5 12M35 24l6 12" />
+            <path class="accent" d="M24 11L13 24l6 12" />
+            <circle class="frame" cx="24" cy="10" r="4" />
+            <circle class="frame" cx="13" cy="24" r="3.5" />
+            <circle class="frame" cx="35" cy="24" r="3.5" />
+            <circle class="frame" cx="7" cy="37" r="2.5" />
+            <circle class="accent-fill" cx="19" cy="37" r="3.5" />
+            <circle class="frame" cx="30" cy="37" r="2.5" />
+            <circle class="frame" cx="41" cy="37" r="2.5" />
+          </template>
+          <template v-else-if="link.icon === 'ecosystem'">
+            <rect class="frame" x="4" y="16" width="22" height="16" rx="8" />
+            <rect class="ink" x="22" y="16" width="22" height="16" rx="8" />
+            <path class="accent" d="M22 24h4" />
+            <circle class="accent-fill" cx="24" cy="24" r="2.6" />
+          </template>
+          <template v-else-if="link.icon === 'speed'">
+            <path class="ink" d="M20 6h8M24 6v6M36 13l3-3" />
+            <circle class="frame" cx="24" cy="27" r="15" />
+            <path class="ink" d="M24 15v3M36 27h-3M12 27h3" />
+            <path class="accent" d="M24 27l8-8" />
+            <circle class="accent-fill" cx="24" cy="27" r="2.6" />
           </template>
           <template v-else>
             <path class="ink" d="M8 40h32" />

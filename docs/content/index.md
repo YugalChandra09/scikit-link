@@ -31,8 +31,8 @@ orders above a certain amount.
 ## Find what you need
 
 <LinkGrid :links="[
-  { icon: 'roadmap', title: 'Choose a tutorial', text: 'Build a model, evaluate it on new customers or take it into production.', href: '/tutorials/' },
-  { icon: 'changes', title: 'Look up a recipe', text: 'Load Parquet tables, tune a pipeline or export a tree.', href: '/cookbook/' },
+  { icon: 'tutorials', title: 'Choose a tutorial', text: 'Build a model, evaluate it on new customers or take it into production.', href: '/tutorials/' },
+  { icon: 'recipes', title: 'Look up a recipe', text: 'Load Parquet tables, tune a pipeline or export a tree.', href: '/cookbook/' },
   { icon: 'api', title: 'API reference', text: 'Look up a constructor, method, parameter or plotting display.', href: '/api/' },
 ]" />
 

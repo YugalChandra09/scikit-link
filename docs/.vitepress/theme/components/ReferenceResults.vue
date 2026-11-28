@@ -66,7 +66,7 @@ const groups = [
               <td class="n">{{ r.tables }}</td>
               <td class="n" :class="{ top: r.lightgbm === best(r, g.higher) }">{{ r.lightgbm.toFixed(g.digits) }}</td>
               <td class="n" :class="{ top: r.rdl === best(r, g.higher) }">{{ r.rdl.toFixed(g.digits) }}</td>
-              <td v-if="g.higher" class="n" :class="{ top: r.relgnn === best(r, g.higher) }">{{ r.relgnn?.toFixed(g.digits) ?? '—' }}</td>
+              <td v-if="g.higher" class="n" :class="{ top: r.relgnn === best(r, g.higher) }">{{ r.relgnn?.toFixed(g.digits) ?? 'n/a' }}</td>
               <td class="n ours"><span class="pending">pending</span></td>
             </tr>
           </tbody>

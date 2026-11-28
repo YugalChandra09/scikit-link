@@ -36,7 +36,7 @@ const tone = (b: Benchmark, r: BenchmarkResult) =>
   r.family === 'sklink' ? 'ours' : r.method === bestBaseline(b) ? 'best' : 'other'
 
 const fmt = (v: number) => v.toFixed(Math.abs(v) < 10 ? 4 : 2)
-const fmtTime = (s?: number | null) => (s == null ? '—' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
+const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
 </script>
 
 <template>

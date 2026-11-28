@@ -85,8 +85,8 @@ while the test set stays the same size.
 
 | Fold | Mar 31 | Jun 29 | Sep 27 | Dec 26 |
 | --- | --- | --- | --- | --- |
-| 1 | Train | Test | — | — |
-| 2 | Train | Train | Test | — |
+| 1 | Train | Test | | |
+| 2 | Train | Train | Test | |
 | 3 | Train | Train | Train | Test |
 
 `CutoffSplitDisplay.from_splitter(cv, X)` draws this table for any splitter,
