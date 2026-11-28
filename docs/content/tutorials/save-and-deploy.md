@@ -23,7 +23,7 @@ db, X, y = make_relational_classification(
     n_entities=500, signal="conditional", random_state=0
 )
 model = RelationalDecisionTreeClassifier(
-    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
+    db, entity="customers", key="customer_id", max_depth=2
 ).fit(X, y)
 
 with_data = pickle.dumps(model)
@@ -104,7 +104,6 @@ lenient = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=2,
-    max_conditions=2,
     handle_unknown_entity="empty",
 ).fit(X, y)
 print(lenient.predict(pd.DataFrame({"customer_id": [10_000_001]})))

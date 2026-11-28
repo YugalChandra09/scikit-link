@@ -99,7 +99,11 @@ from sklearn.pipeline import make_pipeline
 
 pipe = make_pipeline(
     RelationalFeaturizer(
-        db, entity="customers", key="customer_id", max_relationship_depth=2
+        db,
+        entity="customers",
+        key="customer_id",
+        max_relationship_depth=2,
+        conditional=False,
     ),
     HistGradientBoostingClassifier(random_state=0),
 )
@@ -108,17 +112,19 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.960
+0.624
 ```
 
-Mean cross-validation accuracy is modest with the default features. The
+Mean cross-validation accuracy is modest without conditional aggregates. The
 pipeline can use values such as an overall mean and the number of express
 orders, so it has only indirect evidence about the joint condition.
 
 ## Conditional aggregates
 
-`conditional=True` adds means and sums of numeric columns within frequent
-categories. For example, `mean(orders.amount[type == 'express'])` gives the
+By default, `conditional=True` adds means and sums of numeric columns
+within each category of the categorical columns that have at most
+`max_categories` categories. With a list of `primitives`, it uses the ones of
+`mean` and `sum` that the list names. For example, `mean(orders.amount[type == 'express'])` gives the
 model the average amount among each customer's express orders.
 
 ```python
@@ -128,7 +134,6 @@ pipe = make_pipeline(
         entity="customers",
         key="customer_id",
         max_relationship_depth=2,
-        conditional=True,
     ),
     HistGradientBoostingClassifier(random_state=0),
 )
@@ -141,9 +146,10 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 Mean accuracy rises sharply on this dataset. The extra columns give the model
-amount and order type together. The catalog can also grow quickly, so use
-`max_categories` (default 10) to cap how many frequent categories of each
-column get their own features.
+amount and order type together. The catalog can also grow quickly.
+`max_categories` (default 10) caps how many frequent categories of each
+column get their own counts; a column with more categories gets no
+conditional means or sums. Pass `conditional=False` for the smallest catalog.
 
 ## Control the catalog
 
@@ -151,12 +157,16 @@ Limit which paths and expressions the featurizer considers.
 
 - **`max_relationship_depth`**: how many relationships a path may follow.
   Depth 1 reads `orders`, depth 2 also reaches `order_items` through `orders`,
-  and depth 3 reaches `products`.
-- **`max_lookup_depth`**: how many many-to-one steps a category condition may
-  take past the end of the longest paths. With the default 1 and depth 2, the
-  order items are also counted by the category of their product, as in
-  `count(orders.order_items[products.category == 'toys'])`; `0` turns this off.
-- **`primitives`**: `"default"` picks aggregations from each column's type.
+  and depth 3 makes `products` part of the path.
+- **`max_lookup_depth`**: how many many-to-one steps the longest paths may
+  take to the row each of their rows points to. With the default 1 and depth
+  2, the order items are counted by the category of their product, as in
+  `count(orders.order_items[products.category == 'toys'])`, and the product
+  columns are aggregated, as in `mean(orders.order_items.products.price)`;
+  `0` turns this off.
+- **`primitives`**: `"default"` picks aggregations from each column's type,
+  and in temporal mode adds `last` and `trend` for the numeric columns of
+  tables with a time column.
   A list keeps only those, as in `["count", "mean", "sum"]`.
 - **`include`** and **`exclude`**: glob patterns over canonical names, table
   names or relationship names.
@@ -290,9 +300,9 @@ that are not in the database, such as the result of a previous model. Set
 | `key` | `None` | Column(s) of `X` with the entity key, by name or position. `None` uses the columns named like the primary key |
 | `time` | `None` | Column of `X` with each sample's cutoff. See [time and cutoffs](./time-and-cutoffs) |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
-| `max_lookup_depth` | `1` | Many-to-one steps a category condition may take past the longest paths |
+| `max_lookup_depth` | `1` | Many-to-one steps from the rows of the longest paths, for conditions and aggregates |
 | `primitives` | `"default"` | Aggregations to apply |
-| `conditional` | `False` | Aggregate numeric columns per frequent category |
+| `conditional` | `True` | `mean` and `sum` of numeric columns per category, for columns with at most `max_categories` categories |
 | `max_categories` | `10` | Frequent categories per column that get their own features |
 | `max_features` | `None` | Fail if the catalog is larger |
 | `windows` | `None` | Temporal mode: also aggregate over these windows before the cutoff |

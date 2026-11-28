@@ -33,7 +33,8 @@ print(X.columns.tolist())
 ## K-means on relational features
 
 `RelationalKMeans` describes each customer with the features of
-[`RelationalFeaturizer`](./relational-features), standardizes them (a
+[`RelationalFeaturizer`](./relational-features), without conditional
+aggregates (`conditional=False`, the default here), standardizes them (a
 category becomes one indicator per value, and a missing value, such as the
 mean amount of a customer without orders, the average) and runs
 scikit-learn's `KMeans` on the result.

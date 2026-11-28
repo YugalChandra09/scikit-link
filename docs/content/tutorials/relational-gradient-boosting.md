@@ -46,7 +46,6 @@ boosting = RelationalGradientBoostingClassifier(
     n_estimators=100,
     learning_rate=0.1,
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 ).fit(X_train, y_train)
 print(f"boosting {boosting.score(X_test, y_test):.3f}")
@@ -105,7 +104,6 @@ early = RelationalGradientBoostingClassifier(
     entity="customers",
     key="customer_id",
     n_estimators=500,
-    max_conditions=2,
     n_iter_no_change=10,
     random_state=0,
 ).fit(X_train, y_train)
@@ -242,7 +240,8 @@ check the coverage on held-out data, as here, before relying on an interval.
 | Built-in validation | Out-of-bag score | Early stopping, staged predictions |
 
 Both models compute and bin the candidate expressions once and share them
-between all trees. Choose between them, and tune their parameters, with
+between all trees; only the ranking of high-cardinality categories is redone
+for each tree. Choose between them, and tune their parameters, with
 [Model selection](./model-selection).
 
 ## Parameters at a glance
@@ -257,7 +256,7 @@ between all trees. Choose between them, and tune their parameters, with
 | `n_iter_no_change` | `None` | Stop after this many iterations without improvement on a validation split |
 | `validation_fraction` | `0.1` | Size of that validation split |
 | `alpha` | `0.9` | Quantile of `"quantile"`, and where `"huber"` turns linear (regressor) |
-| `max_conditions` | `1` | Conditions learned inside an aggregate (0, 1 or 2) |
+| `max_conditions` | `2` | Conditions learned inside an aggregate (0, 1 or 2) |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
 | `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
 

@@ -31,7 +31,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=30,
     max_features=0.5,
-    max_conditions=2,
     n_jobs=1,
     random_state=0,
 ).fit(X, y)
@@ -109,7 +108,6 @@ featurizer = (
         entity="customers",
         key="customer_id",
         max_relationship_depth=1,
-        conditional=True,
     )
     .set_output(transform="pandas")
     .fit(X_train)

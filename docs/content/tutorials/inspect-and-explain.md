@@ -23,7 +23,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 ).fit(X, y)
 forest = RelationalRandomForestClassifier(
@@ -32,7 +31,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=30,
     max_features=0.5,
-    max_conditions=2,
     n_jobs=1,
     random_state=0,
 ).fit(X, y)
@@ -146,7 +144,6 @@ model = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 ).fit(X_train, y_train)
 result = permutation_importance(model, X_test, y_test, n_repeats=5, random_state=0)

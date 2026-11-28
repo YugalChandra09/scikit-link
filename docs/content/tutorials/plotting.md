@@ -83,7 +83,7 @@ view = TreeDisplay.from_estimator(tree, X_test.iloc[[0]])
 view.save("plot-tree.svg")
 ```
 
-<a :href="plotTree"><img :src="plotTree" alt="A relational decision tree of depth three. The first question is the mean amount of express orders; the path of one customer runs through three questions to a leaf of class 0."></a>
+<a :href="plotTree"><img :src="plotTree" alt="A relational decision tree of depth three. The first question is whether a customer has an express order above 100; the path of one customer runs through two questions to a leaf of class 0."></a>
 
 In a notebook, clicking a node opens its detail. `max_depth` (default 4)
 limits how many levels are drawn, which keeps large trees readable.
@@ -170,7 +170,7 @@ sample 0: class 0
   2. proportion(orders[noise_child_2 > -2.82 & type == 'pickup']) = 0.07692 <= 0.17, goes left
 ```
 
-<a :href="plotExplanation"><img :src="plotExplanation" alt="Three questions on number lines, each with the threshold and the value of the first test customer."></a>
+<a :href="plotExplanation"><img :src="plotExplanation" alt="Two questions on number lines, each with the threshold and the value of the first test customer."></a>
 
 For a forest, the same display lists the expressions on the sample's paths
 across the trees, each weighted by the share of training samples that reach

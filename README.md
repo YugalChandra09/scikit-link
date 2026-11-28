@@ -77,14 +77,14 @@ db, X, y = make_relational_classification(1000, signal="conditional", random_sta
 
 # 1. Relational features for any scikit-learn estimator.
 pipe = make_pipeline(
-    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
+    RelationalFeaturizer(db, entity="customers", key="customer_id"),
     HistGradientBoostingClassifier(),
 )
 print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 # 2. A decision tree that learns conditions across tables.
 tree = RelationalDecisionTreeClassifier(
-    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
+    db, entity="customers", key="customer_id", max_depth=2
 )
 print(export_text(tree.fit(X, y)))
 ```

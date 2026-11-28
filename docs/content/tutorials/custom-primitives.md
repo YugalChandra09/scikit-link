@@ -42,8 +42,12 @@ the same cutoff.
 - `values` contains the column values as `float64`. Rows with a missing
   value in that column have already been removed from both arrays.
 - `n` gives the total group count, including groups with no matching rows.
-- `params` and `ctx` supply primitive parameters and context such as the
-  cutoff. `spread` needs neither.
+- `params` and `ctx` supply primitive parameters and context. In temporal
+  mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
+  epoch, and a primitive registered with `requires_time=True` also gets
+  `ctx.row_seconds`, the time of each row, as `last` and `trend` do; such a
+  primitive is only offered on tables with a time column. `spread` needs
+  neither.
 
 Return an array of values and a Boolean mask of missing results, both of
 length `n`. A group with one order has spread zero. A group with no order
@@ -93,7 +97,7 @@ True
 | `output_type` | Semantic type of the result, or `"same"` |
 | `empty_value` | Result without rows: `"zero"`, `"false"` or `"missing"` |
 | `decomposable` | Computable from running sums; only those take learned conditions in trees |
-| `requires_time` | Needs temporal mode |
+| `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
 

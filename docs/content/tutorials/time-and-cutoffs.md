@@ -200,6 +200,32 @@ print([name for name in recency.get_feature_names_out() if "time_since" in name]
 ['time_since_last(orders.created_at)']
 ```
 
+`last` and `trend` follow a value over time. `last` is the latest non-missing
+value among the rows visible at the cutoff, such as the amount of the most
+recent order, and `trend` the least-squares slope of the value over time,
+per day. In temporal mode, the default primitives include both for the
+numeric columns of tables with a time column; `first` is available when you
+name it. `last` and `first` also work on categorical and boolean columns,
+such as the type of the latest order.
+
+```python
+latest = RelationalFeaturizer(
+    db,
+    entity="customers",
+    key="customer_id",
+    time="cutoff",
+    max_relationship_depth=1,
+    primitives=["last", "trend"],
+)
+latest.fit(X)
+print([name for name in latest.get_feature_names_out() if "amount" in name])
+```
+
+<!-- output -->
+```text
+['last(orders.amount)', 'trend(orders.amount)']
+```
+
 ## Gaps and label horizons
 
 Suppose the target is whether a customer buys in the next 60 days. A

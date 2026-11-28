@@ -76,7 +76,7 @@ were planted; rank by
 
 The forest splits the same features as
 [`RelationalKMeans`](./clustering): the outputs of
-[`RelationalFeaturizer`](./relational-features), with one indicator per
+[`RelationalFeaturizer`](./relational-features) with `conditional=False`, with one indicator per
 category and missing values at the mean. `embedding_feature_names_` lists
 them:
 

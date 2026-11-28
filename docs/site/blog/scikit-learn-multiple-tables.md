@@ -115,8 +115,8 @@ X = customers[["customer_id"]]
 ## Relational features in a pipeline
 
 `RelationalFeaturizer` uses the schema to choose which aggregates to compute.
-With `conditional=True` it computes aggregates for frequent categories, such
-as `max(orders.amount[type == 'express'])`. Gradient boosting can then split
+By default it also computes means and sums within frequent categories, such
+as `mean(orders.amount[type == 'express'])`. Gradient boosting can then split
 on that feature.
 
 ```python
@@ -124,7 +124,7 @@ from sklearn.pipeline import make_pipeline
 from sklink.feature_extraction import RelationalFeaturizer
 
 pipe = make_pipeline(
-    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
+    RelationalFeaturizer(db, entity="customers", key="customer_id"),
     HistGradientBoostingClassifier(random_state=0),
 )
 print(
@@ -154,7 +154,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=2,
-    max_conditions=2,
     random_state=0,
 )
 print(

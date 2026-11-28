@@ -78,7 +78,9 @@ The tree limits the candidates it tests and shares computations.
 
 - **Binning.** Numeric columns are cut at up to `max_condition_bins` candidate
   thresholds, refined around the best one; categorical columns try their
-  `max_categories` most frequent values.
+  `max_categories` most frequent values, and columns with more categories
+  also try sets of categories ranked by the mean target (in regression and
+  binary classification).
 - **Decomposable aggregates.** Learned conditions are combined with primitives
   that can be computed from running sums, such as `count`, `sum`, `mean`,
   `exists` and `proportion`, so that many thresholds are scored in one pass.

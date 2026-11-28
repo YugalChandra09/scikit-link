@@ -32,7 +32,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=4,
-    max_conditions=2,
     random_state=0,
 )
 ```
@@ -91,7 +90,6 @@ pipe = make_pipeline(
         entity="customers",
         key="customer_id",
         max_relationship_depth=1,
-        conditional=True,
     ).set_output(transform="pandas"),
     preprocess,
     LogisticRegression(max_iter=1000),
@@ -138,9 +136,7 @@ their predictions.
 from sklearn.ensemble import BaggingClassifier
 
 bagging = BaggingClassifier(
-    RelationalDecisionTreeClassifier(
-        db, entity="customers", key=0, max_depth=4, max_conditions=2
-    ),
+    RelationalDecisionTreeClassifier(db, entity="customers", key=0, max_depth=4),
     n_estimators=5,
     random_state=0,
 )
@@ -172,7 +168,6 @@ stack = StackingClassifier(
                     entity="customers",
                     key="customer_id",
                     max_relationship_depth=1,
-                    conditional=True,
                 ).set_output(transform="pandas"),
                 HistGradientBoostingClassifier(random_state=0),
             ),

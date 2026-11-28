@@ -48,7 +48,6 @@ tree = RelationalDecisionTreeClassifier(
     db,
     entity="customers",
     key="customer_id",
-    max_conditions=2,
     min_samples_leaf=5,
     random_state=0,
 ).fit(X_train, y_train)
@@ -59,7 +58,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=50,
     max_features=None,
-    max_conditions=2,
     min_samples_leaf=3,
     oob_score=True,
     n_jobs=1,
@@ -99,7 +97,6 @@ for max_features in ["sqrt", 0.5]:
         key="customer_id",
         n_estimators=50,
         max_features=max_features,
-        max_conditions=2,
         min_samples_leaf=3,
         n_jobs=1,
         random_state=0,

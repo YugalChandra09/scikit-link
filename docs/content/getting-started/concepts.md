@@ -95,7 +95,7 @@ to the same expression.
 | `count(orders[type == 'express'])` | Number of express orders |
 | `mean(orders.amount[type == 'express'])` | Mean amount of the express orders |
 | `count(orders[amount > 137.5 & type == 'express'])` | Express orders above 137.5 |
-| `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three hops away, so it needs `max_relationship_depth=3` (hops and lookups are explained below) |
+| `mode(orders.order_items.products.category)` | Most frequent category of the products bought: two hops to the order lines, then a lookup of each line's product (both explained below) |
 | `count(orders.order_items[products.category == 'toys'])` | Order lines whose product is a toy: the condition looks up each line's product |
 | `country` | A column of the entity table itself, written without a path |
 
@@ -111,12 +111,12 @@ A condition can also read a column of the row each aggregated row points to,
 such as the product of an order line in
 `count(orders.order_items[products.category == 'toys'])`.
 
-A **hop** is one relationship followed by the path, before the brackets or
-the final column: `orders.order_items` is two hops, and
-`max_relationship_depth` (default 2) caps them. A **lookup** follows a
-relationship from each aggregated row to the single row it points to, as
-`products.` does inside that condition. It adds no rows, is not a hop, and
-`max_lookup_depth` (default 1) caps it.
+A **hop** follows a relationship from a table to its child rows:
+`orders.order_items` is two hops, and `max_relationship_depth` (default 2)
+caps them. A **lookup** follows a relationship from each aggregated row to
+the single row it points to, as `products.` does inside that condition and
+in `mode(orders.order_items.products.category)`. It adds no rows, is not a
+hop, and `max_lookup_depth` (default 1) caps it.
 
 The same expression has the same name across fits. The set of expressions can
 change when training customers have different categories or a tree learns a
@@ -128,7 +128,7 @@ different threshold.
 | --- | --- | --- |
 | What it is | A transformer | Classifiers and regressors |
 | During `fit` | Builds a feature catalog using the schema and rows reachable from training samples | Searches for a split at each node using the training labels |
-| Conditions inside aggregates | Counts frequent categories. `conditional=True` also computes numeric aggregates within a category. | Can learn category and numeric conditions together, up to `max_conditions`. |
+| Conditions inside aggregates | Counts frequent categories and, by default (`conditional=True`), computes numeric aggregates within each category of columns that have at most `max_categories` categories. | Can learn category and numeric conditions together, up to `max_conditions`. |
 | What you get | A matrix you can use with a tabular estimator | A fitted classifier or regressor with `predict` |
 
 Both read the same database and use the same canonical names, so you can start

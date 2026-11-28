@@ -61,7 +61,8 @@ all propositionalize.
 
 An **aggregation** summarizes the related rows of a sample in one value, such
 as the number of orders or their mean amount. The function it applies is the
-**primitive**: `count`, `mean`, `max`, `mode`, `time_since_last` and so on.
+**primitive**: `count`, `mean`, `max`, `mode`, `last`, `trend`,
+`time_since_last` and so on.
 
 ### Path and hop {#hop}
 
@@ -74,7 +75,8 @@ one **hop**; scikit-link's `max_relationship_depth` caps the hops of a path.
 A step from an aggregated row to the one parent row it points to, such as from
 an order line to its product, to read a column there. It never adds rows to
 the aggregate. scikit-link writes it inside a condition, as in
-`count(orders.order_items[products.category == 'toys'])`.
+`count(orders.order_items[products.category == 'toys'])`, or in the
+aggregated path, as in `mean(orders.order_items.products.price)`.
 
 ### Condition {#condition}
 

@@ -72,7 +72,7 @@ from sklearn.pipeline import make_pipeline
 from sklink.feature_extraction import RelationalFeaturizer
 
 pipe = make_pipeline(
-    RelationalFeaturizer(db, entity="customers", key="customer_id", conditional=True),
+    RelationalFeaturizer(db, entity="customers", key="customer_id"),
     HistGradientBoostingClassifier(),
 )
 print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
@@ -83,7 +83,7 @@ from sklink.inspection import export_text
 from sklink.tree import RelationalDecisionTreeClassifier
 
 tree = RelationalDecisionTreeClassifier(
-    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
+    db, entity="customers", key="customer_id", max_depth=2
 )
 print(export_text(tree.fit(X, y)))
 ```

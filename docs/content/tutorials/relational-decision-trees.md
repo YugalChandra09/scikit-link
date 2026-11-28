@@ -32,7 +32,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 )
 tree.fit(X_train, y_train)
@@ -57,8 +56,8 @@ The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
 ## How many conditions to learn
 
 `max_conditions` sets how many conditions a question can hold inside the
-brackets: 0, 1 or 2. More conditions find interactions between columns of the
-same row, at the cost of a larger search.
+brackets: 0, 1 or 2 (the default). More conditions find interactions between
+columns of the same row, at the cost of a larger search.
 
 ```python
 for max_conditions in [0, 1, 2]:
@@ -93,7 +92,9 @@ a high share of order lines whose product is a toy: `products` is three
 relationships away from `customers`, one more than `max_relationship_depth`
 allows. The order lines **look up** their product instead, which is one row per
 line and does not count as a hop. `max_lookup_depth` (default 1) sets how many
-such many-to-one steps a condition may take; `0` turns lookups off.
+such many-to-one steps a condition may take; the looked-up columns are also
+aggregated, as in `mean(orders.order_items.products.price)`. `0` turns
+lookups off.
 
 ```python
 db_m, X_m, y_m = make_relational_classification(
@@ -209,7 +210,7 @@ db_r, X_r, y_r, formula = make_relational_regression(
 )
 print(formula)
 regressor = RelationalDecisionTreeRegressor(
-    db_r, entity="customers", key="customer_id", max_depth=3, max_conditions=2
+    db_r, entity="customers", key="customer_id", max_depth=3
 ).fit(X_r, y_r)
 print(export_text(regressor, max_depth=1))
 ```
@@ -262,18 +263,33 @@ The relational search has its own parameters:
 | --- | --- | --- |
 | `database`, `entity`, `key`, `time` | `None` | As in the featurizer |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
-| `max_lookup_depth` | `1` | Many-to-one steps a condition may take from the aggregated rows to a parent's columns |
+| `max_lookup_depth` | `1` | Many-to-one steps from the aggregated rows to a parent's columns, for conditions and aggregates |
 | `primitives` | `"default"` | Aggregations of questions without conditions |
-| `max_conditions` | `1` | Conditions learned inside an aggregate: 0, 1 or 2 |
+| `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
-| `max_categories` | `32` | Most frequent categories tried in conditions |
+| `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories |
 | `record_candidates` | `5` | Top split candidates saved per node for inspection |
 | `allow_reverse_paths` | `False` | Allow paths through shared tables to other entities |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for unknown keys |
 
 `max_features` samples **groups** of candidate splits. A group is one column
 of `X`, or a table and column together with the expressions that use them.
+
+A categorical column with more than `max_categories` categories, such as a
+merchant or a product id, also gets conditions on sets of categories in
+regression and binary classification, such as
+`count(orders[merchant in ('m017', 'm203', ...)])`. The tree ranks the
+categories in `fit` by the mean target of the training samples whose rows
+have them, shrunk towards the overall mean so that rare categories rank in
+the middle, and a condition keeps one side of a cut of that ranking.
+Categories that fewer than 5 training entities have are not ranked, so a
+column of identifiers cannot sort the samples by their own target. A forest
+ranks them again in each tree, on its bootstrap sample, and gradient boosting
+at each iteration, on the residuals. A categorical feature such as
+`mode(orders.merchant)` splits on a set of categories ordered by mean target;
+categories that fewer than 10 samples of the node have are not ordered and go
+right.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other

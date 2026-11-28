@@ -100,7 +100,7 @@ the model. Compare the scores before and after on the same folds, as in
 | Parameter | Default | Faster with | What the tree loses |
 | --- | --- | --- | --- |
 | `max_relationship_depth` | `2` | `1` | Aggregates two relationships away, such as order lines |
-| `max_conditions` | `1` | `0` | Conditions inside aggregates, such as express orders only |
+| `max_conditions` | `2` | `1` or `0` | Two conditions inside one aggregate, such as express orders above 100, or any |
 | `primitives` | `"default"` | A short list, such as `["count", "mean", "max"]` | The other aggregations |
 | `max_bins` | `255` | `64` | Thresholds between the quantiles it keeps |
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |

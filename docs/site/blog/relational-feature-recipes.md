@@ -48,7 +48,7 @@ count orders of one type. This prints the first three matching columns.
 ## 2. Aggregate a numeric column per category
 
 ```python
-for name in names(max_relationship_depth=1, conditional=True):
+for name in names(max_relationship_depth=1):
     if name.startswith("mean(orders.amount["):
         print(name)
 ```
@@ -63,7 +63,10 @@ mean(orders.amount[type == 'standard'])
 ## 3. Reach tables several relationships away
 
 Products are three relationships away from customers: through orders and
-order items.
+order items. At the default depth of 2, a lookup of each order line's
+product already reads some of their columns, such as
+`mean(orders.order_items.products.price)`; depth 3 makes products part of
+the path.
 
 ```python
 deep = [name for name in names(max_relationship_depth=3) if ".products" in name]
@@ -125,7 +128,7 @@ the limit. Narrow the paths, categories or expression names and fit again.
 
 ```python
 try:
-    names(max_relationship_depth=3, conditional=True, max_features=50)
+    names(max_relationship_depth=3, max_features=50)
 except ValueError as error:
     print(error)
 ```
