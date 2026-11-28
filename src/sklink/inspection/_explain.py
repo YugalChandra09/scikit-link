@@ -260,7 +260,8 @@ def _expected_steps(structure: Any) -> np.ndarray:
 
     Only the leaves of a boosting tree hold the step of the loss; a split node
     keeps the mean negative gradient of its rows, which is on another scale
-    than the step for every loss but the squared error.
+    than the step for every loss but the squared error, or, in a Newton
+    tree, its own Newton step, which weighs its rows by their Hessians.
     """
     left, right = structure.children_left, structure.children_right
     weight = structure.weighted_n_node_samples

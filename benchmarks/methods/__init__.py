@@ -201,7 +201,7 @@ METHODS["sklink_forest"] = Method(
         "max_depth": ("int", 4, 30, False),
         "min_samples_leaf": ("int", 1, 50, True),
         "max_features": ("float", 0.1, 1.0, False),
-        "max_conditions": ("int", 1, 2, False),
+        "max_conditions": ("int", 0, 2, False),
         "max_relationship_depth": ("int", 1, 3, False),
     },
 )
@@ -221,6 +221,7 @@ METHODS["sklink_gb"] = Method(
         "max_features": 0.5,
         "max_conditions": 2,
         "max_relationship_depth": 2,
+        "l2_regularization": 1e-8,
         "n_iter_no_change": 20,
     },
     space={
@@ -230,7 +231,8 @@ METHODS["sklink_gb"] = Method(
         "min_samples_leaf": ("int", 1, 100, True),
         "subsample": ("float", 0.5, 1.0, False),
         "max_features": ("float", 0.1, 1.0, False),
-        "max_conditions": ("int", 1, 2, False),
+        "l2_regularization": ("float", 1e-8, 10.0, True),
+        "max_conditions": ("int", 0, 2, False),
         "max_relationship_depth": ("int", 1, 3, False),
     },
 )
@@ -252,7 +254,7 @@ METHODS["sklink_tree"] = Method(
         "max_depth": ("int", 2, 20, False),
         "min_samples_leaf": ("int", 1, 200, True),
         "max_features": ("float", 0.2, 1.0, False),
-        "max_conditions": ("int", 1, 2, False),
+        "max_conditions": ("int", 0, 2, False),
         "max_relationship_depth": ("int", 1, 3, False),
     },
 )

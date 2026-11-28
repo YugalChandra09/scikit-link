@@ -121,6 +121,43 @@ class SquaredError:
         return np.maximum(out, 0.0)
 
 
+class RegularizedSquaredError:
+    """Squared error of leaf values shrunk by an L2 penalty ``l2`` on them.
+
+    Channels ``(w, w*z, w*z**2)`` of an uncentred target ``z``. A leaf takes
+    ``sum(w*z) / (sum(w) + l2)``, the value that minimizes
+    ``sum(w * (z - v) ** 2) + l2 * v ** 2``, and the cost of a node is that
+    minimum. With the working response ``z = g / h`` and weights ``w * h``,
+    this is the second-order gain and leaf value of XGBoost and LightGBM.
+    Not a subclass of :class:`SquaredError`: the Numba kernels do not know it.
+    """
+
+    def __init__(self, l2: float) -> None:
+        self.l2 = float(l2)
+
+    def weight(self, stats: Array) -> Array:
+        return stats[..., 0]
+
+    def leaf_value(self, sums: Array) -> Array:
+        return np.array([sums[1] / (sums[0] + self.l2) if sums[0] > 0 else 0.0])
+
+    def leaf_values(self, sums: Array) -> Array:
+        w = sums[:, 0]
+        value = np.divide(sums[:, 1], w + self.l2, out=np.zeros(len(w)), where=w > 0)
+        return value[:, None]
+
+    def impurity(self, stats: Array) -> Array:
+        w = stats[..., 0]
+        cost = self.cost(stats)
+        return np.divide(cost, w, out=np.zeros_like(cost), where=w > 0)
+
+    def cost(self, stats: Array) -> Array:
+        w = stats[..., 0]
+        denominator = np.where(w > 0, w + self.l2, 1.0)
+        out = stats[..., 2] - stats[..., 1] ** 2 / denominator
+        return np.maximum(out, 0.0)
+
+
 CRITERIA: dict[str, Criterion] = {
     "gini": Gini(),
     "entropy": Entropy(),

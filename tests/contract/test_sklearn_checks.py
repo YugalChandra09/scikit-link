@@ -160,7 +160,12 @@ def test_meta_estimator_routes_sample_weight_to_a_requesting_estimator(estimator
     )
     np.testing.assert_array_equal(routed["estimator"][0].predict(X), direct.predict(X))
     unweighted = sklearn.clone(estimator).fit(X[train], y[train])
-    assert not np.array_equal(direct.predict(X), unweighted.predict(X))
+    # Probabilities, when there are any: the labels of a few short trees can
+    # agree although the weights changed the model.
+    output = "predict_proba" if hasattr(direct, "predict_proba") else "predict"
+    assert not np.array_equal(
+        getattr(direct, output)(X), getattr(unweighted, output)(X)
+    )
 
 
 def test_every_public_estimator_is_registered():

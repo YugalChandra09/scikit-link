@@ -181,7 +181,8 @@ plus its builder class; a learner is one entry in `LEARNERS` of
    `sklink_forest`, `sklink_gb` and `sklink_tree` get the same search,
    budget and inner split over their own spaces (depth, leaf size,
    `max_features`, `max_conditions`, `max_relationship_depth`, `n_estimators`
-   for the forest and boosting, learning rate and subsample for boosting; see
+   for the forest and boosting, learning rate, subsample and
+   `l2_regularization` for boosting; see
    `benchmarks/methods/__init__.py`).
 4. `fit_seconds` and `predict_seconds` cover the whole pipeline (features and
    model) and exclude the search, whose mean time is in

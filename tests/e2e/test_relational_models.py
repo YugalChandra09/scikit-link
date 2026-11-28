@@ -6,15 +6,18 @@ looked-up column and a set of categories of a high-cardinality column),
 A-TREE-2 (flat mode reproduces scikit-learn's CART), A-TREE-8 (missing
 related rows) and A-ENS-1 (the forest improves on the tree and on featurizer
 pipelines when the signal is conditional), and the same for gradient
-boosting: flat mode reproduces scikit-learn's gradient boosting, and the
-relational model beats a featurizer pipeline. Margins are fixed and every
-component is seeded.
+boosting: flat mode with ``criterion="squared_error"`` reproduces
+scikit-learn's gradient boosting, the default Newton trees split and set their
+leaves as XGBoost does, and the relational model beats a featurizer pipeline.
+Margins are fixed and every component is seeded.
 """
 
 import re
 
 import numpy as np
 import pytest
+from scipy.special import expit
+from sklearn.base import clone
 from sklearn.datasets import (
     load_diabetes,
     load_iris,
@@ -365,7 +368,8 @@ def test_entities_at_several_cutoffs_count_once_for_ranking(model):
 
 def test_boosting_ranks_the_categories_of_a_high_cardinality_column():
     """Each boosting tree ranks the categories of a high-cardinality column by
-    the residuals it fits, and finds the risky merchants as one set."""
+    the residuals (negative gradients) of its iteration, and finds the risky
+    merchants as one set."""
     database, X, y = risky_merchants(600, seed=1)
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.3, random_state=0
@@ -378,7 +382,7 @@ def test_boosting_ranks_the_categories_of_a_high_cardinality_column():
 
     ranked = boosting()
     assert any("merchant in (" in e.name for e in ranked.expressions_)
-    # 0.967 against 0.811 here; 0.04 to 0.16 apart on five seeds.
+    # 0.922 against 0.850 here; 0.02 to 0.07 apart on data seeds 0 to 4.
     one_by_one = boosting(max_categories=1000)
     assert ranked.score(X_test, y_test) > 0.9
     assert ranked.score(X_test, y_test) > one_by_one.score(X_test, y_test) + 0.05
@@ -422,10 +426,11 @@ def test_tree_aggregates_the_columns_of_looked_up_rows():
 
 @pytest.mark.parametrize("task", ["regression", "binary", "multiclass"])
 def test_flat_boosting_matches_scikit_learn(task):
-    """In flat mode the boosting models are scikit-learn's gradient boosting:
-    the same trees on the negative gradient and the same leaf steps (mean,
-    Newton, Newton scaled by (K - 1) / K), so the same predictions after
-    every iteration."""
+    """In flat mode, with ``criterion="squared_error"``, the boosting models
+    are scikit-learn's gradient boosting: the same trees on the negative
+    gradient and the same leaf steps (mean, Newton, Newton scaled by
+    (K - 1) / K), so the same predictions after every iteration. For the
+    squared error, the default Newton trees are the same trees."""
     if task == "regression":
         X, y = load_diabetes(return_X_y=True)
         ours = RelationalGradientBoostingRegressor(n_estimators=30, max_bins=1000)
@@ -436,7 +441,9 @@ def test_flat_boosting_matches_scikit_learn(task):
             if task == "binary"
             else load_iris(return_X_y=True)
         )
-        ours = RelationalGradientBoostingClassifier(n_estimators=30, max_bins=1000)
+        ours = RelationalGradientBoostingClassifier(
+            n_estimators=30, max_bins=1000, criterion="squared_error"
+        )
         reference = GradientBoostingClassifier(n_estimators=30, random_state=0)
     X = X.astype(np.float32).astype(np.float64)
     ours.fit(X, y)
@@ -449,6 +456,10 @@ def test_flat_boosting_matches_scikit_learn(task):
     ):
         np.testing.assert_allclose(a, b, rtol=1e-9, atol=1e-12)
     np.testing.assert_array_equal(a, getattr(ours, method)(X))
+    if task == "regression":
+        # The same trees and leaves, to the last bit.
+        flat = clone(ours).set_params(criterion="squared_error").fit(X, y)
+        np.testing.assert_array_equal(flat.predict(X), a)
     assert ours.apply(X).shape == reference.apply(X).shape
     # explain splits each raw prediction exactly into a baseline and one
     # signed effect per expression along the paths (Saabas).
@@ -498,6 +509,138 @@ def test_flat_boosting_matches_scikit_learn(task):
         for model in (ours, reference):
             with pytest.raises(ValueError, match="1 class"):
                 model.fit(X, y, sample_weight=weight)
+
+
+@pytest.mark.parametrize("l2", [0.0, 20.0])
+def test_flat_newton_boosting_maximizes_the_second_order_gain(l2):
+    """With the default Newton trees, the second stump of the log loss splits
+    where the second-order gain ``G_L**2 / (H_L + l2) + G_R**2 / (H_R + l2)``
+    of the predictions after the first one is largest over all thresholds,
+    and each leaf takes ``G / (H + l2)``, scaled by ``(K - 1) / K`` for
+    ``K > 2`` classes: the split and leaf rules of XGBoost and LightGBM, with
+    ``l2`` in sample weight times Hessian (weights scaled by 10 need
+    ``10 * l2``)."""
+    X, y = make_classification(
+        200, 3, n_informative=2, n_redundant=0, weights=[0.7], random_state=0
+    )
+    X = X.astype(np.float32).astype(np.float64)
+    params = {"n_estimators": 2, "learning_rate": 1.0, "max_depth": 1, "max_bins": 1000}
+    model = RelationalGradientBoostingClassifier(l2_regularization=l2, **params)
+    model.fit(X, y)
+    stump = model.estimators_[1, 0].tree_
+    p = expit(next(model.staged_decision_function(X)))
+    # The Hessians differ between samples, so the squared error of the
+    # gradient would weigh the samples differently.
+    g, h = y - p, p * (1 - p)
+    assert h.std() > 0.01
+
+    def best_split(penalty):
+        best = -np.inf
+        for j in range(X.shape[1]):
+            values = np.unique(X[:, j])
+            for t in (values[:-1] + values[1:]) / 2:
+                left = X[:, j] <= t
+                gain = sum(
+                    g[side].sum() ** 2 / (h[side].sum() + penalty)
+                    for side in (left, ~left)
+                )
+                if gain > best:
+                    best, leaf = gain, left
+        return leaf
+
+    leaf = best_split(l2)
+    if l2 > 0:
+        # Here the penalty moves the best split (by 1.7% of its gain).
+        assert not np.array_equal(leaf, best_split(0.0))
+    goes_left = model.estimators_[1, 0].apply(X) == 1
+    np.testing.assert_array_equal(goes_left, leaf)
+    steps = [g[side].sum() / (h[side].sum() + l2) for side in (leaf, ~leaf)]
+    np.testing.assert_allclose(stump.value[[1, 2], 0, 0], steps, rtol=1e-9)
+    heavy = RelationalGradientBoostingClassifier(l2_regularization=10 * l2, **params)
+    heavy.fit(X, y, sample_weight=np.full(len(y), 10.0))
+    np.testing.assert_allclose(
+        heavy.decision_function(X), model.decision_function(X), rtol=1e-9
+    )
+    # Three classes: the first trees start from the class priors.
+    X3, y3 = make_classification(
+        200, 4, n_informative=3, n_redundant=0, n_classes=3, random_state=0
+    )
+    multi = RelationalGradientBoostingClassifier(l2_regularization=l2, **params)
+    multi.fit(X3, y3)
+    for k, prior in enumerate(np.bincount(y3) / len(y3)):
+        tree = multi.estimators_[0, k]
+        goes_left = tree.apply(X3) == 1
+        g3, h3 = (y3 == k) - prior, prior * (1 - prior)
+        steps = [
+            2 / 3 * g3[side].sum() / (h3 * side.sum() + l2)
+            for side in (goes_left, ~goes_left)
+        ]
+        np.testing.assert_allclose(tree.tree_.value[[1, 2], 0, 0], steps, rtol=1e-9)
+    # The nodes weigh the samples, not their Hessians: the baseline of
+    # explain is the mean raw prediction over the training rows. With l2 > 0
+    # a node splits only when its penalized gain is positive.
+    deep = RelationalGradientBoostingClassifier(
+        n_estimators=5, max_depth=3, l2_regularization=l2, max_bins=1000
+    ).fit(X, y)
+    np.testing.assert_allclose(
+        explain(deep, X[:1])[0]["baseline"],
+        [deep.decision_function(X).mean()],
+        atol=1e-9,
+    )
+    if l2 > 0:
+        for tree in deep.estimators_.ravel():
+            split = tree.tree_.children_left != -1
+            assert np.all(tree.tree_.improvement[split] > 0)
+    with pytest.raises(ValueError, match="Newton trees"):
+        RelationalGradientBoostingRegressor(
+            loss="absolute_error", l2_regularization=1.0, n_estimators=1
+        ).fit(X, y)
+
+
+def test_newton_boosting_floors_the_hessians_of_confident_predictions():
+    """Once the log loss predicts the training labels with Hessians below
+    ``1e-6``, each Newton leaf counts every Hessian as ``1e-6``: its step
+    ``G / sum(max(h, 1e-6))`` shrinks with the gradients instead of staying
+    a full step of about 1 in log-odds, and the predictions stay finite."""
+    X = np.arange(40.0)[:, None]
+    y = (X[:, 0] >= 20).astype(int)
+    model = RelationalGradientBoostingClassifier(
+        n_estimators=20, learning_rate=1.0, max_depth=1
+    ).fit(X, y)
+    raw = list(model.staged_decision_function(X))
+    for i in (15, 19):
+        p = expit(raw[i - 1])
+        g, h = y - p, p * (1 - p)
+        assert h.max() < 1e-6
+        tree = model.estimators_[i, 0]
+        leaves = tree.apply(X)
+        steps = [
+            g[leaves == node].sum() / np.maximum(h[leaves == node], 1e-6).sum()
+            for node in (1, 2)
+        ]
+        np.testing.assert_allclose(tree.tree_.value[[1, 2], 0, 0], steps, rtol=1e-9)
+        assert np.all(np.abs(steps) < 0.5)
+    assert np.all(np.isfinite(model.decision_function(X)))
+
+
+def test_newton_trees_order_the_categories_of_enough_rows():
+    """A Newton tree weighs its samples by their Hessians, but a split still
+    orders the categories of at least 10 rows of the node, as the trees of
+    ``criterion="squared_error"`` do: counted in rows, a category of 15 rows
+    is not rare, although its Hessians add up to about 3."""
+    rng = np.random.default_rng(0)
+    shop = np.repeat(np.array([f"s{i}" for i in range(12)], dtype=object), 15)
+    risky = ["s0", "s4", "s7", "s9"]
+    y = np.isin(shop, risky).astype(int)
+    X = np.column_stack((shop, rng.random(shop.size))).astype(object)
+    for criterion in ("newton", "squared_error"):
+        model = RelationalGradientBoostingClassifier(
+            n_estimators=1, max_depth=1, criterion=criterion
+        ).fit(X, y)
+        tree = model.estimators_[0, 0]
+        assert tree.expressions_[tree.tree_.expression[0]].name == "x0"
+        left = tree.categories_["x0"][tree.tree_.categories_left[0]]
+        assert set(left) == set(shop) - set(risky)
 
 
 @pytest.mark.parametrize("loss", ["absolute_error", "huber", "quantile"])

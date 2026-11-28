@@ -1,11 +1,16 @@
 """Gradient boosting of relational decision trees.
 
-Each iteration fits a :class:`~sklink.tree.RelationalDecisionTreeRegressor` to
-the negative gradient of the loss, then sets every leaf to the step that
-minimizes the loss over the training samples of that leaf (a Newton step for
-the log loss, a weighted median or quantile for the absolute, Huber and
-quantile losses), as :class:`sklearn.ensemble.GradientBoostingClassifier`
-does. This is functional gradient boosting with relational regression trees
+Each iteration fits a :class:`~sklink.tree.RelationalDecisionTreeRegressor`
+to the loss. For the squared error and the log loss it is a Newton tree, as
+in XGBoost and LightGBM: least squares on the working response ``g / h``
+(gradient over Hessian) with weights ``w * h``, so that every split maximizes
+the second-order gain and every leaf takes the Newton step, optionally shrunk
+by an L2 penalty. With ``criterion="squared_error"``, and always for the
+absolute, Huber and quantile losses, the tree fits the negative gradient and
+every leaf takes the step that minimizes the loss over its training samples
+(a Newton step for the log loss, a weighted median or quantile for the
+others), as :class:`sklearn.ensemble.GradientBoostingClassifier` does. This is
+functional gradient boosting with relational regression trees
 (Natarajan et al., *Machine Learning* 86, 2012), with the questions of the
 relational trees: aggregates of related tables, optionally under learned
 conditions.
@@ -16,6 +21,7 @@ The training predictions are updated from the values of the expressions each
 tree asks, each evaluated once and kept for the rest of the fit.
 """
 
+import dataclasses
 from collections.abc import Iterator, Sequence
 from typing import Any, Literal, Self
 
@@ -43,6 +49,7 @@ from sklink.tree._classes import (
     evaluate_expressions,
     regression_stats,
 )
+from sklink.tree._criteria import RegularizedSquaredError
 from sklink.tree._data import TrainingData, rank_categories, take_rows
 from sklink.utils.validation import ValidatedX
 
@@ -56,6 +63,10 @@ _EPS = np.finfo(np.float64).eps
 # A leaf whose mean Hessian is below this takes no Newton step (scikit-learn's
 # threshold); comparing the mean keeps the steps independent of the weight scale.
 _TINY_HESSIAN = 1e-150
+# Hessians are floored at this in Newton trees: a sample whose prediction is
+# confidently wrong keeps a bounded working response g / h (and adds almost
+# nothing to the leaf Hessian), so that the node costs stay well conditioned.
+_HESSIAN_FLOOR = 1e-6
 _TREE_PARAMS = (
     "database",
     "entity",
@@ -117,12 +128,26 @@ def _newton_steps(
     gradient: np.ndarray,
     hessian: np.ndarray,
     w: np.ndarray,
+    *,
+    l2: float = 0.0,
 ) -> np.ndarray:
-    """``sum(w * gradient) / sum(w * hessian)`` per node, 0 where it is flat."""
+    """``sum(w * gradient) / (sum(w * hessian) + l2)`` per node, 0 where it is flat."""
     num = np.bincount(leaves, weights=w * gradient, minlength=n_nodes)
     den = np.bincount(leaves, weights=w * hessian, minlength=n_nodes)
     total = np.bincount(leaves, weights=w, minlength=n_nodes)
-    return np.divide(num, den, out=np.zeros(n_nodes), where=den > _TINY_HESSIAN * total)
+    return np.divide(
+        num, den + l2, out=np.zeros(n_nodes), where=den > _TINY_HESSIAN * total
+    )
+
+
+def _node_weights(structure: Any, leaves: np.ndarray, weight: np.ndarray) -> np.ndarray:
+    """Total ``weight`` of the samples of every node, from their ``leaves``."""
+    out = np.bincount(leaves, weights=weight, minlength=structure.node_count)
+    left, right = structure.children_left, structure.children_right
+    # Children are numbered after their parent.
+    for node in np.flatnonzero(left != -1)[::-1].tolist():
+        out[node] = out[left[node]] + out[right[node]]
+    return out
 
 
 def _group_quantile(
@@ -143,6 +168,11 @@ class _Loss:
     """A loss of the boosted model's raw predictions, shape ``(n, K)``."""
 
     n_trees: int = 1  # trees per iteration
+    newton: bool = False  # whether :meth:`hessians` gives Newton trees
+
+    def leaf_scale(self) -> float:
+        """Factor of the Newton step of every leaf."""
+        return 1.0
 
     def init(self, y: np.ndarray, w: np.ndarray) -> np.ndarray:
         """Constant raw prediction that minimizes the loss, shape ``(K,)``."""
@@ -155,6 +185,14 @@ class _Loss:
     def residuals(self, y: np.ndarray, raw: np.ndarray, w: np.ndarray) -> np.ndarray:
         """Negative gradient, shape ``(n, K)``; may refresh per-iteration state."""
         raise NotImplementedError
+
+    def hessians(self, k: int, y: np.ndarray, raw: np.ndarray) -> np.ndarray | None:
+        """Second derivative of the loss in raw output ``k``, per sample.
+
+        ``None`` for a loss without a useful one (absolute, Huber, quantile):
+        its trees fit the gradient and its leaves take a line-search step.
+        """
+        return None
 
     def leaf_values(
         self,
@@ -171,6 +209,11 @@ class _Loss:
 
 
 class _SquaredError(_Loss):
+    newton = True
+
+    def hessians(self, k: int, y: np.ndarray, raw: np.ndarray) -> np.ndarray:
+        return np.ones(len(y))
+
     def init(self, y: np.ndarray, w: np.ndarray) -> np.ndarray:
         return np.array([np.average(y, weights=w)])
 
@@ -266,6 +309,8 @@ class _Huber(_Loss):
 class _BinomialLogLoss(_Loss):
     """Log loss of two classes; ``y`` holds the codes 0 and 1."""
 
+    newton = True
+
     def init(self, y: np.ndarray, w: np.ndarray) -> np.ndarray:
         p = np.clip(np.average(y, weights=w), _EPS, 1 - _EPS)
         return np.array([np.log(p / (1 - p))])
@@ -278,6 +323,10 @@ class _BinomialLogLoss(_Loss):
     def residuals(self, y: np.ndarray, raw: np.ndarray, w: np.ndarray) -> np.ndarray:
         return (y - expit(raw[:, 0]))[:, None]  # type: ignore[no-any-return]
 
+    def hessians(self, k: int, y: np.ndarray, raw: np.ndarray) -> np.ndarray:
+        p = expit(raw[:, 0])
+        return p * (1 - p)  # type: ignore[no-any-return]
+
     def leaf_values(self, k, leaves, n_nodes, y, raw, residual, w):  # type: ignore[no-untyped-def]
         p = expit(raw[:, 0])
         return _newton_steps(leaves, n_nodes, residual, p * (1 - p), w)
@@ -285,6 +334,8 @@ class _BinomialLogLoss(_Loss):
 
 class _MultinomialLogLoss(_Loss):
     """Log loss of ``K > 2`` classes, one tree per class and iteration."""
+
+    newton = True
 
     def __init__(self, n_classes: int) -> None:
         self.n_trees = n_classes
@@ -302,6 +353,13 @@ class _MultinomialLogLoss(_Loss):
         onehot = np.zeros_like(proba)
         onehot[np.arange(len(y)), y] = 1.0
         return onehot - proba  # type: ignore[no-any-return]
+
+    def hessians(self, k: int, y: np.ndarray, raw: np.ndarray) -> np.ndarray:
+        proba = np.exp(raw[:, k] - logsumexp(raw, axis=1))
+        return proba * (1 - proba)  # type: ignore[no-any-return]
+
+    def leaf_scale(self) -> float:
+        return (self.n_trees - 1) / self.n_trees
 
     def leaf_values(self, k, leaves, n_nodes, y, raw, residual, w):  # type: ignore[no-untyped-def]
         # Friedman (2001), algorithm 6: one Newton step per class, scaled by
@@ -335,6 +393,7 @@ class BaseRelationalGradientBoosting(
         learning_rate: float = 0.1,
         n_estimators: int = 100,
         subsample: float = 1.0,
+        criterion: Literal["newton", "squared_error"] = "newton",
         min_samples_split: int | float = 2,
         min_samples_leaf: int | float = 1,
         min_weight_fraction_leaf: float = 0.0,
@@ -342,6 +401,7 @@ class BaseRelationalGradientBoosting(
         min_impurity_decrease: float = 0.0,
         max_features: int | float | Literal["sqrt", "log2"] | None = None,
         max_leaf_nodes: int | None = None,
+        l2_regularization: float = 0.0,
         alpha: float = 0.9,
         validation_fraction: float = 0.1,
         n_iter_no_change: int | None = None,
@@ -367,6 +427,7 @@ class BaseRelationalGradientBoosting(
         self.learning_rate = learning_rate
         self.n_estimators = n_estimators
         self.subsample = subsample
+        self.criterion = criterion
         self.min_samples_split = min_samples_split
         self.min_samples_leaf = min_samples_leaf
         self.min_weight_fraction_leaf = min_weight_fraction_leaf
@@ -374,6 +435,7 @@ class BaseRelationalGradientBoosting(
         self.min_impurity_decrease = min_impurity_decrease
         self.max_features = max_features
         self.max_leaf_nodes = max_leaf_nodes
+        self.l2_regularization = l2_regularization
         self.alpha = alpha
         self.validation_fraction = validation_fraction
         self.n_iter_no_change = n_iter_no_change
@@ -426,6 +488,18 @@ class BaseRelationalGradientBoosting(
                 "n_iter_no_change must be None or an integer >= 1, got "
                 f"{self.n_iter_no_change!r}."
             )
+        if self.criterion not in ("newton", "squared_error"):
+            raise ValueError(
+                "criterion must be 'newton' or 'squared_error', got "
+                f"{self.criterion!r}."
+            )
+        if not _is_real(self.l2_regularization) or not (
+            self.l2_regularization >= 0 and np.isfinite(self.l2_regularization)
+        ):
+            raise ValueError(
+                "l2_regularization must be a finite number >= 0, got "
+                f"{self.l2_regularization!r}."
+            )
         if not _is_real(self.tol) or self.tol < 0:
             raise ValueError(f"tol must be a number >= 0, got {self.tol!r}.")
         if not _is_int(self.verbose) or self.verbose < 0:
@@ -455,6 +529,12 @@ class BaseRelationalGradientBoosting(
         weight = template._check_sample_weight(sample_weight, n)
         y_checked = self._check_y(y, n)
         loss = self._make_loss(y_checked)
+        newton = self.criterion == "newton" and loss.newton
+        if self.l2_regularization > 0 and not newton:
+            raise ValueError(
+                "l2_regularization needs Newton trees: criterion='newton' and "
+                "the squared error or log loss."
+            )
         rng = check_random_state(self.random_state)
         # Rows that can never weigh anything are left out of what is learned.
         positive = np.flatnonzero(weight > 0)
@@ -497,6 +577,10 @@ class BaseRelationalGradientBoosting(
         raw_valid = np.tile(self._baseline, (len(validation), 1))
         cache = _Evaluation(self, train_view, database, None)
         n_sub = max(1, int(float(self.subsample) * len(train)))
+        # In sample weight times Hessian, as XGBoost, LightGBM and
+        # scikit-learn's HistGradientBoosting count it: integer weights are
+        # repeated rows, and l2=1 weighs as one row of weight and Hessian 1.
+        l2 = float(self.l2_regularization) if newton else 0.0
         history = np.full(int(self.n_iter_no_change or 0), np.inf)
         trees: list[list[RelationalDecisionTreeRegressor]] = []
         train_scores: list[float] = []
@@ -518,24 +602,61 @@ class BaseRelationalGradientBoosting(
                 tree_data = rank_categories(
                     data, residual[:, k], tree_weight / data.weight_unit
                 )
-                tree = self._grow(
-                    template, validated, database, tree_data, residual[:, k],
-                    tree_weight, seed,
-                )  # fmt: skip
-                leaves = tree.tree_.apply(cache.values(tree))
-                values = loss.leaf_values(
-                    k,
-                    leaves[inbag],
-                    tree.tree_.node_count,
-                    y_train[inbag],
-                    raw[inbag],
-                    residual[inbag, k],
-                    w_train[inbag],
-                )
-                # Only the leaves take the line-search step; split nodes keep
-                # the mean residual of the fit, as in scikit-learn.
-                is_leaf = tree.tree_.children_left == -1
-                tree.tree_.value[is_leaf, 0, 0] = values[is_leaf]
+                if newton:
+                    hessian = loss.hessians(k, y_train, raw)
+                    assert hessian is not None
+                    # A Newton tree: least squares on the working response
+                    # g / h with weights w * h, so that every split maximizes
+                    # the second-order gain and every leaf is a Newton step.
+                    hessian = np.maximum(hessian, _HESSIAN_FLOOR)
+                    tree = self._grow(
+                        template, validated, database, tree_data,
+                        residual[:, k] / hessian, tree_weight * hessian, seed,
+                        sizes=tree_weight / data.weight_unit, l2=l2,
+                    )  # fmt: skip
+                    structure = tree.tree_
+                    leaves = structure.apply(cache.values(tree))
+                    is_leaf = structure.children_left == -1
+                    # Every node holds its own Newton step; a leaf's is summed
+                    # from its training samples, as the line search sums it,
+                    # so that for the squared error the leaves are those of
+                    # criterion="squared_error" to the last bit.
+                    steps = _newton_steps(
+                        leaves[inbag],
+                        structure.node_count,
+                        residual[inbag, k],
+                        hessian[inbag],
+                        w_train[inbag],
+                        l2=l2,
+                    )
+                    values = loss.leaf_scale() * np.where(
+                        is_leaf, steps, structure.value[:, 0, 0]
+                    )
+                    structure.value[:, 0, 0] = values
+                    if np.any(hessian != 1.0):
+                        # The nodes weigh their samples, not their Hessians.
+                        structure.weighted_n_node_samples = _node_weights(
+                            structure, leaves, tree_weight
+                        )
+                else:
+                    tree = self._grow(
+                        template, validated, database, tree_data, residual[:, k],
+                        tree_weight, seed,
+                    )  # fmt: skip
+                    leaves = tree.tree_.apply(cache.values(tree))
+                    values = loss.leaf_values(
+                        k,
+                        leaves[inbag],
+                        tree.tree_.node_count,
+                        y_train[inbag],
+                        raw[inbag],
+                        residual[inbag, k],
+                        w_train[inbag],
+                    )
+                    # Only the leaves take the line-search step; split nodes
+                    # keep the mean residual of the fit, as in scikit-learn.
+                    is_leaf = tree.tree_.children_left == -1
+                    tree.tree_.value[is_leaf, 0, 0] = values[is_leaf]
                 step[:, k] = values[leaves]
                 stage.append(tree)
             raw += float(self.learning_rate) * step
@@ -591,19 +712,42 @@ class BaseRelationalGradientBoosting(
         residual: np.ndarray,
         weight: np.ndarray,
         seed: int,
+        sizes: np.ndarray | None = None,
+        l2: float = 0.0,
     ) -> RelationalDecisionTreeRegressor:
-        """Fit one regression tree to ``residual`` with ``weight`` on ``data``."""
-        stats, offset = regression_stats(residual, weight)
+        """Fit one regression tree to ``residual`` with ``weight`` on ``data``.
+
+        ``sizes`` is how many rows each sample stands for (default: its
+        weight in units of ``data.weight_unit``). A Newton tree gets the
+        working response as ``residual`` and ``w * h`` as ``weight``; with
+        an L2 penalty ``l2 > 0`` (in the units of ``weight``) its node values
+        shrink to ``sum(w * h * z) / (sum(w * h) + l2)`` and a node splits
+        only when that lowers the penalized cost, as in XGBoost and LightGBM.
+        """
+        if l2 > 0:
+            stats = np.column_stack((weight, weight * residual, weight * residual**2))
+            offset = 0.0
+        else:
+            stats, offset = regression_stats(residual, weight)
         params = template._grow_params(
             len(weight), weight, stats.shape[1], data.n_groups
         )
+        if l2 > 0:
+            # The penalized gain of a split can be negative, as when both
+            # children push the same way: a split whose gain is below the
+            # rounding of the total weight (eps times it) is not made.
+            params = dataclasses.replace(
+                params,
+                criterion=RegularizedSquaredError(l2),
+                min_impurity_decrease=max(params.min_impurity_decrease, 2 * _EPS),
+            )
         structure, expressions = grow_tree(
             data,
             stats,
             None,
             params,
             np.random.RandomState(seed),
-            sizes=weight / data.weight_unit,
+            sizes=weight / data.weight_unit if sizes is None else sizes,
         )
         structure.value += offset
         tree = self._template(seed)
@@ -765,10 +909,12 @@ class RelationalGradientBoostingClassifier(
     """Gradient boosting of relational decision trees for classification.
 
     Each iteration fits a :class:`~sklink.tree.RelationalDecisionTreeRegressor`
-    to the negative gradient of the log loss and sets every leaf to a Newton
-    step, as :class:`sklearn.ensemble.GradientBoostingClassifier` does; with
-    more than two classes, every iteration fits one tree per class. The trees
-    ask questions about aggregates of related tables, optionally under learned
+    to the gradient and the Hessian of the log loss: its splits maximize the
+    second-order gain and its leaves take Newton steps, as in XGBoost and
+    LightGBM (``criterion="squared_error"`` fits the gradient alone, as
+    :class:`sklearn.ensemble.GradientBoostingClassifier` does). With more
+    than two classes, every iteration fits one tree per class. The trees ask
+    questions about aggregates of related tables, optionally under learned
     conditions, such as ``count(orders[amount > 100]) > 2``. Candidate
     expressions are evaluated and binned once for the whole fit and shared by
     all trees. With ``database=None`` it is a standard gradient boosting
@@ -793,6 +939,17 @@ class RelationalGradientBoostingClassifier(
     subsample : float, default=1.0
         Fraction of the training rows, drawn without replacement, that each
         iteration fits its trees on (stochastic gradient boosting).
+    criterion : {"newton", "squared_error"}, default="newton"
+        How the trees are fitted. ``"newton"`` splits on the second-order gain
+        ``G_L**2 / (H_L + l2) + G_R**2 / (H_R + l2)`` of the sums of
+        gradients ``G`` and Hessians ``H`` of the samples in each child, and
+        sets every leaf to ``G / (H + l2)``, as XGBoost and LightGBM do (the
+        Hessians then weigh the samples in ``min_weight_fraction_leaf`` and
+        ``min_impurity_decrease``).
+        ``"squared_error"`` splits on the squared error of the gradient and
+        sets every leaf to a Newton step afterwards, as
+        :class:`sklearn.ensemble.GradientBoostingClassifier` does with
+        ``criterion="squared_error"``.
     min_samples_split : int or float, default=2
         Minimum number of samples to split a node.
     min_samples_leaf : int or float, default=1
@@ -807,6 +964,19 @@ class RelationalGradientBoostingClassifier(
         Number of candidate groups tried at each node (see the tree).
     max_leaf_nodes : int, default=None
         Grow each tree best-first with at most this many leaves.
+    l2_regularization : float, default=0.0
+        L2 penalty ``l2`` on the leaf values of the Newton trees (see
+        ``criterion``), added to the sum of sample weights times Hessians of
+        each node, as in XGBoost, LightGBM and
+        :class:`~sklearn.ensemble.HistGradientBoostingClassifier`: integer
+        weights count as repeated rows, and scaling all the weights by ``c``
+        needs ``c * l2`` for the same model. Larger values shrink the
+        leaves of few or confidently predicted samples; a node then splits
+        only when the penalized gain of its best split is positive. Only with
+        ``criterion="newton"``. With ``l2_regularization > 0`` the trees
+        score their candidate splits with the NumPy loops, also when Numba
+        is installed (see the ``tree_kernels`` option of
+        :func:`sklink.set_config`).
     validation_fraction : float, default=0.1
         Fraction of the rows set aside to decide early stopping; used only
         when ``n_iter_no_change`` is set. The split is stratified by class.
@@ -838,7 +1008,7 @@ class RelationalGradientBoostingClassifier(
         column with more categories among the reachable rows also gets
         conditions on sets of categories, as in
         :class:`~sklink.tree.RelationalDecisionTreeRegressor`, ranked for
-        each tree by the mean residual it fits.
+        each tree by the mean residual (negative gradient) of its iteration.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator, for
@@ -898,10 +1068,15 @@ class RelationalGradientBoostingClassifier(
 
     Notes
     -----
-    The trees split on the squared error of the gradient (Friedman's
-    gradient boosting), then each leaf takes the Newton step
-    ``sum(w * (y - p)) / sum(w * p * (1 - p))`` over its training rows, scaled
-    by ``(K - 1) / K`` for ``K > 2`` classes, as scikit-learn does.
+    Each leaf takes the Newton step ``sum(w * (y - p)) / (sum(w * p * (1 -
+    p)) + l2)`` over its training rows, scaled by ``(K - 1) / K`` for
+    ``K > 2`` classes as in scikit-learn. The Newton trees choose their
+    splits for that step; with ``criterion="squared_error"`` the trees split
+    on the squared error of the gradient (Friedman's gradient boosting) and
+    the model is scikit-learn's gradient boosting in flat mode. A Hessian
+    below ``1e-6``, of a sample predicted with a probability within about
+    ``1e-6`` of 0 or 1, counts as ``1e-6`` in the Newton trees: in the
+    working response and in the leaf sums ``H``.
 
     With scikit-learn 1.9 or later the model supports scikit-learn's
     experimental callbacks: the ``"fit"`` task has ``n_estimators`` subtasks
@@ -912,6 +1087,9 @@ class RelationalGradientBoostingClassifier(
     ----------
     J. H. Friedman, "Greedy function approximation: a gradient boosting
     machine", *Annals of Statistics* 29(5), 2001.
+
+    T. Chen and C. Guestrin, "XGBoost: a scalable tree boosting system",
+    *KDD*, 2016.
 
     S. Natarajan, T. Khot, K. Kersting, B. Gutmann and J. Shavlik,
     "Gradient-based boosting for statistical relational learning: the
@@ -944,6 +1122,7 @@ class RelationalGradientBoostingClassifier(
         learning_rate: float = 0.1,
         n_estimators: int = 100,
         subsample: float = 1.0,
+        criterion: Literal["newton", "squared_error"] = "newton",
         min_samples_split: int | float = 2,
         min_samples_leaf: int | float = 1,
         min_weight_fraction_leaf: float = 0.0,
@@ -951,6 +1130,7 @@ class RelationalGradientBoostingClassifier(
         min_impurity_decrease: float = 0.0,
         max_features: int | float | Literal["sqrt", "log2"] | None = None,
         max_leaf_nodes: int | None = None,
+        l2_regularization: float = 0.0,
         validation_fraction: float = 0.1,
         n_iter_no_change: int | None = None,
         tol: float = 1e-4,
@@ -975,6 +1155,7 @@ class RelationalGradientBoostingClassifier(
         self.learning_rate = learning_rate
         self.n_estimators = n_estimators
         self.subsample = subsample
+        self.criterion = criterion
         self.min_samples_split = min_samples_split
         self.min_samples_leaf = min_samples_leaf
         self.min_weight_fraction_leaf = min_weight_fraction_leaf
@@ -982,6 +1163,7 @@ class RelationalGradientBoostingClassifier(
         self.min_impurity_decrease = min_impurity_decrease
         self.max_features = max_features
         self.max_leaf_nodes = max_leaf_nodes
+        self.l2_regularization = l2_regularization
         self.validation_fraction = validation_fraction
         self.n_iter_no_change = n_iter_no_change
         self.tol = tol
@@ -1172,11 +1354,13 @@ class RelationalGradientBoostingRegressor(
     Each iteration fits a :class:`~sklink.tree.RelationalDecisionTreeRegressor`
     to the negative gradient of the loss and sets every leaf to the constant
     that minimizes the loss over its training rows, as
-    :class:`sklearn.ensemble.GradientBoostingRegressor` does. The trees ask
-    questions about aggregates of related tables, optionally under learned
-    conditions. Candidate expressions are evaluated and binned once for the
-    whole fit and shared by all trees. With ``database=None`` it is a standard
-    gradient boosting regressor on the columns of ``X``.
+    :class:`sklearn.ensemble.GradientBoostingRegressor` does; for the squared
+    error, ``l2_regularization`` shrinks the leaves as in XGBoost and
+    LightGBM. The trees ask questions about aggregates of related tables,
+    optionally under learned conditions. Candidate expressions are evaluated
+    and binned once for the whole fit and shared by all trees. With
+    ``database=None`` it is a standard gradient boosting regressor on the
+    columns of ``X``.
 
     Parameters
     ----------
@@ -1200,6 +1384,11 @@ class RelationalGradientBoostingRegressor(
     subsample : float, default=1.0
         Fraction of the training rows, drawn without replacement, that each
         iteration fits its tree on (stochastic gradient boosting).
+    criterion : {"newton", "squared_error"}, default="newton"
+        How the trees are fitted. For the squared error both give the same
+        trees, and ``"newton"`` allows ``l2_regularization``. The absolute,
+        Huber and quantile losses have no useful Hessian: their trees always
+        fit the gradient, as scikit-learn's do.
     min_samples_split : int or float, default=2
         Minimum number of samples to split a node.
     min_samples_leaf : int or float, default=1
@@ -1214,6 +1403,18 @@ class RelationalGradientBoostingRegressor(
         Number of candidate groups tried at each node (see the tree).
     max_leaf_nodes : int, default=None
         Grow each tree best-first with at most this many leaves.
+    l2_regularization : float, default=0.0
+        L2 penalty on the leaf values: each leaf takes ``sum(w * r) /
+        (sum(w) + l2)`` of the residuals ``r`` of its samples, splits
+        maximize the matching gain, and a node splits only when that gain
+        is positive. ``l2`` counts in sample weight, as in XGBoost, LightGBM
+        and :class:`~sklearn.ensemble.HistGradientBoostingRegressor`: integer
+        weights count as repeated rows, and scaling all the weights by ``c``
+        needs ``c * l2`` for the same model. Only with the squared error and
+        ``criterion="newton"``. With ``l2_regularization > 0`` the trees
+        score their candidate splits with the NumPy loops, also when Numba
+        is installed (see the ``tree_kernels`` option of
+        :func:`sklink.set_config`).
     alpha : float, default=0.9
         Quantile of the ``"quantile"`` loss, and quantile of the absolute
         residuals where the ``"huber"`` loss turns linear. In ``(0, 1)``.
@@ -1248,7 +1449,7 @@ class RelationalGradientBoostingRegressor(
         column with more categories among the reachable rows also gets
         conditions on sets of categories, as in
         :class:`~sklink.tree.RelationalDecisionTreeRegressor`, ranked for
-        each tree by the mean residual it fits.
+        each tree by the mean residual (negative gradient) of its iteration.
     record_candidates : int, default=0
         Number of best questions each tree keeps for each split node, in
         ``tree_.candidates`` of its estimator, for
@@ -1337,6 +1538,7 @@ class RelationalGradientBoostingRegressor(
         learning_rate: float = 0.1,
         n_estimators: int = 100,
         subsample: float = 1.0,
+        criterion: Literal["newton", "squared_error"] = "newton",
         min_samples_split: int | float = 2,
         min_samples_leaf: int | float = 1,
         min_weight_fraction_leaf: float = 0.0,
@@ -1344,6 +1546,7 @@ class RelationalGradientBoostingRegressor(
         min_impurity_decrease: float = 0.0,
         max_features: int | float | Literal["sqrt", "log2"] | None = None,
         max_leaf_nodes: int | None = None,
+        l2_regularization: float = 0.0,
         alpha: float = 0.9,
         validation_fraction: float = 0.1,
         n_iter_no_change: int | None = None,
@@ -1370,6 +1573,7 @@ class RelationalGradientBoostingRegressor(
             learning_rate=learning_rate,
             n_estimators=n_estimators,
             subsample=subsample,
+            criterion=criterion,
             min_samples_split=min_samples_split,
             min_samples_leaf=min_samples_leaf,
             min_weight_fraction_leaf=min_weight_fraction_leaf,
@@ -1377,6 +1581,7 @@ class RelationalGradientBoostingRegressor(
             min_impurity_decrease=min_impurity_decrease,
             max_features=max_features,
             max_leaf_nodes=max_leaf_nodes,
+            l2_regularization=l2_regularization,
             alpha=alpha,
             validation_fraction=validation_fraction,
             n_iter_no_change=n_iter_no_change,

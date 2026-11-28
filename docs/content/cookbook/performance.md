@@ -62,6 +62,8 @@ What to expect:
 - **Each process that uses Numba** loads it once, about a second and 100 MB.
   A small forest fitted with `n_jobs` pays that in every worker, so it can be
   faster with `tree_kernels="numpy"`.
+- **Gradient boosting with `l2_regularization > 0`** scores its candidate
+  splits with the NumPy loops, with or without Numba.
 - **`tree_kernels="numba"`** requires Numba and raises an error that says
   why when it cannot be used, for example on a free-threaded Python build.
   Use it in production to make sure the compiled loops are in use.

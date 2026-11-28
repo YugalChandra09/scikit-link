@@ -15,9 +15,11 @@ The models follow scikit-learn's
 [`GradientBoostingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingClassifier.html)
 and
 [`GradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.html):
-the same main parameters and losses. Without a database, and with `max_bins`
-at least the number of distinct values of each column, they make the same
-predictions.
+the same main parameters and losses. With `criterion="squared_error"`,
+without a database and with `max_bins` at least the number of distinct values
+of each column, the log loss and squared error models make the same
+predictions. By default the trees of these two losses are Newton trees, as in
+XGBoost and LightGBM (see [what the trees ask](#what-the-trees-ask)).
 
 ## Fit a boosted model
 
@@ -53,7 +55,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 
 <!-- output -->
 ```text
-boosting 0.948
+boosting 0.932
 ```
 
 On the same split, the forest of that tutorial scores 0.928. Every tree has
@@ -78,8 +80,8 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 ```text
   1 trees  test log loss 0.623
  10 trees  test log loss 0.346
- 50 trees  test log loss 0.216
-100 trees  test log loss 0.203
+ 50 trees  test log loss 0.228
+100 trees  test log loss 0.232
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -112,15 +114,19 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 
 <!-- output -->
 ```text
-98 of 500 trees, test 0.920
+82 of 500 trees, test 0.936
 ```
 
 `validation_score_` holds the validation loss after each tree.
 
 ## What the trees ask
 
-The trees are relational regression trees fitted to the gradient of the
-loss. As in scikit-learn, the importances of their questions add up the loss
+The trees are relational regression trees fitted to the gradient and the
+Hessian of the log loss, as in XGBoost and LightGBM: each split maximizes the
+second-order gain and each leaf takes the Newton step, which
+`l2_regularization` can shrink. `criterion="squared_error"` fits the trees
+to the gradient alone, as scikit-learn's `GradientBoostingClassifier` does.
+As in scikit-learn, the importances of their questions add up the loss
 reduction of every tree before they are normalized, so the first trees, which
 correct the largest errors, count the most.
 
@@ -133,12 +139,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.624
-customers    0.330
-noise_1      0.022
-order_items  0.015
-noise_0      0.009
-products     0.000
+orders       0.627
+customers    0.303
+noise_1      0.036
+noise_0      0.016
+order_items  0.016
+products     0.001
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -170,11 +176,11 @@ print(f"class {sample['prediction']}")
 
 <!-- output -->
 ```text
-baseline +0.10
--1.04  proportion(orders[type == 'pickup']) = 0
-+0.88  x_root_0 = -2
-+0.71  x_root_1 = 0.698
-167 expressions, log-odds -2.41
+baseline +0.17
+-1.06  proportion(orders[type == 'pickup']) = 0
++0.92  x_root_0 = -2
++0.53  x_root_1 = 0.698
+180 expressions, log-odds -2.62
 class 0
 ```
 
@@ -253,6 +259,8 @@ for each tree. Choose between them, and tune their parameters, with
 | `n_estimators` | `100` | Number of boosting iterations |
 | `max_depth` | `3` | Depth of each tree |
 | `subsample` | `1.0` | Fraction of rows drawn, without replacement, for each iteration |
+| `criterion` | `"newton"` | Newton trees on the gradient and Hessian, or `"squared_error"` on the gradient alone, as scikit-learn |
+| `l2_regularization` | `0.0` | L2 penalty on the leaf values of the Newton trees |
 | `n_iter_no_change` | `None` | Stop after this many iterations without improvement on a validation split |
 | `validation_fraction` | `0.1` | Size of that validation split |
 | `alpha` | `0.9` | Quantile of `"quantile"`, and where `"huber"` turns linear (regressor) |
