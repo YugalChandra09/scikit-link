@@ -95,6 +95,13 @@ def _read_cutoffs(X: Any, time: Any) -> NDArray[np.datetime64]:
         dtype = series.dtype
         if isinstance(dtype, nw.Datetime) and dtype.time_zone is not None:
             series = series.dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+        elif dtype == nw.Unknown:
+            # Narwhals does not name some pandas timezones, such as
+            # America/New_York: convert those with pandas itself.
+            native = nw.to_native(series)
+            if getattr(getattr(native, "dt", None), "tz", None) is not None:
+                utc = native.dt.tz_convert("UTC").dt.tz_localize(None)
+                return _as_datetime(np.asarray(utc.to_numpy()), label)
         if not (
             isinstance(dtype, nw.Datetime) or dtype == nw.Date or dtype == nw.Object
         ):
