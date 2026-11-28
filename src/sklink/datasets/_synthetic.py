@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 
 import numpy as np
 from numpy.typing import NDArray
+
+from sklink.utils._output import Output, resolve_output
 
 if TYPE_CHECKING:
     from sklink import Database
@@ -19,7 +20,6 @@ __all__ = ["make_relational_classification", "make_relational_regression"]
 Signal = Literal[
     "root", "child_numeric", "child_categorical", "conditional", "multihop", "mixed"
 ]
-Output = Literal["auto", "pandas", "polars", "pyarrow", "numpy"]
 
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
@@ -33,7 +33,6 @@ SIGNALS: tuple[str, ...] = (
     "multihop",
     "mixed",
 )
-OUTPUTS: tuple[str, ...] = ("auto", "pandas", "polars", "pyarrow", "numpy")
 
 ORDER_TYPES = ("express", "standard", "pickup", "economy")
 _EXPRESS, _STANDARD, _PICKUP, _ECONOMY = 0, 1, 2, 3
@@ -63,23 +62,6 @@ _RELATIONSHIPS = [
 
 
 # --------------------------------------------------------------------- output
-def _resolve_output(output: str) -> str:
-    if output not in OUTPUTS:
-        raise ValueError(f"output must be one of {list(OUTPUTS)}, got {output!r}.")
-    if output == "auto":
-        return "pandas" if importlib.util.find_spec("pandas") is not None else "numpy"
-    _require(output)
-    return output
-
-
-def _require(library: str) -> None:
-    if library != "numpy" and importlib.util.find_spec(library) is None:
-        raise ImportError(
-            f"output={library!r} requires {library}, which is not installed. "
-            f"Install it with `pip install {library}` or choose another output."
-        )
-
-
 def _to_frame(columns: Columns, output: str) -> Any:
     """Convert a table held as ``{column: 1-D array}`` to the requested format."""
     if output == "numpy":
@@ -1146,7 +1128,7 @@ def make_relational_classification(
         missing_rate=missing_rate,
         orphan_rate=orphan_rate,
     )
-    resolved = _resolve_output(output)
+    resolved = resolve_output(output)
     generated = _generate(cfg, random_state)
     database, X, y = _finish(generated, cfg, resolved)
     if return_rule:
@@ -1321,7 +1303,7 @@ def make_relational_regression(
         missing_rate=missing_rate,
         orphan_rate=orphan_rate,
     )
-    resolved = _resolve_output(output)
+    resolved = resolve_output(output)
     generated = _generate(cfg, random_state)
     database, X, y = _finish(generated, cfg, resolved)
     if return_rule:

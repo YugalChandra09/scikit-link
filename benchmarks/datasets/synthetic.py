@@ -35,17 +35,9 @@ _REFERENCE = (
 
 
 def _export(database: Database) -> dict[str, pd.DataFrame]:
-    """Read the generated tables back as pandas frames.
-
-    ``sklink.Database`` has no public accessor for its tables yet, so this uses
-    the internal export also used by ``Database.with_tables``. It is the only
-    private sklink call of the harness; replace it once a public one exists.
-    """
-    import pandas as pd
-
+    """Read the generated tables back as pandas frames."""
     return {
-        name: pd.DataFrame(database._export_table(name))
-        for name in database.table_names
+        name: database.table(name, output="pandas") for name in database.table_names
     }
 
 

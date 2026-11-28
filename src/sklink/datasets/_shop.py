@@ -11,11 +11,10 @@ from numpy.typing import NDArray
 
 from sklink.datasets._synthetic import (
     Columns,
-    Output,
     _build_database,
-    _resolve_output,
     _to_population,
 )
+from sklink.utils._output import Output, resolve_output
 
 if TYPE_CHECKING:
     from sklearn.utils import Bunch
@@ -125,7 +124,7 @@ def load_shop(*, output: Output = "auto") -> Bunch:
     # scikit-learn is imported here: importing it loads pandas when installed.
     from sklearn.utils import Bunch
 
-    resolved = _resolve_output(output)
+    resolved = resolve_output(output)
     tables = {name: _read(name) for name in _TABLES}
     target = _read("target")
     database = _build_database(tables, output=resolved, with_time=False, orphans=False)
