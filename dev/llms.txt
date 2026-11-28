@@ -1,0 +1,71 @@
+# Getting started with scikit-link
+
+> Machine learning on multiple related tables, with the scikit-learn API.
+
+## Table of Contents
+
+### Getting started
+
+- [Install scikit-link](/dev/getting-started/installation.md): Install the development version of scikit-link, choose the table format you use, and check the installation.
+- [Quickstart: fit two models on related tables](/dev/getting-started/quickstart.md): Fit a pipeline and a relational decision tree on the shop dataset, then inspect the tree's first split.
+- [Core concepts of relational machine learning](/dev/getting-started/concepts.md): The ideas behind scikit-link: the Database, the entity table, X with one row per sample, relationships, canonical expression names and cutoffs.
+- [Choose a tutorial](/dev/tutorials.md): Choose a path from related tables to a scikit-learn pipeline or relational model, then validate, explain and deploy it.
+
+### Build a model
+
+- [Describe your database: tables, keys and relationships](/dev/tutorials/describe-your-database.md): Build a scikit-link Database from pandas, Polars, PyArrow or Parquet: primary keys, relationships, column types, exclusions, orphans and validation.
+- [Relational features for any scikit-learn model](/dev/tutorials/relational-features.md): Turn related tables into features for any scikit-learn model with RelationalFeaturizer: depth, primitives, conditional aggregates and catalog control.
+- [Relational decision trees in Python](/dev/tutorials/relational-decision-trees.md): Fit relational decision trees that learn conditions on related tables: choose split conditions, handle missing values and read the fitted rules.
+- [Relational random forests in Python](/dev/tutorials/relational-random-forests.md): Relational random forests for classification and regression: out-of-bag score, max_features, parallel training and grouped feature importances.
+
+### Evaluate and interpret
+
+- [Model selection and hyperparameter search](/dev/tutorials/model-selection.md): Tune relational models with GridSearchCV and cross_validate, choose a splitter, and use pipelines and scikit-learn meta-estimators with scikit-link.
+- [Time, cutoffs and temporal cross-validation](/dev/tutorials/time-and-cutoffs.md): Predict at a point in time: declare time columns, pass a cutoff per sample, use windows such as the last 30 days, and validate with TemporalCutoffSplit.
+- [Inspect and explain relational models](/dev/tutorials/inspect-and-explain.md): Read fitted relational trees and forests: export rules as text or JSON, explain single predictions and group importances by table or primitive.
+
+### Deploy and extend
+
+- [Save, load and deploy relational models](/dev/tutorials/save-and-deploy.md): Save a fitted relational model without its database rows, then load it with pickle and attach the tables used for prediction.
+- [Custom primitives and expressions](/dev/tutorials/custom-primitives.md): Extend scikit-link with your own aggregation primitive, written as a NumPy kernel, and read, build and validate expressions from their canonical names.
+
+### Cookbook
+
+- [Cookbook: short recipes for related tables](/dev/cookbook.md): Short, runnable scikit-link recipes for loading relational data, building pipelines, evaluating and tuning models and interpreting what they learned.
+- [Cookbook: loading relational data](/dev/cookbook/loading-data.md): Recipes to build a scikit-link Database from CSV files, a SQL database, NumPy arrays without pandas, Parquet folders and Polars, and to keep extra columns in X.
+- [Cookbook: pipelines and meta-estimators with related tables](/dev/cookbook/pipelines.md): Recipes for scikit-link in scikit-learn pipelines: native categorical features, missing values, calibration, bagging, stacking and imbalanced classes.
+- [Cookbook: evaluation and tuning](/dev/cookbook/evaluation.md): Recipes to evaluate relational models: cross-validation, grouped and temporal splits, hyperparameter search and fair comparisons with flattened features.
+- [Cookbook: interpreting relational models](/dev/cookbook/interpretation.md): Recipes to read relational models: importances as a DataFrame, the tables a model needs, top featurizer columns, batch explanations and rules as JSON.
+
+### Guides
+
+- [Migrate from Featuretools to scikit-link](/dev/guides/migrate-from-featuretools.md): Move Featuretools code to scikit-link: EntitySet to Database, dfs to RelationalFeaturizer, where primitives, cutoff times, windows and saved features.
+
+### API reference
+
+- [API reference](/dev/api.md): Every public class and function of scikit-link, grouped by what you use it for, with links to the reference generated from docstrings.
+- [sklink.database](/dev/api/sklink.database.md): API reference of sklink.database. Relational databases: tables, keys, relationships and their schema.
+- [sklink.datasets](/dev/api/sklink.datasets.md): API reference of sklink.datasets. Synthetic relational datasets and a small bundled example database.
+- [sklink.engine](/dev/api/sklink.engine.md): API reference of sklink.engine. Evaluation of expressions on a database: the only layer that reads data.
+- [sklink.ensemble](/dev/api/sklink.ensemble.md): API reference of sklink.ensemble. Random forests of relational decision trees.
+- [sklink.exceptions](/dev/api/sklink.exceptions.md): API reference of sklink.exceptions. Exceptions and warnings raised by scikit-link.
+- [sklink.expressions](/dev/api/sklink.expressions.md): API reference of sklink.expressions. Expressions: the shared language of relational features.
+- [sklink.feature_extraction](/dev/api/sklink.feature_extraction.md): API reference of sklink.feature_extraction. Turn relational data into flat feature matrices for any estimator.
+- [sklink.inspection](/dev/api/sklink.inspection.md): API reference of sklink.inspection. Read what a relational model learned, in terms of tables and columns.
+- [sklink](/dev/api/sklink.md): API reference of sklink. Relational machine learning on multi-table data, compatible with scikit-learn.
+- [sklink.model_selection](/dev/api/sklink.model_selection.md): API reference of sklink.model_selection. Validation tools for relational data.
+- [sklink.plotting](/dev/api/sklink.plotting.md): API reference of sklink.plotting. Figures that show what a relational model reads, learns and predicts.
+- [sklink.primitives](/dev/api/sklink.primitives.md): API reference of sklink.primitives. Aggregation primitives: what an expression computes over related rows.
+- [sklink.tree](/dev/api/sklink.tree.md): API reference of sklink.tree. Decision trees that ask about aggregates of related tables.
+- [sklink.utils.estimator_checks](/dev/api/sklink.utils.estimator_checks.md): API reference of sklink.utils.estimator_checks. Checks that every relational estimator must pass.
+- [sklink.utils](/dev/api/sklink.utils.md): API reference of sklink.utils. Validation helpers and reusable checks for relational estimators.
+- [sklink.utils.validation](/dev/api/sklink.utils.validation.md): API reference of sklink.utils.validation. Validation of the population table ``X`` and of the ``database`` parameter.
+
+### Development
+
+- [Contributing](/dev/development/contributing.md): Set up scikit-link for development, choose checks for your change, and preview the documentation locally.
+- [Visual identity](/dev/development/visual-identity.md): Use the Atlas latente artwork, color roles, page layouts and components in the scikit-link website, documentation, diagrams and plots.
+
+### Other
+
+- [Release notes](/dev/release-notes.md): Changes in each version of scikit-link.
