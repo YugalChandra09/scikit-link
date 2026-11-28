@@ -27,6 +27,7 @@ Then choose the example that matches your model.
 - [Model selection](./model-selection) shows how to choose a splitter and tune a model. Group by customer when you need to test on customers the model has never seen.
 - [Time and cutoffs](./time-and-cutoffs) is for predictions made **as of a date**. Use it when later orders exist in the database but would have been unknown at prediction time.
 - [Inspect a fitted model](./inspect-and-explain) to find which columns it reads, trace one prediction and export its rules.
+- [Plot a model](./plotting) to draw the schema it reads, the fitted tree or forest, one prediction and temporal splits.
 
 ## Deploy and extend {#advanced}
 

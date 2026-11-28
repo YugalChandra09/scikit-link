@@ -6,10 +6,15 @@ temporary working directory. A ```text block that directly follows an
 what the previous Python block prints; the check
 fails when it differs. ``<!-- skip -->`` on the line before a block skips it.
 
+An SVG that the examples save into the working directory is a figure of the
+page when the page shows ``./figures/<the same name>``: the check fails when
+the saved figure differs from that file, ignoring the random element ids, and
+``--update`` rewrites it.
+
 Usage:
     python docs/scripts/check_examples.py              # check every page
     python docs/scripts/check_examples.py PAGE...      # check some pages
-    python docs/scripts/check_examples.py --update     # rewrite output blocks
+    python docs/scripts/check_examples.py --update     # rewrite outputs and figures
 """
 
 import argparse
@@ -30,6 +35,9 @@ SKIPPED_DIRS = {"api", "node_modules", ".vitepress"}
 FENCE = re.compile(r"^```(\w+)?([^\n]*)\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 OUTPUT_MARK = "<!-- output -->"
 SKIP_MARK = "<!-- skip -->"
+FIGURE = re.compile(r"\./figures/([\w.-]+\.svg)")
+# Displays give each figure a random id, so two drawings of the same figure differ.
+RANDOM_ID = re.compile(r"skl-[0-9a-f]+")
 
 
 def pages(arguments: list[str]) -> list[Path]:
@@ -50,6 +58,29 @@ def previous_line(text: str, position: int) -> str:
 
 def normalize(output: str) -> str:
     return "\n".join(line.rstrip() for line in output.strip("\n").splitlines())
+
+
+def check_figures(page: Path, text: str, directory: Path, update: bool) -> list[str]:
+    """Compare the figures the examples saved with those the page shows."""
+    failures: list[str] = []
+    for name in sorted(set(FIGURE.findall(text))):
+        saved, shown = directory / name, page.parent / "figures" / name
+        if not saved.exists():
+            continue  # a figure drawn by hand, not by the examples
+        drawn = saved.read_text(encoding="utf-8")
+        current = shown.read_text(encoding="utf-8") if shown.exists() else None
+        if current is not None and RANDOM_ID.sub("", current) == RANDOM_ID.sub(
+            "", drawn
+        ):
+            continue
+        if update:
+            shown.parent.mkdir(exist_ok=True)
+            shown.write_text(drawn, encoding="utf-8", newline="\n")
+        else:
+            failures.append(
+                f"{page.name}: figures/{name} differs from what the examples draw"
+            )
+    return failures
 
 
 def run_page(page: Path, update: bool) -> list[str]:
@@ -99,6 +130,7 @@ def run_page(page: Path, update: bool) -> list[str]:
                             f"--- printed\n{normalize(printed)}"
                         )
                 printed = None
+        failures += check_figures(page, text, Path(directory), update)
     for start, end, new in reversed(replacements):
         text = text[:start] + new + text[end:]
     if replacements:

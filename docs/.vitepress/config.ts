@@ -71,6 +71,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Model selection', link: '/tutorials/model-selection' },
       { text: 'Time and cutoffs', link: '/tutorials/time-and-cutoffs' },
       { text: 'Explain a prediction', link: '/tutorials/inspect-and-explain' },
+      { text: 'Plot a model', link: '/tutorials/plotting' },
     ],
   },
   {

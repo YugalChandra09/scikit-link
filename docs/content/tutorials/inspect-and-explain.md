@@ -212,8 +212,10 @@ import customerPath from './figures/customer-path.svg?url'
 
 <a :href="customerPath"><img :src="customerPath" alt="Three split decisions lead the first customer right, right, then left to class 1."></a>
 
-To generate this view in a notebook or export it:
+To generate this view in a notebook or export it, as with the other figures of
+[Plot a model](./plotting):
 
+<!-- skip -->
 ```python
 from sklink.plotting import ExplanationDisplay
 
