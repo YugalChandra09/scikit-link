@@ -9,7 +9,7 @@ import json
 
 import numpy as np
 
-from sklink import Database, Schema
+from sklink import Database
 from sklink.expressions import expression_from_dict, parse
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import export_tables  # noqa: PLC2701
@@ -134,9 +134,3 @@ def test_hostile_names_match_the_oracle_and_round_trip(oracle, expected):
 
 def _quote(label):
     return "'" + label.replace("\\", "\\\\").replace("'", "\\'") + "'"
-
-
-def test_hostile_schema_round_trips_through_json():
-    """A-ENG-9, DB-08: the schema of hostile names survives JSON unchanged."""
-    db = hostile_db()
-    assert Schema.from_json(db.schema.to_json()) == db.schema

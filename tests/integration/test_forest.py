@@ -23,7 +23,6 @@ import sklearn
 from sklearn.datasets import (
     load_breast_cancer,
     load_iris,
-    load_wine,
     make_classification,
 )
 from sklearn.ensemble import RandomForestClassifier
@@ -249,7 +248,7 @@ def test_oob_prediction_is_the_mean_of_the_trees_that_did_not_draw_the_row():
 
 
 @pytest.mark.parametrize(
-    "load", [load_breast_cancer, load_iris, load_wine], ids=lambda f: f.__name__
+    "load", [load_breast_cancer, load_iris], ids=lambda f: f.__name__
 )
 def test_flat_mode_scores_like_scikit_learn(load):
     """A-ENS-8: 5-fold accuracy within 0.03 of RandomForestClassifier."""

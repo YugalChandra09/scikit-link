@@ -76,23 +76,32 @@ def temporal_population():
     return X
 
 
-@pytest.mark.parametrize("cls", ESTIMATORS, ids=lambda c: c.__name__)
+UNTIMED = {
+    # order_items hang from timed orders: the items of an order placed after
+    # the cutoff are invisible too.
+    "timed-parent": ({"orders": "ordered_at"}, None),
+    # orders have no time column and are reached directly.
+    "untimed-parent": ({"order_items": "added_at"}, "['orders']"),
+    "entity-only": ({"customers": "signup_at"}, "['order_items', 'orders']"),
+}
+
+
+# Which tables are reported is decided by code shared by every estimator, so
+# all the cases run on the forest (the deepest fit) and one on the others.
 @pytest.mark.parametrize(
-    ("time_columns", "untimed"),
-    [
-        # order_items hang from timed orders: the items of an order placed
-        # after the cutoff are invisible too.
-        ({"orders": "ordered_at"}, None),
-        # orders have no time column and are reached directly.
-        ({"order_items": "added_at"}, "['orders']"),
-        ({"customers": "signup_at"}, "['order_items', 'orders']"),
+    ("cls", "case"),
+    [(RelationalRandomForestClassifier, case) for case in UNTIMED]
+    + [
+        (cls, "untimed-parent")
+        for cls in ESTIMATORS
+        if cls is not RelationalRandomForestClassifier
     ],
-    ids=["timed-parent", "untimed-parent", "entity-only"],
+    ids=lambda v: v if isinstance(v, str) else v.__name__,
 )
-def test_untimed_tables_warning_names_unfiltered_tables_only(
-    cls, time_columns, untimed
-):
-    """TIME-05: only tables that the cutoff does not filter are reported."""
+def test_untimed_tables_warning_names_unfiltered_tables_only(cls, case):
+    """TIME-05: only tables that the cutoff does not filter are reported, once,
+    and attributed to the caller."""
+    time_columns, untimed = UNTIMED[case]
     database = Database(
         make_shop_tables(with_time=True), **SHOP_OPTIONS, time_columns=time_columns
     )

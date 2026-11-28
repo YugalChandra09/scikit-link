@@ -52,13 +52,14 @@ SHOP = make_shop_db()
 TEMPORAL = make_temporal_db()
 
 # Key and time columns by position: X is a NumPy array, so these run without
-# pandas or Polars too.
+# pandas or Polars too. The four tree and forest entries are a half fraction of
+# tree/forest x classifier/regressor x static/temporal: every pair of those
+# dimensions appears once, and the temporal ones put ``time`` before and after
+# ``key``. A static configuration of a temporal entry adds nothing beyond that,
+# since ``check_static_database`` refits each temporal entry in static mode.
 RELATIONAL_ESTIMATORS = [
     RelationalFeaturizer(SHOP, entity="customers", key=0),
     RelationalFeaturizer(TEMPORAL, entity="customers", key=1, time=0, windows=["30d"]),
-    RelationalDecisionTreeClassifier(
-        SHOP, entity="customers", key=0, max_depth=3, random_state=0
-    ),
     RelationalDecisionTreeRegressor(
         SHOP, entity="customers", key=0, max_depth=3, random_state=0
     ),
@@ -67,9 +68,6 @@ RELATIONAL_ESTIMATORS = [
     ),
     RelationalRandomForestClassifier(
         SHOP, entity="customers", key=0, n_estimators=3, random_state=0
-    ),
-    RelationalRandomForestRegressor(
-        SHOP, entity="customers", key=0, n_estimators=3, max_depth=3, random_state=0
     ),
     RelationalRandomForestRegressor(
         TEMPORAL,

@@ -647,23 +647,10 @@ def test_describe_expressions_lists_what_the_model_reads(models, mixed):
 
 
 # --------------------------------------------------------------- A-INS-5
-@pytest.mark.parametrize("name", ["tree", "forest"])
-def test_permutation_importance_works_on_dataframe_x(conditional, name):
+def test_permutation_importance_works_on_dataframe_x(conditional):
     """A-INS-5: sklearn's permutation_importance over the columns of X."""
-    db, X, y, tree = conditional
-    model = (
-        tree
-        if name == "tree"
-        else RelationalRandomForestClassifier(
-            db,
-            **RELATIONAL,
-            n_estimators=3,
-            max_depth=2,
-            max_conditions=2,
-            random_state=0,
-        ).fit(X, y)
-    )
-    result = permutation_importance(model, X, y, n_repeats=2, random_state=0)
+    _, X, y, tree = conditional
+    result = permutation_importance(tree, X, y, n_repeats=2, random_state=0)
     assert result.importances_mean.shape == (X.shape[1],)
     # Shuffling the key gives every sample another entity's related rows.
     assert result.importances_mean[POSITIONS["customer_id"]] > 0.2

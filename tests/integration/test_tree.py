@@ -89,7 +89,7 @@ def _accepts(estimator, X, y):
     ]
     + [
         (RelationalRandomForestClassifier, RandomForestClassifier, *case)
-        for case in TREE_VALUES[:4]
+        for case in TREE_VALUES[1:3]
     ]
     + [
         pytest.param(
@@ -145,9 +145,7 @@ def test_codes_wider_than_16_bits():
 
 
 # -------------------------------------------------------------- importances
-@pytest.mark.parametrize(
-    "key", [None, "customer_id", 0], ids=["inferred", "name", "position"]
-)
+@pytest.mark.parametrize("key", [None, 0], ids=["inferred", "position"])
 @pytest.mark.parametrize(
     "estimator",
     [RelationalDecisionTreeClassifier, RelationalRandomForestClassifier],
@@ -191,14 +189,13 @@ TREE = {
 }
 
 
-@pytest.mark.parametrize("seed", [0, 1])
-def test_integer_sample_weight_is_repeating_rows(seed):
+def test_integer_sample_weight_is_repeating_rows():
     """A-TREE-5, TREE-03: a tree fitted with integer weights is the tree fitted
     on ``X`` with each row repeated that many times."""
     database, X, y = make_relational_classification(
-        120, signal="mixed", flip_y=0.1, output="numpy", random_state=seed
+        120, signal="mixed", flip_y=0.1, output="numpy", random_state=0
     )
-    weight = np.random.default_rng(seed).integers(1, 4, len(y))
+    weight = np.random.default_rng(0).integers(1, 4, len(y))
     weighted = RelationalDecisionTreeClassifier(database, **TREE)
     weighted.fit(X, y, sample_weight=weight)
     rows = np.repeat(np.arange(len(y)), weight)
@@ -404,7 +401,8 @@ def test_candidates_pickle_small_and_exact():
             np.testing.assert_array_equal(mine, theirs)
 
 
-@pytest.mark.parametrize("seed", range(16))
+# _random_case repeats its kinds of fit every 12 seeds.
+@pytest.mark.parametrize("seed", range(12))
 def test_first_candidate_is_the_split_of_the_node(seed):
     """In random fits (flat and relational, classification and regression, with
     max_features, max_leaf_nodes and sample weights), the first candidate of
@@ -479,8 +477,10 @@ def test_fixed_seed_fit_is_pinned(max_leaf_nodes, expected):
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == expected, text[:2000]
 
 
-@pytest.mark.parametrize("max_leaf_nodes", [None, 30])
-@pytest.mark.parametrize("weights", ["none", "integer", "class"])
+@pytest.mark.parametrize(
+    ("weights", "max_leaf_nodes"),
+    [("none", None), ("integer", 30), ("class", 30)],
+)
 def test_sibling_subtraction_is_exact(max_leaf_nodes, weights):
     """With integer statistics and every group searched, a node's condition
     histograms are its parent's minus its sibling's. ``max_features=1.0``

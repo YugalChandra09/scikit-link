@@ -181,7 +181,6 @@ def pages(tmp_path_factory):
         "tree-multiclass": TreeDisplay.from_estimator(multiclass, X3),
         "regressor": TreeDisplay.from_estimator(regressor, X, max_depth=None),
         "explanation": ExplanationDisplay.from_estimator(tree, X, sample=1),
-        "explanation-forest": ExplanationDisplay.from_estimator(forest, X),
         "importance": ImportanceDisplay.from_estimator(forest),
         "forest": ForestDisplay.from_estimator(forest, X, y, X_test=X, y_test=y),
         "forest-bare": ForestDisplay.from_estimator(forest),
@@ -273,22 +272,23 @@ def fill(page, selector):
     "name",
     [
         "schema",
-        "schema-wide",
         "tree",
-        "tree-multiclass",
-        "regressor",
         "explanation",
-        "explanation-forest",
         "importance",
-        *FLAT,
+        "forest",
+        "search",
+        "cutoff",
+        *(["live"] if HAS_CALLBACKS else []),
     ],
 )
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_figures_load_without_errors_in_both_color_schemes(
     browser, pages, name, scheme
 ):
-    """Every figure runs its script without errors and follows the system color
-    scheme."""
+    """A figure of each kind runs its script without errors and follows the
+    system color scheme. The script and the palette are shared by every
+    figure and branch only on the kind; the other figures are checked for
+    script errors by the layout tests below."""
     page, errors = open_page(browser, pages[name], scheme)
     assert errors == []
     assert page.locator(".skl.js").count() == 1
@@ -431,7 +431,7 @@ def test_hovering_a_sankey_node_highlights_its_flows(browser, pages):
     page.close()
 
 
-def test_host_and_explicit_themes_take_precedence(browser, pages, tmp_path):
+def test_host_and_explicit_themes_take_precedence(browser, pages):
     """A JupyterLab dark theme wins over a light system scheme, and an explicit
     theme wins over both."""
     page, _ = open_page(browser, pages["tree"], "light")

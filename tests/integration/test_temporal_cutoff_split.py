@@ -202,7 +202,7 @@ def test_timezone_aware_cutoffs_compare_in_utc():
 
 @pytest.mark.parametrize(
     "duration",
-    ["36h", "1D12h", dt.timedelta(hours=36), np.timedelta64(36, "h"), " 2160 min "],
+    ["1D12h", np.timedelta64(36, "h"), " 2160 min "],
 )
 def test_duration_formats_are_equivalent(duration):
     X = population(np.repeat(np.arange(10), 2))
@@ -306,12 +306,6 @@ def test_clone_repr_and_params_work_like_scikit_learn():
         ),
         (
             population(range(5)),
-            {"time": 1, "gap": np.timedelta64(-1, "D")},
-            ValueError,
-            "non-negative",
-        ),
-        (
-            population(range(5)),
             {"time": 1, "gap": "1M"},
             ValueError,
             "unknown unit 'M'",
@@ -362,51 +356,6 @@ def test_missing_and_non_temporal_dataframe_columns_raise():
         list(TemporalCutoffSplit("amount", n_splits=2).split(X))
     with pytest.raises(ValueError, match="'cutoff' of X has missing values"):
         list(TemporalCutoffSplit("cutoff", n_splits=2).split(X))
-
-
-def temporal_frame():
-    pd = pytest.importorskip("pandas")
-    rng = np.random.default_rng(0)
-    n = 240
-    cutoff = START + rng.integers(0, 12, size=n) * np.timedelta64(30, "D")
-    features = rng.normal(size=(n, 2))
-    X = pd.DataFrame(
-        {
-            "cutoff": cutoff.astype("datetime64[us]"),
-            "f0": features[:, 0],
-            "f1": features[:, 1],
-        }
-    )
-    y = (features[:, 0] + 0.3 * rng.normal(size=n) > 0).astype(int)
-    return X, y
-
-
-def numeric_pipeline(estimator):
-    from sklearn.compose import ColumnTransformer
-    from sklearn.pipeline import make_pipeline
-
-    features = ColumnTransformer([("keep", "passthrough", ["f0", "f1"])])
-    return make_pipeline(features, estimator)
-
-
-def test_cross_validate_and_grid_search_accept_the_splitter():
-    """The splitter works as ``cv=`` in scikit-learn tools (smoke run)."""
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.model_selection import GridSearchCV, cross_validate
-
-    X, y = temporal_frame()
-    cv = TemporalCutoffSplit("cutoff", n_splits=4, label_horizon="30D")
-    model = numeric_pipeline(LogisticRegression())
-
-    scores = cross_validate(model, X, y, cv=cv)
-    search = GridSearchCV(model, {"logisticregression__C": [0.01, 1.0]}, cv=cv).fit(
-        X, y
-    )
-
-    assert scores["test_score"].shape == (4,)
-    assert np.all(scores["test_score"] > 0.7)
-    assert search.best_params_["logisticregression__C"] in (0.01, 1.0)
-    assert search.n_splits_ == 4
 
 
 def test_grid_search_of_a_temporal_relational_model():

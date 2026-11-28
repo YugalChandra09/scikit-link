@@ -206,10 +206,17 @@ def test_forest_regressor_scores_r2(data):
 
 
 def test_forest_in_a_pipeline_and_wrong_training_data(forest, data):
-    _, X, _, y, _ = data
-    pipeline = Pipeline([("forest", forest)])
-    display = ForestDisplay.from_estimator(pipeline, X, y, top=3)
+    """A pipeline is unwrapped to its forest, and the steps before it transform
+    the training and test data before they are scored."""
+    from sklearn.preprocessing import FunctionTransformer
+
+    _, X, X_test, y, y_test = data
+    pipeline = Pipeline([("same", FunctionTransformer()), ("forest", forest)])
+    display = ForestDisplay.from_estimator(
+        pipeline, X, y, X_test=X_test, y_test=y_test, top=3
+    )
     assert display.scores["oob"][-1] == pytest.approx(forest.oob_score_)
+    assert display.scores["test"][-1] == pytest.approx(pipeline.score(X_test, y_test))
     assert len([g for g in parse(display).iter(f"{SVG}g") if "row" in classes(g)]) == 3
     with pytest.raises(ValueError, match="training data of the forest"):
         ForestDisplay.from_estimator(forest, X[:20], y[:20])  # rows, any table
@@ -293,10 +300,14 @@ def test_search_reads_quoted_names_and_near_ties():
 
 
 def test_search_without_any_decrease_draws_a_plain_axis():
+    """Without any decrease the axis reads one ``0``; two decreases equal up to
+    float rounding are a tie too."""
     display = SearchDisplay(_one_node(("x", 0.0), ("y", 0.0)))
     labels = [t.text for t in parse(display).iter(f"{SVG}text") if "lbl" in classes(t)]
     assert labels.count("0") == 1
     assert "A tie" in display.to_text()
+    rounded = SearchDisplay(_one_node(("x", 0.1 + 0.2), ("y", 0.3)))
+    assert "A tie" in rounded.to_text()
 
 
 def test_search_of_another_node_and_its_errors(tree, forest, data):
@@ -644,22 +655,18 @@ def test_live_fit_before_any_fit_and_its_errors():
 
 
 @needs_callbacks
-@pytest.mark.parametrize("wrapper", ["pipeline", "search"])
-def test_live_fit_inside_a_pipeline_or_a_search(data, wrapper):
+def test_live_fit_inside_a_pipeline(data):
     """A Pipeline or a search merges the forest's task tree into its own, so
     the forest's root task has a parent there; LiveFit still follows the
-    forest's own trees and reads it when it ends."""
-    from sklearn.model_selection import GridSearchCV
-
+    forest's own trees, with their out-of-bag scores, and reads it when it
+    ends. Searches take the same path: see
+    test_live_fit_follows_one_fit_at_a_time."""
     db, X, _, y, _ = data
     live = LiveFit(output="none")
     forest = RelationalRandomForestClassifier(
         db, **RELATIONAL, n_estimators=4, max_depth=2, random_state=0
     ).set_callbacks(live)
-    if wrapper == "pipeline":
-        Pipeline([("forest", forest)]).fit(X, y)
-    else:
-        GridSearchCV(forest, {"max_depth": [2]}, cv=2).fit(X, y)
+    Pipeline([("forest", forest)]).fit(X, y)
     record = live.record_
     assert record["status"] == "finished"
     assert record["unit"] == "tree"
@@ -764,15 +771,6 @@ def test_forest_with_many_trees_of_one_size_stays_in_its_panel():
     assert "300/300" in texts(root)
 
 
-def test_forest_in_a_pipeline_with_a_transformer(forest, data):
-    from sklearn.preprocessing import FunctionTransformer
-
-    _, X, X_test, y, y_test = data
-    pipeline = Pipeline([("same", FunctionTransformer()), ("forest", forest)])
-    display = ForestDisplay.from_estimator(pipeline, X, y, X_test=X_test, y_test=y_test)
-    assert display.scores["test"][-1] == pytest.approx(pipeline.score(X_test, y_test))
-
-
 def test_forest_text_of_a_flat_curve_and_of_many_expressions():
     """A score the last trees barely move reads as less than a point, not as
     "+0.0 points"; expressions past ``top`` are summed up in one line."""
@@ -802,11 +800,6 @@ def test_forest_text_of_a_flat_curve_and_of_many_expressions():
     assert "+9 more expressions, asked by as many trees or fewer" in texts(
         parse(display)
     )
-
-
-def test_search_of_two_equal_float_decreases_is_a_tie():
-    display = SearchDisplay(_one_node(("x", 0.1 + 0.2), ("y", 0.3)))
-    assert "A tie" in display.to_text()
 
 
 def test_cutoff_split_keeps_nanosecond_cutoffs():

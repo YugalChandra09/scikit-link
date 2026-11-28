@@ -41,12 +41,8 @@ needs_callbacks = pytest.mark.skipif(
     not HAS_CALLBACKS, reason="callbacks are new in scikit-learn 1.9"
 )
 ENTITY = {"entity": "customers", "key": 0}
-ESTIMATORS = (
-    RelationalDecisionTreeClassifier,
-    RelationalDecisionTreeRegressor,
-    RelationalRandomForestClassifier,
-    RelationalRandomForestRegressor,
-)
+# Classifiers and regressors share how they handle callbacks: one tree, one forest.
+ESTIMATORS = (RelationalDecisionTreeClassifier, RelationalRandomForestRegressor)
 
 
 class Recorder:

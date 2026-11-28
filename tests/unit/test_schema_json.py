@@ -86,7 +86,8 @@ def test_schema_json_round_trip(schema):
     """Justification (persistent-format): ``Schema.to_json`` is stored with
     fitted models and checked again on rebind; ``None`` primary keys, composite
     and named relationships, excluded columns and unusual names never appear
-    together in the example databases. Covers U-DB-1."""
+    together in the example databases. Covers U-DB-1 and DB-08 (arbitrary
+    table and column names)."""
     text = schema.to_json()
     restored = Schema.from_json(text)
     assert restored == schema

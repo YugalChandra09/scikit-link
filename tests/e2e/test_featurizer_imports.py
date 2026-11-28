@@ -6,8 +6,6 @@ Checked in a fresh process, because this one already has them loaded.
 import subprocess
 import sys
 
-import pytest
-
 TABLE_LIBRARIES = ["pandas", "polars", "pyarrow"]
 
 
@@ -24,21 +22,21 @@ def loaded_after_import(modules, candidates):
     return result.stdout.strip()
 
 
-@pytest.mark.parametrize(
-    "module",
-    [
-        "sklink",
-        "sklink.database",
-        "sklink.datasets",
-        "sklink.engine",
-        "sklink.expressions",
-        "sklink.primitives",
-    ],
-)
-def test_core_imports_load_no_table_library(module):
+CORE_MODULES = [
+    "sklink",
+    "sklink.database",
+    "sklink.datasets",
+    "sklink.engine",
+    "sklink.expressions",
+    "sklink.primitives",
+]
+
+
+def test_core_imports_load_no_table_library():
     """A-CMP-2 (DB-21, API-05): the package and its sklearn-free core import
-    neither pandas, Polars nor PyArrow."""
-    assert loaded_after_import([module], TABLE_LIBRARIES) == "[]"
+    neither pandas, Polars nor PyArrow. One interpreter imports them all: any
+    of them loading a library shows in the union."""
+    assert loaded_after_import(CORE_MODULES, TABLE_LIBRARIES) == "[]"
 
 
 def test_estimators_and_checks_load_no_polars_and_no_test_framework():

@@ -2,13 +2,20 @@
 
 A-FE-2, A-TREE-3, A-ENS-2 (first half) and SK-13: with ``database=None`` an
 estimator is a plain tabular estimator and passes the whole ``check_estimator``
-suite, with metadata routing enabled and disabled (SK-09). A new estimator is
-added to ``FLAT_ESTIMATORS``; ``test_every_public_estimator_is_registered``
-fails until it is.
+suite. SK-09: the checks that pass metadata (``sample_weight``) also run with
+metadata routing enabled, and a meta-estimator routes ``sample_weight`` to the
+estimators that request it. The other checks pass no metadata, and sklink does
+not read the routing setting, so running them twice would test nothing new.
+A new estimator is added to ``FLAT_ESTIMATORS``;
+``test_every_public_estimator_is_registered`` fails until it is.
 """
 
+import functools
+
+import numpy as np
 import pytest
 import sklearn
+from sklearn.model_selection import KFold, cross_validate
 from sklearn.utils.estimator_checks import (
     check_sample_weight_equivalence_on_dense_data,
     parametrize_with_checks,
@@ -52,15 +59,79 @@ EXPECTED_FAILED_CHECKS: dict[type, dict[str, str]] = {
 }
 
 
-@pytest.mark.parametrize("routing", [False, True], ids=["routing-off", "routing-on"])
-@parametrize_with_checks(
+_MARK = parametrize_with_checks(
     FLAT_ESTIMATORS,
     expected_failed_checks=lambda est: EXPECTED_FAILED_CHECKS.get(type(est), {}),
-)
-def test_sklearn_compatible_estimator(estimator, check, routing):
-    """A-FE-2, SK-13, SK-09: the full suite, no expected failures."""
-    with sklearn.config_context(enable_metadata_routing=routing):
+).mark
+# scikit-learn 1.8 passes the cases as a generator: read it once and build both
+# parametrizations from the list.
+_ARGNAMES, _CASES, _IDS = _MARK.args[0], list(_MARK.args[1]), _MARK.kwargs["ids"]
+
+
+def _check_name(case):
+    check = case.values[1] if hasattr(case, "values") else case[1]
+    while isinstance(check, functools.partial):
+        check = check.func
+    return check.__name__
+
+
+_ROUTED = [case for case in _CASES if "weight" in _check_name(case)]
+
+
+@pytest.mark.parametrize(_ARGNAMES, _CASES, ids=_IDS)
+def test_sklearn_compatible_estimator(estimator, check):
+    """A-FE-2, SK-13: the full suite, no expected failures."""
+    check(estimator)
+
+
+@pytest.mark.parametrize(_ARGNAMES, _ROUTED, ids=_IDS)
+def test_sklearn_weight_checks_with_metadata_routing(estimator, check):
+    """SK-09: the checks that pass ``sample_weight`` also pass with routing on."""
+    with sklearn.config_context(enable_metadata_routing=True):
         check(estimator)
+
+
+@pytest.mark.parametrize(
+    "estimator", FLAT_ESTIMATORS[1:], ids=lambda e: type(e).__name__
+)
+def test_meta_estimator_routes_sample_weight_to_a_requesting_estimator(estimator):
+    """SK-09: with routing on, ``cross_validate`` passes ``sample_weight`` to an
+    estimator that requests it, which fits as when given the weights directly,
+    and refuses weights the estimator did not request."""
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(60, 3))
+    # Noisy labels, so the weights change the fitted model.
+    y = (X[:, 0] + rng.normal(size=60) > 0).astype(int)
+    weights = rng.integers(1, 4, size=60).astype(float)
+    with sklearn.config_context(enable_metadata_routing=True):
+        requested = (
+            sklearn.clone(estimator)
+            .set_fit_request(sample_weight=True)
+            .set_score_request(sample_weight=False)
+        )
+        routed = cross_validate(
+            requested,
+            X,
+            y,
+            cv=KFold(2),
+            params={"sample_weight": weights},
+            return_estimator=True,
+        )
+        with pytest.raises(ValueError, match="sample_weight"):
+            cross_validate(
+                sklearn.clone(estimator),
+                X,
+                y,
+                cv=KFold(2),
+                params={"sample_weight": weights},
+            )
+    train = np.arange(30, 60)  # the first of the two folds trains on the second half
+    direct = sklearn.clone(estimator).fit(
+        X[train], y[train], sample_weight=weights[train]
+    )
+    np.testing.assert_array_equal(routed["estimator"][0].predict(X), direct.predict(X))
+    unweighted = sklearn.clone(estimator).fit(X[train], y[train])
+    assert not np.array_equal(direct.predict(X), unweighted.predict(X))
 
 
 def test_every_public_estimator_is_registered():

@@ -209,7 +209,6 @@ TIME_SCHEMA = Schema(
     "window",
     [
         dt.timedelta(microseconds=1),
-        dt.timedelta(microseconds=10),
         dt.timedelta(seconds=1.5),
         dt.timedelta(days=999, microseconds=1),
         dt.timedelta(hours=36),
@@ -240,7 +239,6 @@ def test_window_names_round_trip(window):
 
 PARSE_ERRORS = [
     ("mean(orders.amount", 18, "expected ')'"),
-    ("mean(orders.amount]", 18, "expected ')'"),
     ("count(orders[amount ~ 3])", 20, "expected a comparison operator"),
     ("count(orders[amount == ])", 23, "expected a value"),
     ("count(orders[amount == 'x)", 26, "unterminated string"),

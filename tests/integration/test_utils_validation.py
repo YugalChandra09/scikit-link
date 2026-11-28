@@ -1,9 +1,13 @@
 """Errors of ``sklink.utils.validation`` reached through ``fit`` (spec 10 §5).
 
-The same table runs on the featurizer, the tree and the forest: validation of
-``X``, ``database``, ``entity``, ``key``, ``time`` and the shared relational
-parameters is common to every estimator. Errors of a single estimator live
-with its other tests.
+Validation of ``X``, ``database``, ``entity``, ``key``, ``time`` and the shared
+relational parameters is common to every estimator (``RelationalMixin``), so the
+whole table runs on the tree, whose ``fit`` the forest also goes through (it
+validates with a tree built from its own parameters). The featurizer and the
+forest run the cases that reach each entry point and each parameter they pass
+on: the shared checks, the database check and their own
+``max_relationship_depth`` check. Errors of a single estimator live with its
+other tests.
 
 U-UT-1 asked for a unit table of the error branches of ``check_relational_X``.
 Every branch is reachable in a few milliseconds through ``fit`` on the small
@@ -143,27 +147,38 @@ CASES = {
 }
 
 
-@pytest.mark.parametrize(
-    "estimator",
-    [
-        RelationalFeaturizer(SHOP, entity="customers", key=0),
-        RelationalDecisionTreeClassifier(SHOP, entity="customers", key=0),
-        RelationalRandomForestRegressor(
-            SHOP, entity="customers", key=0, n_estimators=2
-        ),
-    ],
-    ids=["featurizer", "tree", "forest"],
+# One case per entry point and per parameter the forest passes to its trees.
+WIRING = (
+    "key position out of range",
+    "time is the key",
+    "entity not in the database",
+    "detached database",
+    "bad max_relationship_depth",
+    "bad handle_unknown_entity",
 )
+ESTIMATORS = {
+    "featurizer": RelationalFeaturizer(SHOP, entity="customers", key=0),
+    "tree": RelationalDecisionTreeClassifier(SHOP, entity="customers", key=0),
+    "forest": RelationalRandomForestRegressor(
+        SHOP, entity="customers", key=0, n_estimators=2
+    ),
+}
+
+
 @pytest.mark.parametrize(
-    "case",
+    ("estimator", "case"),
     [
         pytest.param(
+            estimator,
             name,
+            id=f"{estimator}-{name}",
             marks=pytest.mark.skipif(
                 name == "name not in X" and not PANDAS, reason="Needs a DataFrame."
             ),
         )
+        for estimator in ESTIMATORS
         for name in CASES
+        if estimator == "tree" or name in WIRING
     ],
 )
 def test_invalid_population_or_database_names_the_problem(estimator, case):
@@ -171,7 +186,7 @@ def test_invalid_population_or_database_names_the_problem(estimator, case):
     the parameter, table or column, for every estimator alike."""
     params, make_X, error, message = CASES[case]
     X = make_X()
-    estimator = clone(estimator).set_params(**params)
+    estimator = clone(ESTIMATORS[estimator]).set_params(**params)
     with pytest.raises(error, match=message) as info:
         estimator.fit(X, Y[: len(X)])
     assert isinstance(info.value, ValueError | TypeError | RuntimeError)

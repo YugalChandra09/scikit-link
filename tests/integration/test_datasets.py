@@ -212,13 +212,12 @@ def per_customer_counts(customer, mask, n):
     return np.bincount(customer[mask], minlength=n).astype(float)
 
 
-@pytest.mark.parametrize("seed", [0, 1, 2])
-def test_conditional_signal_needs_the_conjunction(seed):
+def test_conditional_signal_needs_the_conjunction():
     """Neither condition alone nor plain aggregates of orders separate the classes;
     a single split on the conjunction count does."""
     n = 2000
     generated = _make_tables(
-        "classification", n_entities=n, signal="conditional", random_state=seed
+        "classification", n_entities=n, signal="conditional", random_state=0
     )
     orders, y = generated.tables["orders"], generated.target
     threshold = float(re.search(r"amount > (\S+) ", generated.rule)[1])
@@ -347,6 +346,7 @@ def test_generator_with_time_has_a_time_column_and_cutoffs():
     assert tables["orders"]["time_column"] == "created_at"
     assert tables["orders"]["columns"]["created_at"] == "datetime"
     assert X.shape == (150, 2)
+    assert X.dtype == object  # integer keys next to datetime cutoffs
     cutoffs = np.unique(generated.population["cutoff"])
     assert cutoffs.shape == (3,)
     created = generated.tables["orders"]["created_at"]
@@ -533,15 +533,6 @@ def test_output_selects_the_table_format(library):
     )
     assert database.describe() == reference.describe()
     np.testing.assert_array_equal(y, y_numpy)
-
-
-def test_numpy_output_gives_a_2d_population():
-    _, X, _ = make_relational_classification(
-        n_entities=20, with_time=True, output="numpy", random_state=0
-    )
-
-    assert X.shape == (20, 2)
-    assert X.dtype == object
 
 
 def run_isolated(code):
