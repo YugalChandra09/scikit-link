@@ -495,6 +495,7 @@ def test_ensembles_predict_the_same_in_chunks_of_rows(chunk_rows):
     last chunk of one, temporal ensembles that also read numeric and
     categorical columns of ``X`` give exactly the same output; unknown keys
     are counted over all the rows."""
+    pytest.importorskip("pandas")  # adds columns to X as a DataFrame
     database, X, y = make_relational_regression(
         60, with_time=True, n_cutoffs=2, random_state=0
     )
