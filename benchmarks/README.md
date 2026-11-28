@@ -206,9 +206,13 @@ submission directory as RelBench expects it.
 
 `benchmarks.leaderboard` runs a whole family (the task list is RelBench's
 `LEADERBOARD_TASKS`) and then checks every folder with RelBench's own checker,
-`relbench.submit.evaluate_submission`. Tasks whose files already exist are
-skipped, so an interrupted run resumes. Run options after the family, such as
-`--n-trials` or `--set`, are passed to `benchmarks.run`:
+`relbench.submit.evaluate_submission`; it exits with status 1 when a task
+failed or a method and seed folder is not validated for the family. Tasks whose
+files already exist for every method and seed are skipped, so an interrupted
+run resumes. `--seeds` defaults to 1 here; the other run options, such as
+`--n-trials`, `--set`, `--out` or `--download`, are passed to `benchmarks.run`
+(results files are merged as usual, so a stored run with other seeds or another
+tuning budget needs another `--out` folder):
 
 ```shell
 uv run --group benchmarks --with relbench python -m benchmarks.leaderboard classification --methods sklink_featurizer_lightgbm --dry-run
@@ -216,8 +220,8 @@ uv run --group benchmarks --with relbench python -m benchmarks.leaderboard class
 uv run --group benchmarks --with relbench python -m relbench.submit benchmarks/predictions/sklink_featurizer_lightgbm/seed0
 ```
 
-The last command scores the folder again and, when a family is complete and
-valid, writes the zip to attach to a submission issue on
+The last command scores the folder again and, for each family that is
+complete and valid, writes the zip to attach to a submission issue on
 `stanford-star/relbench` (method name, link and whether it is in-context are
 entered in the issue form). Families: `classification` (12 tasks) and
 `regression` (9 tasks); recommendation tasks are not supported by the harness.

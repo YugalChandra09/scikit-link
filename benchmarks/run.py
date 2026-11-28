@@ -303,6 +303,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DatasetUnavailableError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    if args.predictions is not None and (
+        spec.split != "official" or data.prediction_columns is None
+    ):
+        print(
+            f"note: {spec.dataset}/{spec.task} has no official prediction table; "
+            "--predictions writes nothing."
+        )
     splits = make_splits(spec, data, config)
 
     path = results_path(args.out, spec.dataset, spec.task)

@@ -543,7 +543,11 @@ def write_predictions(
     folder = predictions_dir(root, method, split.seed)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{spec.dataset}__{spec.task}.csv"
-    table.to_csv(path, index=False)
+    # Written aside and renamed: an interrupted write leaves no partial table
+    # that the resume of benchmarks.leaderboard would take for a finished one.
+    partial = path.with_name(f".{path.name}.partial")
+    table.to_csv(partial, index=False)
+    partial.replace(path)
     return path
 
 
@@ -607,7 +611,11 @@ def run_method(
             f"{spec.metric}={outcome.score:.4f}, fit {outcome.fit_seconds:.1f}s, "
             f"search {outcome.search_seconds:.1f}s"
         )
-    if config.predictions is not None and spec.split == "official":
+    if (
+        config.predictions is not None
+        and spec.split == "official"
+        and data.prediction_columns is not None
+    ):
         for split, outcome in zip(splits, outcomes, strict=True):
             assert outcome.predictions is not None
             path = write_predictions(

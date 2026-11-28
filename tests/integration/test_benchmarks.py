@@ -612,6 +612,62 @@ def test_relbench_task_runs_on_its_official_split(tmp_path, monkeypatch):
             assert table["label"].between(0, 1).all()
 
 
+def test_leaderboard_passes_run_options_and_resumes(tmp_path, monkeypatch):
+    # RelBench's task list and checker are faked: only the driver is tested.
+    from benchmarks import leaderboard
+
+    tasks = [("rel-f1", "driver-dnf"), ("rel-f1", "driver-top3")]
+    monkeypatch.setattr(leaderboard, "leaderboard_tasks", lambda family: tasks)
+    calls = []
+
+    def fake_run(argv):
+        calls.append(argv)
+        root = argv[argv.index("--predictions") + 1]
+        task = argv[argv.index("--task") + 1]
+        for seed in range(int(argv[argv.index("--seeds") + 1])):
+            folder = leaderboard.predictions_dir(root, "sklink_tree", seed)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"rel-f1__{task}.csv").write_text("x\n")
+        return 0
+
+    def fake_check(root, methods, seeds):
+        return {
+            f"{m}/seed{s}": {"validated": ["classification"]}
+            for m in methods
+            for s in range(seeds)
+        }
+
+    monkeypatch.setattr(leaderboard.run, "main", fake_run)
+    monkeypatch.setattr(leaderboard, "check", fake_check)
+    argv = [
+        "classification",
+        "--methods",
+        "sklink_tree",
+        "--n-trials",
+        "30",
+        "--n-jobs",
+        "-1",
+        "--seeds",
+        "2",
+        "--predictions",
+        str(tmp_path),
+    ]
+    assert leaderboard.main(argv) == 0
+    assert len(calls) == 2
+    first = calls[0]
+    assert first[:3] == ["rel-f1", "--task", "driver-dnf"]
+    assert first[first.index("--seeds") + 1] == "2"
+    assert first[first.index("--n-trials") + 1] == "30"
+    assert first[first.index("--n-jobs") + 1] == "-1"
+    assert first[first.index("--methods") :] == ["--methods", "sklink_tree"]
+
+    # Every prediction file exists: the rerun only checks.
+    calls.clear()
+    assert leaderboard.main(argv) == 0
+    assert calls == []
+    assert leaderboard.main([*argv, "--tasks", "rel-f1/no-such-task"]) == 2
+
+
 def _write_elo(folder, *, n_cards=120, seed=0):
     """Tiny Elo CSV files in the competition's layout and value formats."""
     rng = np.random.default_rng(seed)

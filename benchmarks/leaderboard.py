@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -108,6 +109,19 @@ def _done(
 def check(root: Path, methods: Sequence[str], seeds: int) -> dict[str, Any]:
     """Score every method and seed folder with RelBench's checker.
 
+    The tasks are scored one after another: a process pool forked from this
+    process, which has run multithreaded learners and may share the machine's
+    memory with other runs, is not worth the few seconds it saves.
+
+    Parameters
+    ----------
+    root : Path
+        Predictions folder.
+    methods : sequence of str
+        Method names.
+    seeds : int
+        Number of seeds.
+
     Returns
     -------
     reports : dict
@@ -122,24 +136,42 @@ def check(root: Path, methods: Sequence[str], seeds: int) -> dict[str, Any]:
             folder = predictions_dir(root, method, seed)
             if not any(folder.glob("*.csv")):
                 continue
-            reports[f"{method}/seed{seed}"] = evaluate_submission(folder, verbose=True)
+            reports[f"{method}/seed{seed}"] = evaluate_submission(
+                folder, num_workers=1, verbose=True
+            )
     return reports
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; return the exit code."""
     args, rest = _parser().parse_known_args(argv)
-    if "--predictions" in rest or "--seeds" in rest:
+    if args.seeds < 1:
+        print("error: --seeds must be >= 1", file=sys.stderr)
+        return 2
+    try:
+        tasks = leaderboard_tasks(args.family)
+    except ImportError:
         print(
-            "error: give --predictions and --seeds before the run options",
+            "error: the leaderboard needs RelBench >= 3 (relbench.submit); "
+            "run with --with relbench",
             file=sys.stderr,
         )
         return 2
-    methods = resolve_methods(args.methods)
-    tasks = leaderboard_tasks(args.family)
+    try:
+        methods = resolve_methods(args.methods)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     if args.tasks:
-        wanted = set(args.tasks)
-        tasks = [t for t in tasks if "/".join(t) in wanted]
+        unknown = set(args.tasks) - {"/".join(t) for t in tasks}
+        if unknown:
+            print(
+                f"error: not {args.family} leaderboard tasks: "
+                f"{', '.join(sorted(unknown))}",
+                file=sys.stderr,
+            )
+            return 2
+        tasks = [t for t in tasks if "/".join(t) in args.tasks]
     known = []
     for dataset, task in tasks:
         try:
@@ -160,29 +192,45 @@ def main(argv: Sequence[str] | None = None) -> int:
     failed = []
     if not args.check_only:
         for dataset, task in todo:
-            code = run.main(
-                [
-                    dataset,
-                    "--task",
-                    task,
-                    "--seeds",
-                    str(args.seeds),
-                    "--predictions",
-                    str(args.predictions),
-                    "--methods",
-                    *methods,
-                    *rest,
-                ]
-            )
+            argv_run = [
+                dataset,
+                "--task",
+                task,
+                "--seeds",
+                str(args.seeds),
+                "--predictions",
+                str(args.predictions),
+                *rest,
+                # Last: its nargs="+" would otherwise take a stray positional.
+                "--methods",
+                *methods,
+            ]
+            try:
+                code = run.main(argv_run)
+            except Exception:  # one task (out of memory, say) must not stop the rest
+                traceback.print_exc()
+                code = 1
             if code != 0:
                 failed.append(f"{dataset}/{task}")
     reports = check(args.predictions, methods, args.seeds)
     for name, report in reports.items():
         print(f"{name}: validated families {report['validated'] or 'none'}")
+    # With --tasks only part of the family is run: it is not expected complete.
+    incomplete = [
+        f"{m}/seed{s}"
+        for m in methods
+        for s in range(args.seeds)
+        if not args.tasks
+        and args.family not in reports.get(f"{m}/seed{s}", {}).get("validated", [])
+    ]
+    if incomplete:
+        print(
+            f"not validated for {args.family}: {', '.join(incomplete)}",
+            file=sys.stderr,
+        )
     if failed:
         print(f"failed tasks: {', '.join(failed)}", file=sys.stderr)
-        return 1
-    return 0
+    return 1 if failed or incomplete else 0
 
 
 if __name__ == "__main__":
