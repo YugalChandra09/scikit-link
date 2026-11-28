@@ -1,6 +1,6 @@
 ---
 title: "Plot schemas, trees, forests and predictions"
-description: "Draw what a relational model reads, learns and predicts with sklink.plotting: schema, tree, split search, one prediction, importances, forest and temporal splits."
+description: "Draw what a relational model reads, learns and predicts with sklink.plotting: schemas, trees, split search, predictions, importances and temporal splits."
 ---
 
 <script setup>

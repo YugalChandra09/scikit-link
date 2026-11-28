@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "scikit-link: machine learning on related tables in Python"
-description: "scikit-link is a Python library for machine learning on multiple related tables with the scikit-learn API: relational features, trees, random forests, gradient boosting, clustering and anomaly detection."
+description: "Python library for machine learning on multiple related tables with the scikit-learn API: relational features, trees, forests, boosting and clustering."
 ---
 
 <script setup>
