@@ -73,6 +73,9 @@ class RowCategories:
     pair_samples: npt.NDArray[np.int64]
     pair_codes: npt.NDArray[np.int64]
     pair_entities: npt.NDArray[np.int64]
+    # Entities that reach each category when every sample weighs (the usual
+    # case of a boosting iteration): counted once, not at every ranking.
+    reached_all: npt.NDArray[np.int64] | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -615,7 +618,21 @@ def _ranked_column(
         pairs % stride,
         sample_entity[pair_samples],
     )
+    every = np.ones(len(pair_samples), dtype=bool)
+    categories = replace(categories, reached_all=_reached(categories, every))
     return _rank(name, lookup, categories, row_sample, target, sample_weight)
+
+
+def _reached(
+    categories: RowCategories, positive: npt.NDArray[np.bool_]
+) -> npt.NDArray[np.int64]:
+    """Distinct entities of the ``positive`` (sample, category) pairs, per category."""
+    n_labels = len(categories.labels)
+    stride = n_labels + 1
+    entity_pairs = np.unique(
+        categories.pair_entities[positive] * stride + categories.pair_codes[positive]
+    )
+    return np.bincount(entity_pairs % stride, minlength=stride)[:n_labels]
 
 
 def _rank(
@@ -651,11 +668,10 @@ def _rank(
     # The missing rows fall in the extra last bin.
     count = np.bincount(codes, weights=weight, minlength=n_labels + 1)[:n_labels]
     positive = sample_w[categories.pair_samples] > 0
-    stride = n_labels + 1
-    entity_pairs = np.unique(
-        categories.pair_entities[positive] * stride + categories.pair_codes[positive]
-    )
-    reached = np.bincount(entity_pairs % stride, minlength=stride)[:n_labels]
+    if categories.reached_all is not None and positive.all():
+        reached = categories.reached_all
+    else:
+        reached = _reached(categories, positive)
     present = np.flatnonzero((count > 0) & (reached >= _RANK_MIN_ENTITIES))
     prior = float(np.average(y, weights=sample_w)) if sample_w.sum() > 0 else 0.0
     sums = weight * y[row_sample]
