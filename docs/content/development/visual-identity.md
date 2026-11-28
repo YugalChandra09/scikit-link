@@ -187,6 +187,15 @@ run, as in an untrusted notebook or a page exported to PDF.
 | `TreeDisplay` | Node cards and questions | Edges, as wide as the samples they carry | Decision path of the selected sample |
 | `ExplanationDisplay` | Expressions and thresholds | Side of the threshold the sample takes; for a forest, each expression's share of the decision paths | The sample's value |
 | `ImportanceDisplay` | Tables | Columns and the flows between stages | Not used |
+| `ForestDisplay` | Test score, median | Out-of-bag score, tree sizes, where trees ask each expression | Not used |
+| `SearchDisplay` | The question the node asks, ringed | Scores of the candidates; filled when the aggregate filters its rows | Not used |
+| `CutoffSplitDisplay` | Test cutoffs | Training cutoffs | Training cutoffs that see the test period |
+| `LiveFit` | The final summary | Trees grown, pace and out-of-bag score | The fit in progress: its count, the tree being grown, the latest point; a failure |
+
+Coral marks what to look at first: the selected sample, a training cutoff that
+leaks the future, or, while a model fits, where the fit is now and whether it
+failed. The label horizon and gap are drawn in a muted gray, apart from the
+class colors.
 
 Class shares use a muted lilac for the first class and eucalyptus for the
 second; further classes follow aubergine, ochre, steel blue and gray, and then

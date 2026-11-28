@@ -9,18 +9,25 @@ both) and are skipped without them, except in that session. Set
 Playwright did not install.
 """
 
+import importlib.util
 import os
 
 import numpy as np
 import pytest
+from sklearn.model_selection import KFold
 
 from sklink import Database
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.model_selection import TemporalCutoffSplit
 from sklink.plotting import (
+    CutoffSplitDisplay,
     ExplanationDisplay,
+    ForestDisplay,
     ImportanceDisplay,
+    LiveFit,
     SchemaDisplay,
+    SearchDisplay,
     TreeDisplay,
 )
 from sklink.tree import (
@@ -42,6 +49,25 @@ LONG_LABELS = [
     "顧客は毎月一回だけ注文して残りの期間は何も買わない人たち",
     "occasional",
 ]
+HAS_CALLBACKS = importlib.util.find_spec("sklearn.callback") is not None
+#: Figures without cards, whose texts must not run into each other.
+FLAT = [
+    "forest",
+    "forest-bare",
+    "forest-many",
+    "forest-median-last",
+    "search",
+    "cutoff",
+    "cutoff-kfold",
+    "cutoff-days",
+    "cutoff-hours",
+    "cutoff-legend",
+    "cutoff-subsecond",
+    "forest-notes",
+    "search-round",
+]
+if HAS_CALLBACKS:
+    FLAT.append("live")
 LIGHT_PAPER = "rgb(255, 255, 255)"
 DARK_PAPER = "rgb(33, 33, 39)"
 
@@ -81,6 +107,50 @@ def wide_database():
     )
 
 
+def cutoffs(n, unit):
+    """A population with ``n`` cutoffs a month, a day or an hour apart."""
+    if unit == "M":
+        values = (np.datetime64("2024-01", "M") + np.arange(n)).astype("datetime64[D]")
+    elif unit == "D":
+        values = np.datetime64("2024-01-01") + np.arange(n)
+    else:
+        values = np.datetime64("2024-01-01T00", "h") + np.arange(n)
+        values = values.astype("datetime64[s]")
+    X = np.empty((3 * n, 1), dtype=object)
+    X[:, 0] = np.repeat(values, 3)
+    return X
+
+
+def synthetic_forest(leaves, scored, coverage=None):
+    """A forest drawn from its export, with trees of the given leaf counts."""
+
+    def chain(n):
+        # Split 2k sends its left rows to leaf 2k + 1 and its right rows on.
+        nodes = []
+        for k in range(n - 1):
+            nodes.append(
+                {
+                    "id": 2 * k,
+                    "leaf": False,
+                    "left": 2 * k + 1,
+                    "right": 2 * k + 2,
+                    "expression_name": f"x_{k % 3}",
+                }
+            )
+            nodes.append({"id": 2 * k + 1, "leaf": True})
+        nodes.append({"id": 2 * (n - 1), "leaf": True})
+        return {"nodes": nodes}
+
+    curve = np.linspace(0.7, 0.9, len(leaves)).tolist()
+    if coverage is not None:
+        curve = [0.8] * len(leaves)
+    scores = {"metric": "accuracy", "oob": curve, "test": curve, "coverage": coverage}
+    return ForestDisplay(
+        {"estimators": [chain(n) for n in leaves], "params": {"max_depth": 9}},
+        scores=scores if scored else None,
+    )
+
+
 @pytest.fixture(scope="module")
 def pages(tmp_path_factory):
     """One standalone HTML page per figure."""
@@ -88,14 +158,18 @@ def pages(tmp_path_factory):
         300, signal="mixed", missing_rate=0.05, random_state=0
     )
     tree = RelationalDecisionTreeClassifier(
-        db, **RELATIONAL, max_depth=5, random_state=0
+        db, **RELATIONAL, max_depth=5, record_candidates=10, random_state=0
     ).fit(X, y)
     regressor = RelationalDecisionTreeRegressor(
         db, **RELATIONAL, max_depth=3, random_state=0
     ).fit(X, y + np.linspace(0, 1, len(y)))
+    live = LiveFit(output="none")
     forest = RelationalRandomForestClassifier(
         db, **RELATIONAL, n_estimators=8, max_depth=4, random_state=0
-    ).fit(X, y)
+    )
+    if HAS_CALLBACKS:
+        forest.set_callbacks(live)
+    forest.fit(X, y)
     db3, X3, y3 = make_relational_classification(120, n_classes=3, random_state=0)
     multiclass = RelationalDecisionTreeClassifier(
         db3, **RELATIONAL, max_depth=3, random_state=0
@@ -109,7 +183,68 @@ def pages(tmp_path_factory):
         "explanation": ExplanationDisplay.from_estimator(tree, X, sample=1),
         "explanation-forest": ExplanationDisplay.from_estimator(forest, X),
         "importance": ImportanceDisplay.from_estimator(forest),
+        "forest": ForestDisplay.from_estimator(forest, X, y, X_test=X, y_test=y),
+        "forest-bare": ForestDisplay.from_estimator(forest),
+        "search": SearchDisplay.from_estimator(tree),
+        "cutoff": CutoffSplitDisplay.from_splitter(
+            TemporalCutoffSplit(time=0, n_splits=4, label_horizon="45D", gap="10D"),
+            cutoffs(24, "M"),
+        ),
+        "cutoff-kfold": CutoffSplitDisplay.from_splitter(
+            KFold(4), cutoffs(24, "M"), time=0, label_horizon="30D"
+        ),
+        "cutoff-days": CutoffSplitDisplay.from_splitter(
+            TemporalCutoffSplit(time=0, n_splits=5, gap="7D"), cutoffs(400, "D")
+        ),
+        "cutoff-hours": CutoffSplitDisplay.from_splitter(
+            TemporalCutoffSplit(time=0, n_splits=3, label_horizon="2h"),
+            cutoffs(48, "h"),
+        ),
+        "forest-many": synthetic_forest([2] * 103, scored=True),
+        # The longest notes of the score panel: a flat curve, and every
+        # sample scored only after a few trees.
+        "forest-notes": synthetic_forest(
+            [2] * 40, scored=True, coverage=[0.5] * 13 + [1.0] * 27
+        ),
+        # The best decrease is a round tick, at the end of the axis.
+        "search-round": SearchDisplay(
+            {
+                "nodes": [
+                    {
+                        "id": 0,
+                        "leaf": False,
+                        "left": 1,
+                        "right": 2,
+                        "n_samples": 10,
+                        "candidates": [
+                            {
+                                "expression": n,
+                                "kind": "numeric",
+                                "threshold": 1.0,
+                                "improvement": g,
+                            }
+                            for n, g in (("x", 150.0), ("y", 75.0))
+                        ],
+                    },
+                    {"id": 1, "leaf": True},
+                    {"id": 2, "leaf": True},
+                ]
+            }
+        ),
+        "cutoff-legend": CutoffSplitDisplay.from_splitter(
+            TemporalCutoffSplit(time=0, n_splits=3, gap="3D"),
+            cutoffs(50, "D"),
+            label_horizon="40D",
+        ),
+        "cutoff-subsecond": CutoffSplitDisplay(
+            [f"2024-03-10T13:17:23.{k}23456789" for k in range(1, 7)],
+            [1] * 6,
+            [{"train": [[0, 1], [1, 1]], "test": [[2, 1]]}],
+        ),
+        "forest-median-last": synthetic_forest([2, 9, 9, 9], scored=True),
     }
+    if HAS_CALLBACKS:
+        figures["live"] = live
     folder = tmp_path_factory.mktemp("figures")
     out = {}
     for name, display in figures.items():
@@ -145,6 +280,7 @@ def fill(page, selector):
         "explanation",
         "explanation-forest",
         "importance",
+        *FLAT,
     ],
 )
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -205,6 +341,42 @@ def test_text_stays_inside_its_card(browser, pages, name):
     )
     assert checked > 5
     assert overflow == []
+    assert clashes == []
+    assert errors == []
+    page.close()
+
+
+@pytest.mark.parametrize("name", FLAT)
+def test_texts_of_flat_figures_neither_clash_nor_overflow(browser, pages, name):
+    """With real fonts, no two texts of a figure overlap and every text stays
+    inside the figure: the measured layout of labels, axes, legends and row
+    summaries holds."""
+    page, errors = open_page(browser, pages[name])
+    checked, outside, clashes = page.evaluate(
+        """() => {
+          const svg = document.querySelector("svg");
+          const box = svg.viewBox.baseVal;
+          const texts = [...svg.querySelectorAll("text")].filter(t => t.textContent);
+          const boxes = texts.map(t => t.getBBox());
+          const outside = [], clashes = [];
+          texts.forEach((t, i) => {
+            const b = boxes[i];
+            if (b.x < -0.5 || b.x + b.width > box.width + 0.5
+                || b.y < -0.5 || b.y + b.height > box.height + 0.5)
+              outside.push(t.textContent);
+            for (let j = i + 1; j < texts.length; j++) {
+              const q = boxes[j];
+              if (t.contains(texts[j]) || texts[j].contains(t)) continue;
+              const dx = Math.min(b.x + b.width, q.x + q.width) - Math.max(b.x, q.x);
+              const dy = Math.min(b.y + b.height, q.y + q.height) - Math.max(b.y, q.y);
+              if (dx > 1 && dy > 2) clashes.push([t.textContent, texts[j].textContent]);
+            }
+          });
+          return [texts.length, outside, clashes];
+        }"""
+    )
+    assert checked > 5
+    assert outside == []
     assert clashes == []
     assert errors == []
     page.close()

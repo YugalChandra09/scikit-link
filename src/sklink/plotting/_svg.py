@@ -22,6 +22,7 @@ __all__ = [
     "percent",
     "tag",
     "text_width",
+    "ticks",
     "truncate",
     "wrap",
 ]
@@ -175,3 +176,20 @@ def wrap(text: str, width: int) -> list[str]:
     if line or not lines:
         lines.append(line)
     return [item.rstrip() for item in lines]
+
+
+def ticks(low: float, high: float, n: int = 5) -> list[float]:
+    """Return round values between ``low`` and ``high``, about ``n`` of them.
+
+    The step is 1, 2, 2.5 or 5 times a power of ten. ``low == high`` gives that
+    value alone.
+    """
+    if not (math.isfinite(low) and math.isfinite(high)) or high <= low:
+        return [low] if math.isfinite(low) else []
+    raw = (high - low) / max(1, n)
+    power = 10 ** math.floor(math.log10(raw))
+    step = next(m * power for m in (1, 2, 2.5, 5, 10) if m * power >= raw)
+    first = math.ceil(low / step - 1e-9)
+    last = math.floor(high / step + 1e-9)
+    digits = max(0, 3 - math.floor(math.log10(step)))
+    return [round(i * step, digits) for i in range(first, last + 1)]
