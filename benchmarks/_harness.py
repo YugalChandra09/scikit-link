@@ -6,6 +6,7 @@ import hashlib
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -25,9 +26,11 @@ __all__ = [
     "Split",
     "build_document",
     "make_splits",
+    "predictions_dir",
     "run_method",
     "score",
     "splits_digest",
+    "write_predictions",
 ]
 
 
@@ -51,6 +54,9 @@ class RunConfig:
         Share of the training rows held out for tuning and early stopping.
     overrides : dict
         ``{method: {"features": {...}, "learner": {...}}}`` from ``--set``.
+    predictions : Path or None
+        Folder for the test predictions of official splits, written in the
+        RelBench leaderboard format (see :func:`write_predictions`).
     """
 
     seeds: int = 5
@@ -60,6 +66,7 @@ class RunConfig:
     n_jobs: int | None = -1
     inner_fraction: float = 0.2
     overrides: Mapping[str, Mapping[str, dict[str, Any]]] = field(default_factory=dict)
+    predictions: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -294,6 +301,7 @@ class _Outcome:
     n_features: int
     tuned: dict[str, Any] | None
     search_seconds: float = 0.0
+    predictions: np.ndarray | None = None
 
 
 def _search(
@@ -393,6 +401,7 @@ def _gbdt_split(
         n_features=encoded.shape[1],
         tuned=best,
         search_seconds=searched,
+        predictions=np.asarray(pred, dtype=float),
     )
 
 
@@ -489,7 +498,53 @@ def _model_split(
         n_features=len(estimator.expressions_),
         tuned=best,
         search_seconds=searched,
+        predictions=np.asarray(pred, dtype=float),
     )
+
+
+def predictions_dir(root: Path, method: str, seed: int) -> Path:
+    """Folder of one method and seed: a RelBench submission directory."""
+    return Path(root) / method / f"seed{seed}"
+
+
+def write_predictions(
+    root: Path,
+    method: str,
+    spec: TaskSpec,
+    data: TaskData,
+    split: Split,
+    pred: np.ndarray,
+) -> Path:
+    """Write test predictions as a RelBench leaderboard prediction table.
+
+    The file is ``<root>/<method>/seed<seed>/<dataset>__<task>.csv`` with the
+    entity, time and target columns of the official test table, in its row
+    order, which is what ``python -m relbench.submit <folder>`` scores and
+    packages. Binary tasks hold positive-class probabilities.
+
+    Returns
+    -------
+    path : Path
+        The file written.
+    """
+    import pandas as pd
+
+    if data.prediction_columns is None:
+        raise ValueError(f"{spec.dataset} has no official prediction table format.")
+    entity, time_col, target = data.prediction_columns
+    rows = data.X.iloc[split.test]
+    table = pd.DataFrame(
+        {
+            entity: rows[data.key].to_numpy(),
+            time_col: rows[data.time].to_numpy() if data.time else None,
+            target: np.asarray(pred, dtype=float),
+        }
+    )
+    folder = predictions_dir(root, method, split.seed)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{spec.dataset}__{spec.task}.csv"
+    table.to_csv(path, index=False)
+    return path
 
 
 def run_method(
@@ -552,6 +607,13 @@ def run_method(
             f"{spec.metric}={outcome.score:.4f}, fit {outcome.fit_seconds:.1f}s, "
             f"search {outcome.search_seconds:.1f}s"
         )
+    if config.predictions is not None and spec.split == "official":
+        for split, outcome in zip(splits, outcomes, strict=True):
+            assert outcome.predictions is not None
+            path = write_predictions(
+                config.predictions, method.name, spec, data, split, outcome.predictions
+            )
+            log(f"  wrote {path}")
     digest = splits_digest(splits, data.y)
     scores = [round(o.score, 6) for o in outcomes]
     memory = [o.peak_mb for o in outcomes if o.peak_mb is not None]

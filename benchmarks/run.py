@@ -120,6 +120,13 @@ def _parser() -> argparse.ArgumentParser:
         "instead of failing",
     )
     parser.add_argument(
+        "--predictions",
+        type=Path,
+        metavar="DIR",
+        help="write the test predictions of official splits to "
+        "DIR/<method>/seed<N>/<dataset>__<task>.csv (RelBench leaderboard format)",
+    )
+    parser.add_argument(
         "--list", action="store_true", help="list datasets, tasks and methods"
     )
     parser.add_argument(
@@ -283,6 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         budget_seconds=args.budget_seconds,
         n_jobs=args.n_jobs,
         overrides=_overrides(args.set),
+        predictions=args.predictions,
     )
     options = LoadOptions(
         cache_dir=args.cache or _default_cache(),

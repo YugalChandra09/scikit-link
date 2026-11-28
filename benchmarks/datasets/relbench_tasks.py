@@ -56,6 +56,16 @@ _TASKS = {
         "item-ltv": "regression",
     },
     "rel-hm": {"user-churn": "binary", "item-sales": "regression"},
+    "rel-event": {
+        "user-repeat": "binary",
+        "user-ignore": "binary",
+        "user-attendance": "regression",
+    },
+    "rel-trial": {
+        "study-outcome": "binary",
+        "study-adverse": "regression",
+        "site-success": "regression",
+    },
 }
 _DISPLAY = {
     "rel-f1": "RelBench rel-f1 (Formula 1)",
@@ -63,6 +73,8 @@ _DISPLAY = {
     "rel-stack": "RelBench rel-stack (Stack Exchange)",
     "rel-amazon": "RelBench rel-amazon (Amazon reviews)",
     "rel-hm": "RelBench rel-hm (H&M purchases)",
+    "rel-event": "RelBench rel-event (event recommendation)",
+    "rel-trial": "RelBench rel-trial (clinical trials)",
 }
 
 
@@ -137,6 +149,7 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
         key=task.entity_col,
         time=task.time_col,
         official=official,
+        prediction_columns=(task.entity_col, task.time_col, task.target_col),
         notes=[
             "RelBench: official train/val/test tables; models are fitted on "
             "train, tuned and early stopped on val, scored on test.",

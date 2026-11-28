@@ -586,6 +586,8 @@ def test_relbench_task_runs_on_its_official_split(tmp_path, monkeypatch):
         "sklink_tree",
         "--out",
         str(tmp_path),
+        "--predictions",
+        str(tmp_path / "predictions"),
     ]
     assert run.main(argv) == 0
     document = read_results(results_path(tmp_path, "rel-f1", "driver-dnf"))
@@ -593,6 +595,21 @@ def test_relbench_task_runs_on_its_official_split(tmp_path, monkeypatch):
     assert document["protocol"]["n_splits"] == 1
     assert document["dataset"]["n_samples"] == len(labels)
     assert all(len(r["scores"]) == 2 for r in document["results"])
+
+    # One RelBench leaderboard prediction table per method and seed: the keys
+    # of the official test table in its order, and a probability per row.
+    test = parts["test"].reset_index(drop=True)
+    for method in ("sklink_featurizer_hgb", "sklink_tree"):
+        for seed in (0, 1):
+            path = tmp_path / "predictions" / method / f"seed{seed}"
+            table = pd.read_csv(path / "rel-f1__driver-dnf.csv", parse_dates=["cutoff"])
+            assert list(table.columns) == ["customer_id", "cutoff", "label"]
+            pd.testing.assert_frame_equal(
+                table[["customer_id", "cutoff"]],
+                test[["customer_id", "cutoff"]],
+                check_dtype=False,
+            )
+            assert table["label"].between(0, 1).all()
 
 
 def _write_elo(folder, *, n_cards=120, seed=0):

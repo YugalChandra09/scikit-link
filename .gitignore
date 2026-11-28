@@ -241,3 +241,6 @@ docs/content/api/*.md
 docs/site/public/brand/
 docs/site/public/versions.json
 docs/site/public/robots.txt
+
+# RelBench leaderboard prediction tables (python -m benchmarks.leaderboard)
+benchmarks/predictions/

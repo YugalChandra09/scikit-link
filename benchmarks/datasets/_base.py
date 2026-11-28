@@ -103,6 +103,9 @@ class TaskData:
         Prebuilt database; built from the tables when ``None``.
     column_types, exclude : dict
         Passed to :class:`sklink.Database`.
+    prediction_columns : (str, str, str) or None
+        Entity, time and target column names of the official prediction table
+        (RelBench leaderboard format); ``None`` when the task has none.
     """
 
     tables: dict[str, pd.DataFrame]
@@ -121,6 +124,7 @@ class TaskData:
     database: Database | None = None
     column_types: dict[str, dict[str, Any]] = field(default_factory=dict)
     exclude: dict[str, list[str]] = field(default_factory=dict)
+    prediction_columns: tuple[str, str, str] | None = None
 
     def get_database(self) -> Database:
         """Return the :class:`sklink.Database`, building it on first use."""

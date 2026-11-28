@@ -60,7 +60,7 @@ Parquet copy is written next to it to speed up later runs.
 | `home_credit` | `home-credit-default-risk/` | Accept the rules of the [Kaggle competition](https://www.kaggle.com/c/home-credit-default-risk), put your API token in `~/.kaggle/kaggle.json` and run with `--download`, or download and unzip the files there yourself |
 | `elo` | `elo-merchant-category-recommendation/` | As for Home Credit, with the [Elo competition](https://www.kaggle.com/c/elo-merchant-category-recommendation) (`train`, `historical_transactions`, `new_merchant_transactions`, `merchants`) |
 | `pkdd99` | `pkdd99/` | One file per table (`account`, `card`, `client`, `disp`, `district`, `loan`, `order`, `trans`) |
-| `rel-f1`, `rel-avito`, `rel-stack`, `rel-amazon`, `rel-hm` | The Hugging Face cache (RelBench 3) or RelBench's own cache (RelBench 1) | Run once with `--download`; later runs work offline |
+| `rel-f1`, `rel-avito`, `rel-stack`, `rel-amazon`, `rel-hm`, `rel-event`, `rel-trial` | The Hugging Face cache (RelBench 3) or RelBench's own cache (RelBench 1) | Run once with `--download`; later runs work offline |
 
 PKDD'99 Financial (Berka) is the `financial` database of the
 [CTU Prague Relational Learning Repository](https://relational.fel.cvut.cz/dataset/Financial).
@@ -103,6 +103,7 @@ uv run python -m benchmarks.run --validate
 | `--download` | off | Download missing data with your own credentials |
 | `--dataset-option KEY=VALUE` | | Dataset options, such as `n_entities=500` for `synthetic` |
 | `--set METHOD.PARAM=VALUE` | | Feature parameter, such as `sklink_featurizer_*.conditional=true`, or model parameter, such as `sklink_forest.n_estimators=300` (fixed and removed from the search); `METHOD.learner.PARAM=VALUE` fixes a learner parameter and removes it from the search |
+| `--predictions DIR` | off | Write the test predictions of official splits in the RelBench leaderboard format (see [RelBench leaderboard](#relbench-leaderboard)) |
 | `--replace-protocol` | off | Drop stored run entries that are not comparable with this run (see below) instead of failing; reported entries are kept |
 
 Each method is written as soon as it finishes, so a long run can be stopped and
@@ -192,6 +193,35 @@ plus its builder class; a learner is one entry in `LEARNERS` of
    be reused; without psutil it is not measured (`tracemalloc` would miss
    native allocations and slow pandas pipelines more than the others).
 5. Literature results are added by hand with `source: "reported"` (see below).
+
+## RelBench leaderboard
+
+The [RelBench leaderboard](https://github.com/stanford-star/relbench) grades a
+submission per family of tasks: a family counts only when every one of its
+tasks has a valid prediction table. `--predictions DIR` makes any run on an
+official RelBench split also write the test predictions of each method and
+seed as `DIR/<method>/seed<N>/<dataset>__<task>.csv` (entity, time and target
+columns, test table order, probabilities for binary tasks). That folder is a
+submission directory as RelBench expects it.
+
+`benchmarks.leaderboard` runs a whole family (the task list is RelBench's
+`LEADERBOARD_TASKS`) and then checks every folder with RelBench's own checker,
+`relbench.submit.evaluate_submission`. Tasks whose files already exist are
+skipped, so an interrupted run resumes. Run options after the family, such as
+`--n-trials` or `--set`, are passed to `benchmarks.run`:
+
+```shell
+uv run --group benchmarks --with relbench python -m benchmarks.leaderboard classification --methods sklink_featurizer_lightgbm --dry-run
+uv run --group benchmarks --with relbench python -m benchmarks.leaderboard classification --methods sklink_featurizer_lightgbm --download --n-trials 30
+uv run --group benchmarks --with relbench python -m relbench.submit benchmarks/predictions/sklink_featurizer_lightgbm/seed0
+```
+
+The last command scores the folder again and, when a family is complete and
+valid, writes the zip to attach to a submission issue on
+`stanford-star/relbench` (method name, link and whether it is in-context are
+entered in the issue form). Families: `classification` (12 tasks) and
+`regression` (9 tasks); recommendation tasks are not supported by the harness.
+`rel-amazon` and `rel-event` need much more memory than the other datasets.
 
 ## Results format
 
