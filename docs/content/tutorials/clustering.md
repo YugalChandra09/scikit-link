@@ -1,12 +1,13 @@
 ---
 title: Cluster entities with related tables in Python
-description: "Unsupervised segmentation of customers by their orders: relational k-means and clustering trees whose clusters read as rules on the related tables."
+description: "Unsupervised segmentation of entities by their related rows, such as customers by their orders: relational k-means and clustering trees that read as rules."
 ---
 
 # Cluster entities with related tables
 
-**To group customers by what they do, cluster them on their related rows:
-how many orders they place, how much they spend, which categories they buy.
+**To group entities by what they do, such as customers, patients or
+machines, cluster them on their related rows: here, how many orders each
+customer places, how much they spend, which categories they buy.
 `RelationalKMeans` runs k-means on those aggregates.
 `RelationalClusteringTree` finds clusters that each have a short definition,
 such as `count(orders) > 2.5`.** Neither needs a label.

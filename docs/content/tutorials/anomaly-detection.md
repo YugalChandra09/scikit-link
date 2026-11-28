@@ -1,14 +1,15 @@
 ---
 title: Find unusual entities in related tables with Python
-description: "Anomaly detection on multi-table data: a relational isolation forest flags customers whose orders look unlike anyone else's."
+description: "Anomaly detection on multi-table data: a relational isolation forest flags entities, such as customers, whose related rows look unlike anyone else's."
 ---
 
 # Find unusual entities
 
-**An unusual customer often looks ordinary in the customers table and
-unusual only in their orders: a few very large ones, far too many, or a mix
-nobody else has. `RelationalIsolationForest` describes each customer by
-aggregates of their related rows, such as `max(orders.amount)`, and isolates
+**An unusual entity often looks ordinary in its own table and unusual only
+in its related rows: a customer with a few very large orders, an account
+with far too many transactions, or a machine with a mix of readings nobody
+else has. `RelationalIsolationForest` describes each entity by
+aggregates of its related rows, such as `max(orders.amount)`, and isolates
 the ones that few random questions set apart.** It needs no label.
 
 ## A shop with a few big spenders

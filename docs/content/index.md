@@ -1,13 +1,16 @@
 ---
 title: Getting started with scikit-link
-description: Install scikit-link, fit a first model on customer orders, then use your own tables for features, training and evaluation.
+description: Install scikit-link, fit a first model on a sample shop dataset, then use your own related tables for features, training and evaluation.
 ---
 
 # scikit-link documentation
 
-**Use scikit-link when one prediction draws on several tables. For a customer
-model, each row of `X` identifies one customer. A `Database` holds the
-customers, their orders and the keys that connect them.**
+**Use scikit-link when one prediction draws on several tables, such as a
+customer and their orders, a patient and their visits, or a machine and its
+sensor readings. Each row of `X` identifies one entity, and a `Database`
+holds the tables and the keys that connect them.** The guides use a small
+shop of customers and orders because it is easy to follow; the same code
+works for any tables linked by keys.
 
 ## Run your first model {#where-to-start}
 

@@ -16,7 +16,7 @@ const { theme } = useData()
 <section class="atlas-intro" aria-labelledby="intro-title">
 <div class="atlas-intro-copy">
   <h1 id="intro-title">Machine learning<br>on <em>related tables.</em></h1>
-  <p>Keep customers and orders in separate tables. Use their keys to compute a feature such as mean order amount for each customer.</p>
+  <p>Customers and orders, patients and visits, machines and sensor readings: keep each in its own table, and learn from the related rows of every entity with the scikit-learn API.</p>
   <div class="atlas-actions">
     <a class="atlas-primary" :href="theme.docsHome" target="_self">Read the documentation <span aria-hidden="true">→</span></a>
     <a class="atlas-secondary" :href="withBase('/relational-machine-learning')">What is relational ML?</a>
@@ -36,8 +36,8 @@ pip install scikit-link
 <section class="atlas-example" aria-labelledby="example-title">
   <div class="atlas-section-intro">
     <p class="atlas-kicker">01 · The idea</p>
-    <h2 id="example-title">One row per customer</h2>
-    <p>A customer can place several orders. Follow the marked customer through both tables to see how two purchases become one feature.</p>
+    <h2 id="example-title">One row per entity</h2>
+    <p>An entity, such as a customer, can have many related rows, such as orders. Follow the marked customer through both tables to see how two purchases become one feature.</p>
   </div>
   <RelationalExample />
 </section>

@@ -14,10 +14,12 @@
 
 **Machine learning on multiple related tables, with the scikit-learn API.**
 
-For a customer-level prediction, put one customer ID per row in `X`.
-Pass the customers, orders, order items and products tables in a `Database`
-with their keys and relationships. The estimator follows those keys to compute
-features for each customer.
+Use scikit-link when each prediction depends on many related rows in other
+tables: a customer and their orders, a patient and their visits, a machine
+and its sensor readings, an account and its transactions. Put one entity key
+per row in `X`, and pass the tables, their keys and their relationships in a
+`Database`. The estimators follow those keys to learn from the related rows of
+each entity, inside ordinary scikit-learn pipelines and cross-validation.
 
 [Website](https://scikit-link.rodrigo-arenas.com/) ·
 [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning) ·
@@ -30,16 +32,20 @@ features for each customer.
 
 | Task | How it works |
 |---|---|
-| Add order history to a scikit-learn pipeline | `RelationalFeaturizer` turns related rows into features such as order count and mean purchase amount, one row per customer. |
-| Fit a classifier or regressor on related tables | Relational trees, random forests and gradient boosting learn which rows to count. A split can ask whether a customer placed any express order over a learned amount. |
-| Group customers or find unusual ones, without labels | `RelationalKMeans` and `RelationalClusteringTree` cluster customers by their related rows; `RelationalIsolationForest` ranks the customers whose orders look unlike anyone else's. |
-| Validate on held-out customers or later dates | Each fold learns its categories and thresholds from records linked to training customers. For dated records, set a cutoff per sample and use `TemporalCutoffSplit` to test on later dates. |
-| Explain a prediction | `sklink.inspection` traces a customer's decision path, groups feature importances by table or column, and exports fitted rules as text or JSON. |
+| Turn related rows into features for any estimator | `RelationalFeaturizer` aggregates the related rows of each entity into columns, such as the number of visits or the mean transaction amount, one row per sample, for any scikit-learn model. |
+| Classify or regress directly on related tables | Relational decision trees, random forests and gradient boosting learn which related rows to aggregate while they fit. A split can ask whether an entity has any related row above a learned threshold within a learned category. |
+| Cluster entities or find anomalies, without labels | `RelationalKMeans` and `RelationalClusteringTree` group entities by their related rows; `RelationalIsolationForest` ranks the entities whose related rows look unlike anyone else's. |
+| Predict at a point in time without leakage | Give each sample a cutoff date so only earlier rows are used, and validate on later periods with `TemporalCutoffSplit`. Every fold learns its categories and thresholds from its training samples only. |
+| Explain a prediction | `sklink.inspection` traces the decision path of one sample, groups feature importances by table or column, and exports fitted rules as text or JSON. |
 | Plot the schema and the model | `sklink.plotting` draws the tables and keys, a fitted tree, importances and the path of one prediction, as in the gallery below. |
-| Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, or dictionaries of NumPy columns, with composite keys and dated rows. |
-| Add your own aggregations | Register a custom primitive, such as the spread between the largest and smallest order, and request it by name. |
-| Save and deploy a model | `sklink.detach` drops the tables before pickling, and `sklink.rebind` attaches fresh tables to score new customers. |
+| Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, or dictionaries of NumPy columns, with composite keys, several levels of relationships and dated rows. |
+| Add your own aggregations | Register a custom primitive, such as the spread between the largest and smallest value, and request it by name. |
+| Save and deploy a model | `sklink.detach` drops the tables before pickling, and `sklink.rebind` attaches fresh tables to score new entities. |
 | Fit faster | Install the `numba` extra to compile the tree loops, and set `n_jobs` to grow forest trees in parallel, with the same fitted model. |
+
+The examples below use a small shop, with customers, orders, order items and
+products, because it is easy to follow; the same code applies to any tables
+linked by keys.
 
 ## Plot gallery
 

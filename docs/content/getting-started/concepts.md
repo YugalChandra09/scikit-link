@@ -5,9 +5,10 @@ description: "The ideas behind scikit-link: the Database, the entity table, X wi
 
 # Core concepts
 
-**Decide what one prediction represents before you describe the tables. If you
-predict for a customer, one row of `X` identifies that customer. A `Database`
-holds the customer table and the records you can look up for that row.**
+**Decide what one prediction represents before you describe the tables: a
+customer, a patient, a machine, an account. One row of `X` identifies that
+entity, and a `Database` holds its table and the related records you can
+look up for that row.** The examples below use customers and orders.
 
 ## The database
 
