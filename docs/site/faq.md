@@ -37,7 +37,7 @@ transformer, so it is fitted inside each cross-validation fold and learns its
 categories from the training rows only. Its trees and forests also learn the
 conditions inside an aggregate instead of choosing from a fixed list.
 Featuretools has the larger catalog of primitives. The
-[comparison](./compare/) and the
+[side-by-side comparison](./compare/featuretools) and the
 [migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
 map one to the other.
 

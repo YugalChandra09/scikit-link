@@ -42,7 +42,8 @@ See the [Featuretools guide to tuning DFS](https://featuretools.alteryx.com/en/s
 scikit-learn pipeline. A scikit-link tree or forest can search for split
 conditions on related rows using the labels. See the
 [Featuretools migration guide](https://scikit-link.rodrigo-arenas.com/dev/guides/migrate-from-featuretools)
-for a side-by-side workflow.
+for a side-by-side workflow, and
+[scikit-link as a Featuretools alternative](./featuretools) for a summary.
 
 ## getML
 
