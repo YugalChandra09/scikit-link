@@ -62,8 +62,10 @@ print(db.describe()["tables"]["orders"]["columns"])
 
 ## The entity and the population table `X`
 
-The **entity** is the table whose rows you predict for, here `customers`.
-`X` is the **population table**: one row per sample, with the key of the entity
+The **entity** is the kind of thing you predict for, such as a customer. Its
+rows live in the **entity table**, here `customers`, which the `entity=`
+parameter names. `X` is the **population table** (other pages simply call it
+`X`): one row per sample, with the key of the entity
 in a column. It is what you pass to `fit`, `predict` and `cross_val_score`, so
 cross-validation splits the samples in `X` while the estimator keeps its
 reference to the database.
@@ -118,6 +120,11 @@ caps them. A **lookup** follows a relationship from each aggregated row to
 the single row it points to, as `products.` does inside that condition and
 in `mode(orders.order_items.products.category)`. It adds no rows, is not a
 hop, and `max_lookup_depth` (default 1) caps it.
+
+The built-in primitives include `count`, `exists` (1 when any row matches,
+else 0), `sum`, `mean`, `min`, `max`, `mode`, `nunique` and `proportion`, and,
+with a time column, `time_since_last` and `time_since_first` in days. The
+[custom primitives tutorial](../tutorials/custom-primitives) lists them all.
 
 The same expression has the same name across fits. The set of expressions can
 change when training customers have different categories or a tree learns a
@@ -179,7 +186,10 @@ X_t = pd.DataFrame(
 )
 ```
 
-`time` names the column of `X` that holds each sample's cutoff:
+Two settings work together. `time_columns` on the `Database` says when each
+order happened. `time` on the estimator names the column of `X` that holds
+each sample's cutoff, the date the prediction is made. Only orders dated
+strictly before a row's cutoff are visible to it.
 
 ```python
 from sklink.tree import RelationalDecisionTreeClassifier
@@ -196,10 +206,10 @@ cutoff, the January 5 order is visible and the March 1 order is excluded. The
 
 ## Next steps
 
-- [From your own tables to X and y](../tutorials/your-own-data): one row per
-  prediction, cutoffs and a label without leakage.
 - [Describe your own database](../tutorials/describe-your-database): keys,
   types, exclusions and orphan rows.
+- [From your own tables to X and y](../tutorials/your-own-data): one row per
+  prediction, cutoffs and a label without leakage.
 - [Relational features](../tutorials/relational-features): choose which tables
   and aggregations your transformer can use.
 - [API reference](../api/): every public class and function.

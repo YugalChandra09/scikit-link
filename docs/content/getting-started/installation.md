@@ -6,8 +6,8 @@ pageClass: steps-page
 
 # Install scikit-link {#installation}
 
-**The quickstart needs Python 3.12 or later and pandas. Install it from PyPI
-with pip.**
+**scikit-link needs Python 3.12 or later, and the tutorials also need
+pandas. Install it from PyPI with pip.**
 
 ## Install for the tutorials {#install}
 
@@ -25,19 +25,7 @@ includes its own setup.
 
 For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
 `[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
-extra. NumPy, SciPy, scikit-learn, narwhals and DuckDB install with the package.
-
-### Faster trees and forests {#numba}
-
-Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
-loops of relational trees and forests with [Numba](https://numba.pydata.org/).
-The models and predictions are exactly the same as without it. The first fit
-in a new environment compiles the loops once and caches them on disk. Each
-worker process loads Numba once, which takes about a second and 100 MB. For a
-small forest fitted with `n_jobs`, that cost can outweigh the speedup;
-`sklink.set_config(tree_kernels="numpy")` skips Numba. Free-threaded Python builds and
-Intel Macs, where Numba has no wheels, use the NumPy loops. See
-[fit faster](../cookbook/performance) for the other ways to save time.
+extra. NumPy, SciPy and scikit-learn install with the package.
 
 ## Check the installation
 
@@ -52,3 +40,17 @@ sklink.show_versions()
 
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
+
+## Faster trees and forests {#numba}
+
+Optional. Skip this until fitting trees feels slow.
+
+Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
+loops of relational trees and forests with [Numba](https://numba.pydata.org/).
+The models and predictions are exactly the same as without it. The first fit
+in a new environment compiles the loops once and caches them on disk. Each
+worker process loads Numba once, which takes about a second and 100 MB. For a
+small forest fitted with `n_jobs`, that cost can outweigh the speedup;
+`sklink.set_config(tree_kernels="numpy")` skips Numba. Free-threaded Python builds and
+Intel Macs, where Numba has no wheels, use the NumPy loops. See
+[fit faster](../cookbook/performance) for the other ways to save time.

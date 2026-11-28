@@ -12,12 +12,21 @@ holds the tables and the keys that connect them.** The guides use a small
 shop of customers and orders because it is easy to follow; the same code
 works for any tables linked by keys.
 
+You could compute such columns yourself with `groupby` and `merge`.
+scikit-link does it inside a scikit-learn pipeline, so each cross-validation
+fold learns its features only from its training rows, and with dates it uses
+only the rows that existed at each prediction date. Its trees can also learn
+which related rows to count, such as express orders above an amount, instead
+of using a fixed list of aggregates. New to the idea? Read
+[what relational machine learning is](https://scikit-link.rodrigo-arenas.com/relational-machine-learning).
+
 ## Run your first model {#where-to-start}
 
 1. [Install scikit-link with pandas](./getting-started/installation).
 2. [Fit a model on the shop dataset](./getting-started/quickstart). The data comes with the package. By the end you can read the rule that predicts a customer's label.
-3. [Describe your own database](./tutorials/describe-your-database). Choose the table you predict for and connect a second table by its foreign key.
-4. [Build `X` and `y` from your own tables](./tutorials/your-own-data): one row per prediction, and a label that does not leak.
+3. [Learn the core ideas](./getting-started/concepts): the database, the entity table, `X`, canonical names and cutoffs.
+4. [Describe your own database](./tutorials/describe-your-database). Choose the table you predict for and connect a second table by its foreign key.
+5. [Build `X` and `y` from your own tables](./tutorials/your-own-data): one row per prediction, and a label that does not leak.
 
 ## How orders become features {#from-tables-to-features}
 

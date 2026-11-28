@@ -83,7 +83,9 @@ orders {'order_id': 'id', 'customer_id': 'id', 'type': 'categorical', 'amount': 
 
 `describe()` reports how the library will treat each column. It inferred
 `zip_code` as `numeric` from its integers. Those integers identify places, so
-give the column a categorical type before building features.
+give the column a categorical type before building features. The section
+[Fix types and exclude columns](#fix-types-and-exclude-columns) below shows
+how.
 
 ## Check the relationships
 

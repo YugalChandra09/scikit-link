@@ -15,7 +15,7 @@ related records.** For a first run with bundled data, use the
 [Describe your database](./describe-your-database) first. You will define
 which key identifies each row and check that child records point to a parent.
 Then [turn your own tables into `X` and `y`](./your-own-data): one row per
-prediction, a cutoff date when it applies, and a label computed from what
+prediction, a cutoff date (the date each prediction is made) when it applies, and a label computed from what
 happens next. Then choose the example that matches your model.
 
 | If you want to… | Start here |

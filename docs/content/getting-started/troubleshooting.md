@@ -5,8 +5,9 @@ description: "What scikit-link's errors and warnings mean and how to fix them: d
 
 # Common errors and how to fix them
 
-**Every scikit-link error names the table, column or parameter at fault and,
-when there is one, the fix. This page shows the messages you are most likely
+**Most scikit-link errors name the table, column or parameter at fault and,
+when there is one, the fix. A few come from scikit-learn's own checks, such
+as a missing cutoff column at prediction time. This page shows the messages you are most likely
 to meet, what causes each one and what to change.** The errors derive from
 `sklink.exceptions.SklinkError` and, like scikit-learn's, from the matching
 built-in error, such as `ValueError`.
@@ -228,8 +229,9 @@ Feature names seen at fit time, yet now missing:
 - cutoff
 ```
 
-A model fitted with cutoffs needs one at prediction time too: usually the
-date you predict on.
+The message comes from scikit-learn and says only that a column is missing:
+here it is the column you passed as `time=`. A model fitted with cutoffs
+needs one at prediction time too: usually the date you predict on.
 
 ## Warnings worth reading
 

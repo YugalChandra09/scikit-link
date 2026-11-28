@@ -25,7 +25,7 @@ const { theme } = useData()
   <div class="atlas-install vp-doc">
 
 ```bash
-pip install scikit-link
+pip install "scikit-link[pandas]"
 ```
 
 </div>
@@ -105,7 +105,7 @@ accuracy 0.960
 <div class="atlas-split-copy">
   <p class="atlas-kicker">03 · Rules you can read</p>
   <h2 id="rules-title">Read a tree split</h2>
-  <p>In this example tree, the first split counts express orders above 137.5. A customer with three or more qualifying orders follows the right branch and receives the <code>premium</code> prediction.</p>
+  <p>This illustrative tree, not the one fitted above, first counts each customer's express orders above 137.5. Customers with three or more follow the right branch to <code>premium</code>; the others are split again by country.</p>
 </div>
 <RuleTree />
 </section>

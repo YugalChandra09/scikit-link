@@ -21,6 +21,12 @@ A shop has customers and their orders, each with a date. Some customers stop
 ordering at some point; the goal is to predict, on a given date, which
 customers will place no order in the next 60 days.
 
+The block below only simulates a shop so the page runs on its own. With your
+data, replace it with your own loading code, such as
+`customers = pd.read_parquet("customers.parquet")`. All you need is a
+customers table with one row per customer and an orders table with
+`order_id`, `customer_id` and a date column.
+
 ```python
 import numpy as np
 import pandas as pd
@@ -119,6 +125,10 @@ print(f"{y.mean():.2f} of the rows churn")
 0.24 of the rows churn
 ```
 
+The code pairs each row of `X` with that customer's orders, keeps the orders
+that fall in the 60 days from the cutoff, and sets the label to 1 when a
+customer and cutoff pair has none.
+
 The label reads the future on purpose; the features must not. scikit-link
 takes care of the features: with `time="cutoff"`, an order at or after the
 cutoff never reaches a feature or a split.
@@ -208,8 +218,8 @@ print(X_static.shape, y_static.shape)
 (200, 1) (200,)
 ```
 
-If the label is a column of one of your tables, take it out of the table
-before building the `Database`, or list it in
+If your customers table had a label column, say `churned`, take it out of
+the table before building the `Database`, or list it in
 `Database(..., exclude={"customers": ["churned"]})`. Otherwise the model
 reads the answer. The same goes for any column filled in only after the
 outcome, such as a cancellation reason.
