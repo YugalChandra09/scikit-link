@@ -78,7 +78,8 @@ scikit-link covers the first two approaches with the scikit-learn API:
   Each column has a name such as `mean(orders.amount)`.
 - Relational decision trees, random forests and gradient boosting learn
   conditions across tables directly.
-- Relational k-means and clustering trees group entities without a label.
+- Relational k-means and clustering trees group entities without a label,
+  and a relational isolation forest finds unusual ones.
 - Both fit within scikit-learn cross-validation. They learn from rows reachable
   from the training samples and use per-sample cutoffs when configured.
 

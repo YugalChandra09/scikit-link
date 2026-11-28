@@ -126,6 +126,13 @@ Grouping entities by their related rows, without a label. scikit-link's
 `RelationalClusteringTree` asks relational questions chosen to make each
 cluster tight, so every cluster is a rule such as `count(orders) > 2.5`.
 
+### Relational anomaly detection {#relational-anomaly-detection}
+
+Finding the entities whose related rows look unlike anyone else's, such as
+a customer with a few very large orders, without a label.
+scikit-link's `RelationalIsolationForest` runs scikit-learn's isolation
+forest on aggregates of those rows.
+
 ### Relational deep learning {#relational-deep-learning}
 
 Neural networks, usually graph neural networks, that learn from the rows and
