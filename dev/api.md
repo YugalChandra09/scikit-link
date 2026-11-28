@@ -39,7 +39,7 @@ Turn related tables into columns for any estimator.
 
 ## Models
 
-Trees and forests that read the related tables.
+Trees, forests, gradient boosting and isolation forests on related tables.
 
 | Object | Module | Summary |
 | --- | --- | --- |
@@ -47,8 +47,20 @@ Trees and forests that read the related tables.
 | [`RelationalDecisionTreeRegressor`](./sklink.tree#sklink.tree.RelationalDecisionTreeRegressor) | `sklink.tree` | Decision tree regressor whose questions can aggregate related tables. |
 | [`RelationalTree`](./sklink.tree#sklink.tree.RelationalTree) | `sklink.tree` | Fitted tree structure as parallel arrays, one entry per node. |
 | [`SplitCandidates`](./sklink.tree#sklink.tree.SplitCandidates) | `sklink.tree` | Best questions scored at the split nodes of a tree, the chosen one first. |
+| [`RelationalGradientBoostingClassifier`](./sklink.ensemble#sklink.ensemble.RelationalGradientBoostingClassifier) | `sklink.ensemble` | Gradient boosting of relational decision trees for classification. |
+| [`RelationalGradientBoostingRegressor`](./sklink.ensemble#sklink.ensemble.RelationalGradientBoostingRegressor) | `sklink.ensemble` | Gradient boosting of relational decision trees for regression. |
+| [`RelationalIsolationForest`](./sklink.ensemble#sklink.ensemble.RelationalIsolationForest) | `sklink.ensemble` | Isolation forest that finds unusual entities from their related rows. |
 | [`RelationalRandomForestClassifier`](./sklink.ensemble#sklink.ensemble.RelationalRandomForestClassifier) | `sklink.ensemble` | Random forest of relational decision tree classifiers. |
 | [`RelationalRandomForestRegressor`](./sklink.ensemble#sklink.ensemble.RelationalRandomForestRegressor) | `sklink.ensemble` | Random forest of relational decision tree regressors. |
+
+## Clustering
+
+Group entities by their related rows, without labels.
+
+| Object | Module | Summary |
+| --- | --- | --- |
+| [`RelationalClusteringTree`](./sklink.cluster#sklink.cluster.RelationalClusteringTree) | `sklink.cluster` | Clustering tree: clusters of entities defined by relational questions. |
+| [`RelationalKMeans`](./sklink.cluster#sklink.cluster.RelationalKMeans) | `sklink.cluster` | K-means clustering of the entities of a multi-table database. |
 
 ## Evaluation
 
@@ -64,10 +76,10 @@ Read, explain and export fitted models.
 
 | Object | Module | Summary |
 | --- | --- | --- |
-| [`aggregate_importances()`](./sklink.inspection#sklink.inspection.aggregate_importances) | `sklink.inspection` | Group the impurity-based importances of a tree or forest. |
+| [`aggregate_importances()`](./sklink.inspection#sklink.inspection.aggregate_importances) | `sklink.inspection` | Group the impurity-based importances of a tree, forest or boosting model. |
 | [`describe_expressions()`](./sklink.inspection#sklink.inspection.describe_expressions) | `sklink.inspection` | List what each expression of a fitted model reads from the database. |
-| [`explain()`](./sklink.inspection#sklink.inspection.explain) | `sklink.inspection` | Explain the predictions of a relational tree or forest for some samples. |
-| [`export_dict()`](./sklink.inspection#sklink.inspection.export_dict) | `sklink.inspection` | Describe a fitted relational tree or forest with JSON types only. |
+| [`explain()`](./sklink.inspection#sklink.inspection.explain) | `sklink.inspection` | Explain the predictions of a relational tree or ensemble for some samples. |
+| [`export_dict()`](./sklink.inspection#sklink.inspection.export_dict) | `sklink.inspection` | Describe a fitted relational tree, forest or boosting model with JSON types. |
 | [`export_json()`](./sklink.inspection#sklink.inspection.export_json) | `sklink.inspection` | Write `export_dict` as JSON text. |
 | [`export_text()`](./sklink.inspection#sklink.inspection.export_text) | `sklink.inspection` | Build a text report of the rules of a fitted relational tree. |
 
@@ -79,7 +91,7 @@ Draw a schema, a fitted model or one prediction.
 | --- | --- | --- |
 | [`CutoffSplitDisplay`](./sklink.plotting#sklink.plotting.CutoffSplitDisplay) | `sklink.plotting` | Which cutoffs train and which test in each split of a cross-validation. |
 | [`ExplanationDisplay`](./sklink.plotting#sklink.plotting.ExplanationDisplay) | `sklink.plotting` | Why one sample got its prediction. |
-| [`ForestDisplay`](./sklink.plotting#sklink.plotting.ForestDisplay) | `sklink.plotting` | How a relational random forest fitted. |
+| [`ForestDisplay`](./sklink.plotting#sklink.plotting.ForestDisplay) | `sklink.plotting` | How a relational random forest or gradient boosting model fitted. |
 | [`ImportanceDisplay`](./sklink.plotting#sklink.plotting.ImportanceDisplay) | `sklink.plotting` | How the importance of a model flows from tables to columns to primitives. |
 | [`LiveFit`](./sklink.plotting#sklink.plotting.LiveFit) | `sklink.plotting` | Draw the progress of `fit` while it runs, and the model when it ends. |
 | [`SchemaDisplay`](./sklink.plotting#sklink.plotting.SchemaDisplay) | `sklink.plotting` | Tables, keys and relationships of a database, as given to a model. |

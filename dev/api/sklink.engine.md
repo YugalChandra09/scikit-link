@@ -16,19 +16,19 @@ backend by name with [`sklink.set_config`](./sklink#sklink.set_config).
 
 **Classes:**
 
-* [**Backend**](#sklink.engine.Backend) – Factory of sessions; registered under a name.
-* [**ChildBlock**](#sklink.engine.ChildBlock) – Rows reached through a path, grouped by group in CSR layout.
-* [**FeatureBlock**](#sklink.engine.FeatureBlock) – Values of several expressions, one row per sample.
-* [**Population**](#sklink.engine.Population) – Samples to evaluate: the entity key of each sample and its optional cutoff.
-* [**ResolvedPopulation**](#sklink.engine.ResolvedPopulation) – Samples mapped to distinct (entity row, cutoff) groups.
-* [**Session**](#sklink.engine.Session) – An open evaluation context on one database.
-* [**Visibility**](#sklink.engine.Visibility) – Which rows a sample may read.
+* [**Backend**](#sklink.engine.Backend): Factory of sessions; registered under a name.
+* [**ChildBlock**](#sklink.engine.ChildBlock): Rows reached through a path, grouped by group in CSR layout.
+* [**FeatureBlock**](#sklink.engine.FeatureBlock): Values of several expressions, one row per sample.
+* [**Population**](#sklink.engine.Population): Samples to evaluate: the entity key of each sample and its optional cutoff.
+* [**ResolvedPopulation**](#sklink.engine.ResolvedPopulation): Samples mapped to distinct (entity row, cutoff) groups.
+* [**Session**](#sklink.engine.Session): An open evaluation context on one database.
+* [**Visibility**](#sklink.engine.Visibility): Which rows a sample may read.
 
 **Functions:**
 
-* [**clear_cache**](#sklink.engine.clear_cache) – Drop every entry.
-* [**get_backend**](#sklink.engine.get_backend) – Return a backend by name; `None` uses the configured one.
-* [**list_backends**](#sklink.engine.list_backends) – Names of the available backends.
+* [**clear_cache**](#sklink.engine.clear_cache): Drop every entry.
+* [**get_backend**](#sklink.engine.get_backend): Return a backend by name; `None` uses the configured one.
+* [**list_backends**](#sklink.engine.list_backends): Names of the available backends.
 
 ## `sklink.engine.Backend` {#sklink.engine.Backend}
 
@@ -38,11 +38,11 @@ Factory of sessions; registered under a name.
 
 **Functions:**
 
-* [**open**](#sklink.engine.Backend.open) – Open a session on `database`.
+* [**open**](#sklink.engine.Backend.open): Open a session on `database`.
 
 **Attributes:**
 
-* [**name**](#sklink.engine.Backend.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
+* [**name**](#sklink.engine.Backend.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
 
 ### `sklink.engine.Backend.name` {#sklink.engine.Backend.name}
 
@@ -73,12 +73,12 @@ with `masks` marking missing values.
 
 **Attributes:**
 
-* [**categories**](#sklink.engine.ChildBlock.categories) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**columns**](#sklink.engine.ChildBlock.columns) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**group**](#sklink.engine.ChildBlock.group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
-* [**masks**](#sklink.engine.ChildBlock.masks) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**offsets**](#sklink.engine.ChildBlock.offsets) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
-* [**rows**](#sklink.engine.ChildBlock.rows) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
+* [**categories**](#sklink.engine.ChildBlock.categories) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**columns**](#sklink.engine.ChildBlock.columns) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**group**](#sklink.engine.ChildBlock.group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
+* [**masks**](#sklink.engine.ChildBlock.masks) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**offsets**](#sklink.engine.ChildBlock.offsets) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
+* [**rows**](#sklink.engine.ChildBlock.rows) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
 
 ### `sklink.engine.ChildBlock.categories` {#sklink.engine.ChildBlock.categories}
 
@@ -129,9 +129,9 @@ Categorical results are integer codes into `categories[name]`.
 
 **Attributes:**
 
-* [**categories**](#sklink.engine.FeatureBlock.categories) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**masks**](#sklink.engine.FeatureBlock.masks) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**values**](#sklink.engine.FeatureBlock.values) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
+* [**categories**](#sklink.engine.FeatureBlock.categories) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**masks**](#sklink.engine.FeatureBlock.masks) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**values**](#sklink.engine.FeatureBlock.values) ([dict](https://docs.python.org/3/library/stdtypes.html#dict)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
 
 ### `sklink.engine.FeatureBlock.categories` {#sklink.engine.FeatureBlock.categories}
 
@@ -161,16 +161,16 @@ Samples to evaluate: the entity key of each sample and its optional cutoff.
 
 **Parameters:**
 
-* **keys** (sequence of ndarray) – One array per key column, in the order of the entity's primary key.
-* **missing** (ndarray of bool) – Samples whose key has a missing component.
-* **cutoff** (ndarray of int64 or None) – Cutoff of each sample in nanoseconds since the epoch (UTC).
+* **keys** (sequence of ndarray): One array per key column, in the order of the entity's primary key.
+* **missing** (ndarray of bool): Samples whose key has a missing component.
+* **cutoff** (ndarray of int64 or None): Cutoff of each sample in nanoseconds since the epoch (UTC).
 
 **Attributes:**
 
-* [**cutoff**](#sklink.engine.Population.cutoff) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None) –
-* [**keys**](#sklink.engine.Population.keys) ([Sequence](https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence)\[[ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]) –
-* [**missing**](#sklink.engine.Population.missing) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
-* [**n\_samples**](#sklink.engine.Population.n_samples) ([int](https://docs.python.org/3/library/functions.html#int)) – Number of samples.
+* [**cutoff**](#sklink.engine.Population.cutoff) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None):
+* [**keys**](#sklink.engine.Population.keys) ([Sequence](https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence)\[[ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)]):
+* [**missing**](#sklink.engine.Population.missing) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
+* [**n\_samples**](#sklink.engine.Population.n_samples) ([int](https://docs.python.org/3/library/functions.html#int)): Number of samples.
 
 ### `sklink.engine.Population.cutoff` {#sklink.engine.Population.cutoff}
 
@@ -213,14 +213,14 @@ groups.
 
 **Attributes:**
 
-* [**entity**](#sklink.engine.ResolvedPopulation.entity) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**group_cutoff**](#sklink.engine.ResolvedPopulation.group_cutoff) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None) –
-* [**group_row**](#sklink.engine.ResolvedPopulation.group_row) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
-* [**n\_groups**](#sklink.engine.ResolvedPopulation.n_groups) ([int](https://docs.python.org/3/library/functions.html#int)) – Number of distinct groups.
-* [**n\_samples**](#sklink.engine.ResolvedPopulation.n_samples) ([int](https://docs.python.org/3/library/functions.html#int)) – Number of samples.
-* [**sample_to_group**](#sklink.engine.ResolvedPopulation.sample_to_group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
-* [**token**](#sklink.engine.ResolvedPopulation.token) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**unknown**](#sklink.engine.ResolvedPopulation.unknown) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)) –
+* [**entity**](#sklink.engine.ResolvedPopulation.entity) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**group_cutoff**](#sklink.engine.ResolvedPopulation.group_cutoff) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None):
+* [**group_row**](#sklink.engine.ResolvedPopulation.group_row) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
+* [**n\_groups**](#sklink.engine.ResolvedPopulation.n_groups) ([int](https://docs.python.org/3/library/functions.html#int)): Number of distinct groups.
+* [**n\_samples**](#sklink.engine.ResolvedPopulation.n_samples) ([int](https://docs.python.org/3/library/functions.html#int)): Number of samples.
+* [**sample_to_group**](#sklink.engine.ResolvedPopulation.sample_to_group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
+* [**token**](#sklink.engine.ResolvedPopulation.token) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**unknown**](#sklink.engine.ResolvedPopulation.unknown) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)):
 
 ### `sklink.engine.ResolvedPopulation.entity` {#sklink.engine.ResolvedPopulation.entity}
 
@@ -282,12 +282,12 @@ An open evaluation context on one database.
 
 **Functions:**
 
-* [**child_block**](#sklink.engine.Session.child_block) – Rows reached through `path` for every group, with some columns.
-* [**close**](#sklink.engine.Session.close) – Release resources.
-* [**column_stats**](#sklink.engine.Session.column_stats) – Statistics of a column over the rows reachable from the population.
-* [**evaluate**](#sklink.engine.Session.evaluate) – Evaluate expressions for every sample.
-* [**evaluate_groups**](#sklink.engine.Session.evaluate_groups) – Evaluate expressions once per group: values, masks and categories.
-* [**resolve_population**](#sklink.engine.Session.resolve_population) – Map samples to entity rows and distinct groups.
+* [**child_block**](#sklink.engine.Session.child_block): Rows reached through `path` for every group, with some columns.
+* [**close**](#sklink.engine.Session.close): Release resources.
+* [**column_stats**](#sklink.engine.Session.column_stats): Statistics of a column over the rows reachable from the population.
+* [**evaluate**](#sklink.engine.Session.evaluate): Evaluate expressions for every sample.
+* [**evaluate_groups**](#sklink.engine.Session.evaluate_groups): Evaluate expressions once per group: values, masks and categories.
+* [**resolve_population**](#sklink.engine.Session.resolve_population): Map samples to entity rows and distinct groups.
 
 ### `sklink.engine.Session.child_block` {#sklink.engine.Session.child_block}
 
@@ -362,17 +362,17 @@ Which rows a sample may read.
 
 **Parameters:**
 
-* **time** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Temporal mode: rows of tables with a time column are visible only
+* **time** ([bool](https://docs.python.org/3/library/functions.html#bool)): Temporal mode: rows of tables with a time column are visible only
   before the sample's cutoff. `False` is the static default.
-* **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Allow paths that come back down from a shared table to rows of other
+* **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that come back down from a shared table to rows of other
   entities.
-* **include_cutoff** ([bool](https://docs.python.org/3/library/functions.html#bool)) – In temporal mode, also show rows whose time equals the cutoff.
+* **include_cutoff** ([bool](https://docs.python.org/3/library/functions.html#bool)): In temporal mode, also show rows whose time equals the cutoff.
 
 **Attributes:**
 
-* [**allow_reverse_paths**](#sklink.engine.Visibility.allow_reverse_paths) ([bool](https://docs.python.org/3/library/functions.html#bool)) –
-* [**include_cutoff**](#sklink.engine.Visibility.include_cutoff) ([bool](https://docs.python.org/3/library/functions.html#bool)) –
-* [**time**](#sklink.engine.Visibility.time) ([bool](https://docs.python.org/3/library/functions.html#bool)) –
+* [**allow_reverse_paths**](#sklink.engine.Visibility.allow_reverse_paths) ([bool](https://docs.python.org/3/library/functions.html#bool)):
+* [**include_cutoff**](#sklink.engine.Visibility.include_cutoff) ([bool](https://docs.python.org/3/library/functions.html#bool)):
+* [**time**](#sklink.engine.Visibility.time) ([bool](https://docs.python.org/3/library/functions.html#bool)):
 
 ### `sklink.engine.Visibility.allow_reverse_paths` {#sklink.engine.Visibility.allow_reverse_paths}
 

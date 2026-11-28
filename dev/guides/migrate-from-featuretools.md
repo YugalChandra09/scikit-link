@@ -24,12 +24,12 @@ Then refit your model with the new features and score the held-out rows again.
 | `time_index=` on a dataframe | `time_columns={"orders": "created_at"}` on the `Database` |
 | `ft.dfs(target_dataframe_name=...)` | `RelationalFeaturizer(db, entity=..., key=...)` |
 | `agg_primitives=[...]` | `primitives=[...]` |
-| `max_depth` | `max_relationship_depth` limits how many relationships scikit-link follows; `max_lookup_depth` lets conditions read parent columns, such as a product's category, without an extra hop |
+| `max_depth` | `max_relationship_depth` limits how many relationships scikit-link follows; `max_lookup_depth` lets conditions and aggregates read parent columns, such as a product's category or price, without an extra hop |
 | `where_primitives` and `add_interesting_values` | `conditional=True` and `max_categories` |
 | `cutoff_time` data frame | a cutoff column in `X` and `time="cutoff"` |
 | `training_window="30 days"` | `windows=["30D"]` adds 30-day features alongside full-history ones |
 | `ft.calculate_feature_matrix(features, ...)` | `featurizer.transform(X)` |
-| `ft.save_features` / `ft.load_features` | Save the fitted featurizer with joblib after `sklink.detach`, then use `sklink.rebind` when loading |
+| `ft.save_features` / `ft.load_features` | Save the fitted featurizer with pickle or joblib after `sklink.detach`, then use `sklink.rebind` when loading |
 | custom `AggregationPrimitive` | `sklink.primitives.register_primitive` |
 | `MEAN(orders.amount WHERE type = express)` | `mean(orders.amount[type == 'express'])` |
 
@@ -138,7 +138,7 @@ print(list(featurizer.get_feature_names_out())[:5])
 ```
 
 ```text
-(200, 11)
+(200, 17)
 ['region', 'count(orders)', "count(orders[type == 'express'])", "count(orders[type == 'pickup'])", "count(orders[type == 'standard'])"]
 ```
 
@@ -186,9 +186,12 @@ feature_matrix, feature_defs = ft.dfs(
 # COUNT(orders WHERE type = express), MEAN(orders.amount WHERE type = express), ...
 ```
 
-In scikit-link, `conditional=True` aggregates every numeric column per
-frequent category. The categories are learned in `fit`, from the training rows
-only, and `max_categories` caps how many per column.
+In scikit-link, the featurizer aggregates every numeric column with `mean`
+and `sum` within each category of the categorical columns that have at most
+`max_categories` categories, by default (`conditional=True`); with a list of
+`primitives`, it uses the ones of the two that the list names. Columns with
+more categories get only counts of their `max_categories` most frequent
+ones. The categories are learned in `fit`, from the training rows only.
 
 ```python
 conditional = RelationalFeaturizer(
@@ -196,7 +199,6 @@ conditional = RelationalFeaturizer(
     entity="customers",
     key="customer_id",
     primitives=["count", "mean"],
-    conditional=True,
     max_relationship_depth=1,
 ).fit(X)
 print([name for name in conditional.get_feature_names_out() if name.startswith("mean")])

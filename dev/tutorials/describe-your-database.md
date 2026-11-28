@@ -66,7 +66,9 @@ keys without a parent row are errors by default.
 ## Check what was inferred
 
 `describe()` returns a plain dictionary with the row count, key, time column
-and semantic type of every column.
+and semantic type of every column. To see the same as a diagram, with the
+number of child rows per parent, use
+`SchemaDisplay.from_database(db)` from [`sklink.plotting`](./plotting#the-schema-the-model-reads).
 
 ```python
 info = db.describe()
@@ -181,8 +183,8 @@ Relationship 'orders.customer_id->customers' has 1 rows in 'orders' whose key ha
 ```
 
 Use `orphans="warn"` to keep those orders and see a warning, or
-`orphans="ignore"` to keep them without a warning. In this database, walking
-from `customers` to `orders` can reach only rows with a matching customer.
+`orphans="ignore"` to keep them without a warning. Kept orphan rows never feed
+a customer's features, because no customer leads to them.
 
 ## Validation cost
 
@@ -311,8 +313,8 @@ keys, types and relationships. This example replaces `orders` with the four
 rows whose `amount` exceeds 50 and keeps all four customers.
 
 ```python
-recent = db.with_tables(orders=orders[orders["amount"] > 50])
-print(recent.n_rows("orders"))
+large_orders = db.with_tables(orders=orders[orders["amount"] > 50])
+print(large_orders.n_rows("orders"))
 ```
 
 ```text
@@ -332,5 +334,6 @@ print(recent.n_rows("orders"))
 | `orphans` | `"error"` | `"error"`, `"warn"` or `"ignore"` foreign keys without a parent |
 | `validate` | `"full"` | `"full"`, `"schema"` or `"none"` |
 
-Learn how to give a model one row per sample in
-[Relational features](./relational-features).
+Next: [turn your own tables into `X` and `y`](./your-own-data), then build
+[relational features](./relational-features) or fit a
+[relational decision tree](./relational-decision-trees).

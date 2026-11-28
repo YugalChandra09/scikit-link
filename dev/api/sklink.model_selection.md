@@ -15,7 +15,7 @@ is for models in temporal mode.
 
 **Classes:**
 
-* [**TemporalCutoffSplit**](#sklink.model_selection.TemporalCutoffSplit) – Time-ordered cross-validation over the cutoff column of `X`.
+* [**TemporalCutoffSplit**](#sklink.model_selection.TemporalCutoffSplit): Time-ordered cross-validation over the cutoff column of `X`.
 
 ## `sklink.model_selection.TemporalCutoffSplit` {#sklink.model_selection.TemporalCutoffSplit}
 
@@ -47,25 +47,25 @@ cover every sample, so it cannot be used with
 
 **Parameters:**
 
-* **time** ([str](https://docs.python.org/3/library/stdtypes.html#str) or [int](https://docs.python.org/3/library/functions.html#int)) – Column of `X` with the cutoff of each sample: a name, or an integer
+* **time** ([str](https://docs.python.org/3/library/stdtypes.html#str) or [int](https://docs.python.org/3/library/functions.html#int)): Column of `X` with the cutoff of each sample: a name, or an integer
   position. It must be a position when `X` is a NumPy array. The column
   must hold dates or datetimes without missing values; timezone-aware
   values are compared in UTC.
-* **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of splits. Must be at least 2.
-* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)) – Extra separation between training and test cutoffs: every training
+* **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)): Number of splits. Must be at least 2.
+* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): Extra separation between training and test cutoffs: every training
   cutoff `c` satisfies `c + label_horizon + gap <= min(test cutoffs)`.
   Strings are an integer and a unit, such as `"30D"` or `"12h"`
   (units `W`, `D`, `h`, `min`, `s`, `ms`, `us`, `ns`;
   parts can be combined, as in `"1D12h"`). `None` means no gap.
-* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)) – How far after its cutoff the label of a sample looks. A training
+* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): How far after its cutoff the label of a sample looks. A training
   sample is kept only if `cutoff + label_horizon + gap` does not pass
   the first test cutoff, so training labels never overlap the test
   period. Same formats as `gap`.
-* **test_size** (([int](https://docs.python.org/3/library/functions.html#int), [float](https://docs.python.org/3/library/functions.html#float) or None)) – Size of each test block. An integer is a number of distinct cutoffs;
+* **test_size** (([int](https://docs.python.org/3/library/functions.html#int), [float](https://docs.python.org/3/library/functions.html#float) or None)): Size of each test block. An integer is a number of distinct cutoffs;
   a float in (0, 1) is the approximate fraction of samples, rounded to
   whole cutoffs. `None` uses `n_distinct_cutoffs // (n_splits + 1)`
   distinct cutoffs.
-* **max_train_size** ([int](https://docs.python.org/3/library/functions.html#int) or None) – Maximum number of distinct cutoffs in a training set: the most recent
+* **max_train_size** ([int](https://docs.python.org/3/library/functions.html#int) or None): Maximum number of distinct cutoffs in a training set: the most recent
   ones are kept, which turns the expanding window into a sliding one.
   Unlike [`TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html), it counts
   cutoffs and not samples, so that a cutoff is never split.
@@ -109,19 +109,19 @@ period reaches the test period:
 
 **Functions:**
 
-* [**get_n_splits**](#sklink.model_selection.TemporalCutoffSplit.get_n_splits) – Return the number of splits.
-* [**get_params**](#sklink.model_selection.TemporalCutoffSplit.get_params) – Get the parameters of this splitter.
-* [**set_params**](#sklink.model_selection.TemporalCutoffSplit.set_params) – Set the parameters of this splitter.
-* [**split**](#sklink.model_selection.TemporalCutoffSplit.split) – Generate indices to split data into training and test sets.
+* [**get_n_splits**](#sklink.model_selection.TemporalCutoffSplit.get_n_splits): Return the number of splits.
+* [**get_params**](#sklink.model_selection.TemporalCutoffSplit.get_params): Get the parameters of this splitter.
+* [**set_params**](#sklink.model_selection.TemporalCutoffSplit.set_params): Set the parameters of this splitter.
+* [**split**](#sklink.model_selection.TemporalCutoffSplit.split): Generate indices to split data into training and test sets.
 
 **Attributes:**
 
-* [**gap**](#sklink.model_selection.TemporalCutoffSplit.gap) –
-* [**label_horizon**](#sklink.model_selection.TemporalCutoffSplit.label_horizon) –
-* [**max_train_size**](#sklink.model_selection.TemporalCutoffSplit.max_train_size) –
-* [**n\_splits**](#sklink.model_selection.TemporalCutoffSplit.n_splits) –
-* [**test_size**](#sklink.model_selection.TemporalCutoffSplit.test_size) –
-* [**time**](#sklink.model_selection.TemporalCutoffSplit.time) –
+* [**gap**](#sklink.model_selection.TemporalCutoffSplit.gap):
+* [**label_horizon**](#sklink.model_selection.TemporalCutoffSplit.label_horizon):
+* [**max_train_size**](#sklink.model_selection.TemporalCutoffSplit.max_train_size):
+* [**n\_splits**](#sklink.model_selection.TemporalCutoffSplit.n_splits):
+* [**test_size**](#sklink.model_selection.TemporalCutoffSplit.test_size):
+* [**time**](#sklink.model_selection.TemporalCutoffSplit.time):
 
 ### `sklink.model_selection.TemporalCutoffSplit.gap` {#sklink.model_selection.TemporalCutoffSplit.gap}
 
@@ -139,13 +139,13 @@ Return the number of splits.
 
 **Parameters:**
 
-* **X** ([object](https://docs.python.org/3/library/functions.html#object)) – Always ignored, exists for compatibility.
-* **y** ([object](https://docs.python.org/3/library/functions.html#object)) – Always ignored, exists for compatibility.
-* **groups** ([object](https://docs.python.org/3/library/functions.html#object)) – Always ignored, exists for compatibility.
+* **X** ([object](https://docs.python.org/3/library/functions.html#object)): Always ignored, exists for compatibility.
+* **y** ([object](https://docs.python.org/3/library/functions.html#object)): Always ignored, exists for compatibility.
+* **groups** ([object](https://docs.python.org/3/library/functions.html#object)): Always ignored, exists for compatibility.
 
 **Returns:**
 
-* **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)) – The `n_splits` parameter.
+* **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)): The `n_splits` parameter.
 
 ### `sklink.model_selection.TemporalCutoffSplit.get_params` {#sklink.model_selection.TemporalCutoffSplit.get_params}
 
@@ -157,11 +157,11 @@ Get the parameters of this splitter.
 
 **Parameters:**
 
-* **deep** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Ignored; the splitter holds no nested estimators.
+* **deep** ([bool](https://docs.python.org/3/library/functions.html#bool)): Ignored; the splitter holds no nested estimators.
 
 **Returns:**
 
-* **params** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)) – Parameter names mapped to their values.
+* **params** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): Parameter names mapped to their values.
 
 ### `sklink.model_selection.TemporalCutoffSplit.label_horizon` {#sklink.model_selection.TemporalCutoffSplit.label_horizon}
 
@@ -191,11 +191,11 @@ Set the parameters of this splitter.
 
 **Parameters:**
 
-* \*\***params** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)) – Parameter names mapped to their new values.
+* \*\***params** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): Parameter names mapped to their new values.
 
 **Returns:**
 
-* **self** ([TemporalCutoffSplit](#sklink.model_selection.TemporalCutoffSplit)) – This splitter.
+* **self** ([TemporalCutoffSplit](#sklink.model_selection.TemporalCutoffSplit)): This splitter.
 
 ### `sklink.model_selection.TemporalCutoffSplit.split` {#sklink.model_selection.TemporalCutoffSplit.split}
 
@@ -207,18 +207,18 @@ Generate indices to split data into training and test sets.
 
 **Parameters:**
 
-* **X** (DataFrame or array-like of shape (n_samples, n_features)) – Population table with the cutoff column named by `time`.
-* **y** (array-like of shape (n_samples,)) – Target; only its length is checked.
-* **groups** (array-like of shape (n_samples,)) – Always ignored, exists for compatibility.
+* **X** (DataFrame or array-like of shape (n_samples, n_features)): Population table with the cutoff column named by `time`.
+* **y** (array-like of shape (n_samples,)): Target; only its length is checked.
+* **groups** (array-like of shape (n_samples,)): Always ignored, exists for compatibility.
 
 **Yields:**
 
-* **train** (ndarray) – The training set indices for that split, sorted.
-* **test** (ndarray) – The testing set indices for that split, sorted.
+* **train** (ndarray): The training set indices for that split, sorted.
+* **test** (ndarray): The testing set indices for that split, sorted.
 
 **Raises:**
 
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError) – If the time column is missing, not temporal or has missing values;
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If the time column is missing, not temporal or has missing values;
   if a parameter is invalid; or if the data do not allow
   `n_splits` non-empty splits.
 

@@ -16,9 +16,9 @@ The `make_*` generators return a triple `(database, X, y)`: unlike
 
 **Functions:**
 
-* [**load_shop**](#sklink.datasets.load_shop) – Load the small shop database bundled with the package.
-* [**make_relational_classification**](#sklink.datasets.make_relational_classification) – Generate a relational classification problem with a known rule.
-* [**make_relational_regression**](#sklink.datasets.make_relational_regression) – Generate a relational regression problem with a known target formula.
+* [**load_shop**](#sklink.datasets.load_shop): Load the small shop database bundled with the package.
+* [**make_relational_classification**](#sklink.datasets.make_relational_classification): Generate a relational classification problem with a known rule.
+* [**make_relational_regression**](#sklink.datasets.make_relational_regression): Generate a relational regression problem with a known target formula.
 
 ## `sklink.datasets.load_shop` {#sklink.datasets.load_shop}
 
@@ -35,13 +35,13 @@ the full description.
 
 **Parameters:**
 
-* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')) – Format of the tables and of `X`. `"auto"` is `"pandas"` when
+* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')): Format of the tables and of `X`. `"auto"` is `"pandas"` when
   pandas is installed and `"numpy"` otherwise. With `"numpy"` each
   table is a `dict` of 1-D arrays and `X` a 2-D array.
 
 **Returns:**
 
-* **data** ([`Bunch`](https://scikit-learn.org/stable/modules/generated/sklearn.utils.Bunch.html)) – Dictionary-like object with the following attributes.
+* **data** ([`Bunch`](https://scikit-learn.org/stable/modules/generated/sklearn.utils.Bunch.html)): Dictionary-like object with the following attributes.
 
 database : Database
 The tables `customers`, `orders`, `order_items` and
@@ -61,7 +61,7 @@ Description of the dataset.
 
 **Raises:**
 
-* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError) – If `output` names a library that is not installed.
+* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
 
 **Examples:**
 
@@ -108,12 +108,12 @@ Identifiers are `int64`. No table has a date column unless
 
 **Parameters:**
 
-* **n\_entities** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of customers.
+* **n\_entities** ([int](https://docs.python.org/3/library/functions.html#int)): Number of customers.
 
-* **n\_child_rows** (int or tuple of (int, int)) – Orders per customer: a fixed number, or an inclusive `(min, max)`
+* **n\_child_rows** (int or tuple of (int, int)): Orders per customer: a fixed number, or an inclusive `(min, max)`
   range drawn uniformly. With `min=0` some customers have no orders.
 
-* **signal** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – What the label depends on. The label is a deterministic function of
+* **signal** ([str](https://docs.python.org/3/library/stdtypes.html#str)): What the label depends on. The label is a deterministic function of
   the aggregate below (before `flip_y`):
 
 * `"root"`: a linear combination of the `x_root_*` columns.
@@ -138,52 +138,52 @@ Thresholds are chosen from the generated data so that classes are
 balanced. A customer whose aggregate is undefined (no rows) is in
 class 0.
 
-* **n\_classes** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of classes, formed by quantile thresholds of the aggregate.
+* **n\_classes** ([int](https://docs.python.org/3/library/functions.html#int)): Number of classes, formed by quantile thresholds of the aggregate.
   `"conditional"` and `"mixed"` support only 2.
-* **n\_informative_root** ([int](https://docs.python.org/3/library/functions.html#int) or None) – Number of `x_root_*` columns the root rule uses. `None` means 2
+* **n\_informative_root** ([int](https://docs.python.org/3/library/functions.html#int) or None): Number of `x_root_*` columns the root rule uses. `None` means 2
   for `"root"` and `"mixed"` and 0 otherwise. It must be positive
   for those signals and 0 for the others.
-* **n\_noise_root** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of `noise_root_*` columns of `customers`, without signal.
-* **n\_noise_child** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of `noise_child_*` columns of `orders`, without signal.
+* **n\_noise_root** ([int](https://docs.python.org/3/library/functions.html#int)): Number of `noise_root_*` columns of `customers`, without signal.
+* **n\_noise_child** ([int](https://docs.python.org/3/library/functions.html#int)): Number of `noise_child_*` columns of `orders`, without signal.
   Even indices are numeric and odd indices categorical.
-* **n\_noise_tables** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of extra child tables of `customers` without signal.
-* **flip\_y** ([float](https://docs.python.org/3/library/functions.html#float)) – Fraction of labels replaced by a random class after applying the rule.
-* **class_sep** ([float](https://docs.python.org/3/library/functions.html#float)) – How far apart the classes are generated. Larger values move the
+* **n\_noise_tables** ([int](https://docs.python.org/3/library/functions.html#int)): Number of extra child tables of `customers` without signal.
+* **flip\_y** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of labels replaced by a random class after applying the rule.
+* **class_sep** ([float](https://docs.python.org/3/library/functions.html#float)): How far apart the classes are generated. Larger values move the
   aggregates of each class away from the rule's thresholds. With
   `flip_y=0` the rule separates the classes exactly for any value.
-* **with_time** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Add the time column `orders.created_at` and the `cutoff` column of
+* **with_time** ([bool](https://docs.python.org/3/library/functions.html#bool)): Add the time column `orders.created_at` and the `cutoff` column of
   `X`. The label is then the rule evaluated on the orders created
   before the cutoff, and each cutoff is followed by orders that follow
   the pattern of the opposite class: a model that ignores the cutoff
   learns from the future and fails on data available at prediction time.
-* **n\_cutoffs** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of cutoffs, 90 days apart. `X` holds one row per customer
+* **n\_cutoffs** ([int](https://docs.python.org/3/library/functions.html#int)): Number of cutoffs, 90 days apart. `X` holds one row per customer
   and cutoff, sorted by cutoff. Values above 1 need `with_time=True`.
-* **missing_rate** ([float](https://docs.python.org/3/library/functions.html#float)) – Fraction of missing values in each of `orders.type`,
+* **missing_rate** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of missing values in each of `orders.type`,
   `orders.amount`, `orders.noise_child_*` and the value columns of the
   noise tables. A comparison with a missing value is false.
-* **orphan_rate** ([float](https://docs.python.org/3/library/functions.html#float)) – Fraction of rows of `orders` and of the noise tables whose
+* **orphan_rate** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of rows of `orders` and of the noise tables whose
   `customer_id` does not exist in `customers`. The database is then
   built with `orphans="ignore"`.
-* **return_rule** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Also return the generating rule as a string (see Notes).
-* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')) – Format of the tables and of `X`. `"auto"` is `"pandas"` when
+* **return_rule** ([bool](https://docs.python.org/3/library/functions.html#bool)): Also return the generating rule as a string (see Notes).
+* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')): Format of the tables and of `X`. `"auto"` is `"pandas"` when
   pandas is installed and `"numpy"` otherwise. With `"numpy"` each
   table is a `dict` of 1-D arrays and `X` a 2-D array (`object`
   dtype when it mixes types).
-* **random_state** (int, RandomState instance or None) – Seed for the generation. Pass an int for reproducible output.
+* **random_state** (int, RandomState instance or None): Seed for the generation. Pass an int for reproducible output.
 
 **Returns:**
 
-* **database** ([Database](./sklink#sklink.Database)) – The relational data.
-* **X** (DataFrame or ndarray of shape (n_samples, 1 or 2)) – Population table: `customer_id` and, with `with_time=True`,
+* **database** ([Database](./sklink#sklink.Database)): The relational data.
+* **X** (DataFrame or ndarray of shape (n_samples, 1 or 2)): Population table: `customer_id` and, with `with_time=True`,
   `cutoff`. `n_samples = n_entities * n_cutoffs`.
-* **y** (ndarray of shape (n_samples,)) – Integer class labels.
-* **rule** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – The generating rule. Only returned with `return_rule=True`.
+* **y** (ndarray of shape (n_samples,)): Integer class labels.
+* **rule** ([str](https://docs.python.org/3/library/stdtypes.html#str)): The generating rule. Only returned with `return_rule=True`.
 
 **Raises:**
 
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError) – If `signal` is unknown, if `n_cutoffs > 1` without
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `signal` is unknown, if `n_cutoffs > 1` without
   `with_time=True` or if a parameter is out of range.
-* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError) – If `output` names a library that is not installed.
+* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
 
 The rule is written as an aggregate followed by its threshold, such as
 `count(orders[amount > 100.0 & type == 'express']) >= 3`:
@@ -235,12 +235,12 @@ population as `make_relational_classification`.
 
 **Parameters:**
 
-* **n\_entities** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of customers.
+* **n\_entities** ([int](https://docs.python.org/3/library/functions.html#int)): Number of customers.
 
-* **n\_child_rows** (int or tuple of (int, int)) – Orders per customer: a fixed number, or an inclusive `(min, max)`
+* **n\_child_rows** (int or tuple of (int, int)): Orders per customer: a fixed number, or an inclusive `(min, max)`
   range drawn uniformly.
 
-* **signal** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – What the target is, before `noise`. Every aggregate is defined for
+* **signal** ([str](https://docs.python.org/3/library/stdtypes.html#str)): What the target is, before `noise`. Every aggregate is defined for
   customers without rows:
 
 * `"root"`: a linear combination of the `x_root_*` columns.
@@ -257,49 +257,49 @@ population as `make_relational_classification`.
 * `"mixed"`: the root combination plus
   `count(orders[type == 'pickup'])` plus the conditional count.
 
-* **n\_informative_root** ([int](https://docs.python.org/3/library/functions.html#int) or None) – Number of `x_root_*` columns the root formula uses. `None` means 2
+* **n\_informative_root** ([int](https://docs.python.org/3/library/functions.html#int) or None): Number of `x_root_*` columns the root formula uses. `None` means 2
   for `"root"` and `"mixed"` and 0 otherwise.
 
-* **n\_noise_root** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of `noise_root_*` columns of `customers`.
+* **n\_noise_root** ([int](https://docs.python.org/3/library/functions.html#int)): Number of `noise_root_*` columns of `customers`.
 
-* **n\_noise_child** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of `noise_child_*` columns of `orders`.
+* **n\_noise_child** ([int](https://docs.python.org/3/library/functions.html#int)): Number of `noise_child_*` columns of `orders`.
 
-* **n\_noise_tables** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of extra child tables of `customers` without signal.
+* **n\_noise_tables** ([int](https://docs.python.org/3/library/functions.html#int)): Number of extra child tables of `customers` without signal.
 
-* **noise** ([float](https://docs.python.org/3/library/functions.html#float)) – Standard deviation of the Gaussian noise added to the target.
+* **noise** ([float](https://docs.python.org/3/library/functions.html#float)): Standard deviation of the Gaussian noise added to the target.
 
-* **with_time** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Add `orders.created_at` and the `cutoff` column of `X`; the
+* **with_time** ([bool](https://docs.python.org/3/library/functions.html#bool)): Add `orders.created_at` and the `cutoff` column of `X`; the
   target uses only the orders created before the cutoff. See
   `make_relational_classification`.
 
-* **n\_cutoffs** ([int](https://docs.python.org/3/library/functions.html#int)) – Number of cutoffs. Values above 1 need `with_time=True`.
+* **n\_cutoffs** ([int](https://docs.python.org/3/library/functions.html#int)): Number of cutoffs. Values above 1 need `with_time=True`.
 
-* **missing_rate** ([float](https://docs.python.org/3/library/functions.html#float)) – Fraction of missing values in the non-key columns of `orders` and of
+* **missing_rate** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of missing values in the non-key columns of `orders` and of
   the noise tables.
 
-* **orphan_rate** ([float](https://docs.python.org/3/library/functions.html#float)) – Fraction of rows of `orders` and of the noise tables whose
+* **orphan_rate** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of rows of `orders` and of the noise tables whose
   `customer_id` does not exist in `customers`.
 
-* **return_rule** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Also return the target formula as a string, in the format described in
+* **return_rule** ([bool](https://docs.python.org/3/library/functions.html#bool)): Also return the target formula as a string, in the format described in
   `make_relational_classification`, without a threshold.
 
-* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')) – Format of the tables and of `X`.
+* **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')): Format of the tables and of `X`.
 
-* **random_state** (int, RandomState instance or None) – Seed for the generation. Pass an int for reproducible output.
+* **random_state** (int, RandomState instance or None): Seed for the generation. Pass an int for reproducible output.
 
 **Returns:**
 
-* **database** ([Database](./sklink#sklink.Database)) – The relational data.
-* **X** (DataFrame or ndarray of shape (n_samples, 1 or 2)) – Population table: `customer_id` and, with `with_time=True`,
+* **database** ([Database](./sklink#sklink.Database)): The relational data.
+* **X** (DataFrame or ndarray of shape (n_samples, 1 or 2)): Population table: `customer_id` and, with `with_time=True`,
   `cutoff`.
-* **y** (ndarray of shape (n_samples,)) – Float target.
-* **rule** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – The target formula. Only returned with `return_rule=True`.
+* **y** (ndarray of shape (n_samples,)): Float target.
+* **rule** ([str](https://docs.python.org/3/library/stdtypes.html#str)): The target formula. Only returned with `return_rule=True`.
 
 **Raises:**
 
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError) – If `signal` is unknown, if `n_cutoffs > 1` without
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `signal` is unknown, if `n_cutoffs > 1` without
   `with_time=True` or if a parameter is out of range.
-* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError) – If `output` names a library that is not installed.
+* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
 
 **Examples:**
 

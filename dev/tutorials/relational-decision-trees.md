@@ -34,7 +34,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 )
 tree.fit(X_train, y_train)
@@ -58,8 +57,8 @@ The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
 ## How many conditions to learn
 
 `max_conditions` sets how many conditions a question can hold inside the
-brackets: 0, 1 or 2. More conditions find interactions between columns of the
-same row, at the cost of a larger search.
+brackets: 0, 1 or 2 (the default). More conditions find interactions between
+columns of the same row, at the cost of a larger search.
 
 ```python
 for max_conditions in [0, 1, 2]:
@@ -93,7 +92,9 @@ a high share of order lines whose product is a toy: `products` is three
 relationships away from `customers`, one more than `max_relationship_depth`
 allows. The order lines **look up** their product instead, which is one row per
 line and does not count as a hop. `max_lookup_depth` (default 1) sets how many
-such many-to-one steps a condition may take; `0` turns lookups off.
+such many-to-one steps a condition may take; the looked-up columns are also
+aggregated, as in `mean(orders.order_items.products.price)`. `0` turns
+lookups off.
 
 ```python
 db_m, X_m, y_m = make_relational_classification(
@@ -113,14 +114,15 @@ for max_lookup_depth in [0, 1]:
 ```
 
 ```text
-0 0.525 mean(orders.noise_child_0[noise_child_2 <= 1.57])
+0 0.540 exists(orders.order_items[quantity <= 2.0 & quantity > 1.5])
 1 0.995 proportion(orders.order_items[products.category == 'toys'])
 ```
 
-Lookups start where `max_relationship_depth` stops: with three hops the same
-question is the path `orders.order_items.products[category == 'toys']`, and
-lookups continue from `products` instead. An order line without a product, or
-whose product does not exist yet at the cutoff in temporal mode, has a missing
+Lookups only extend paths that already use all `max_relationship_depth`
+hops. With `max_relationship_depth=3`, `products` is part of the path itself,
+`orders.order_items.products[category == 'toys']`, and lookups start from
+`products`. An order line without a product, or whose product does not exist
+yet at the cutoff (see [time and cutoffs](./time-and-cutoffs)), has a missing
 value there, so only `is null` holds for it.
 
 ## Read the rules
@@ -205,19 +207,19 @@ db_r, X_r, y_r, formula = make_relational_regression(
 )
 print(formula)
 regressor = RelationalDecisionTreeRegressor(
-    db_r, entity="customers", key="customer_id", max_depth=3, max_conditions=2
+    db_r, entity="customers", key="customer_id", max_depth=3
 ).fit(X_r, y_r)
 print(export_text(regressor, max_depth=1))
 ```
 
 ```text
 count(orders[amount > 100.0 & type == 'express'])
-|--- count(orders[amount > 99.94 & type == 'express']) <= 2.000
-|   |--- mean(orders.amount[amount > 92.92 & type == 'express']) <= 100.000
+|--- count(orders[amount > 99.635 & type == 'express']) <= 2.000
+|   |--- exists(orders[amount > 100.03 & type == 'express']) <= 0.500
 |   |   |--- value: [-0.000]
-|   |--- mean(orders.amount[amount > 92.92 & type == 'express']) >  100.000
+|   |--- exists(orders[amount > 100.03 & type == 'express']) >  0.500
 |   |   |--- truncated branch of depth 2
-|--- count(orders[amount > 99.94 & type == 'express']) >  2.000
+|--- count(orders[amount > 99.635 & type == 'express']) >  2.000
 |   |--- count(orders[amount > 100.1 & type == 'express']) <= 5.500
 |   |   |--- truncated branch of depth 2
 |   |--- count(orders[amount > 100.1 & type == 'express']) >  5.500
@@ -257,18 +259,34 @@ The relational search has its own parameters:
 | --- | --- | --- |
 | `database`, `entity`, `key`, `time` | `None` | As in the featurizer |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
-| `max_lookup_depth` | `1` | Many-to-one steps a condition may take from the aggregated rows to a parent's columns |
+| `max_lookup_depth` | `1` | Many-to-one steps from the aggregated rows to a parent's columns, for conditions and aggregates |
 | `primitives` | `"default"` | Aggregations of questions without conditions |
-| `max_conditions` | `1` | Conditions learned inside an aggregate: 0, 1 or 2 |
+| `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
+| `condition_penalty` | `0.0` | Gain each learned condition must pay, against conditions that only fit noise on small nodes |
 | `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
-| `max_categories` | `32` | Most frequent categories tried in conditions |
+| `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories. Not the featurizer's `max_categories` (default 10) |
 | `record_candidates` | `5` | Top split candidates saved per node for inspection |
 | `allow_reverse_paths` | `False` | Allow paths through shared tables to other entities |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for unknown keys |
 
 `max_features` samples **groups** of candidate splits. A group is one column
 of `X`, or a table and column together with the expressions that use them.
+
+A categorical column with more than `max_categories` categories, such as a
+merchant or a product id, also gets conditions on sets of categories in
+regression and binary classification, such as
+`count(orders[merchant in ('m017', 'm203', ...)])`. The tree ranks the
+categories in `fit` by the mean target of the training samples whose rows
+have them, shrunk towards the overall mean so that rare categories rank in
+the middle, and a condition keeps one side of a cut of that ranking.
+Categories that fewer than 5 training entities have are not ranked, so a
+column of identifiers cannot sort the samples by their own target. A forest
+ranks them again in each tree, on its bootstrap sample, and gradient boosting
+at each iteration, on the residuals. A categorical feature such as
+`mode(orders.merchant)` splits on a set of categories ordered by mean target;
+categories that fewer than 10 samples of the node have are not ordered and go
+right.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other

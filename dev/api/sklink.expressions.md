@@ -18,26 +18,26 @@ persistence all speak in expressions; the engine evaluates them.
 
 **Classes:**
 
-* [**Aggregate**](#sklink.expressions.Aggregate) – A primitive applied to the rows reached through a `to_many` path.
-* [**Attribute**](#sklink.expressions.Attribute) – A column of the entity table, or of a table reached with `to_one` hops.
-* [**Condition**](#sklink.expressions.Condition) – Filter on the rows of the last table of a path. Conditions are and-ed.
-* [**Expression**](#sklink.expressions.Expression) – Base class of every expression.
-* [**Hop**](#sklink.expressions.Hop) – One step along a relationship.
-* [**Path**](#sklink.expressions.Path) – Sequence of hops starting at the entity table. Empty means the entity itself.
-* [**SampleFeature**](#sklink.expressions.SampleFeature) – A column of the population table `X` itself.
-* [**Window**](#sklink.expressions.Window) – Time window ending at the cutoff: `cutoff - duration <= time < cutoff`.
+* [**Aggregate**](#sklink.expressions.Aggregate): A primitive applied to the rows reached through a `to_many` path.
+* [**Attribute**](#sklink.expressions.Attribute): A column of the entity table, or of a table reached with `to_one` hops.
+* [**Condition**](#sklink.expressions.Condition): Filter on the rows of the last table of a path. Conditions are and-ed.
+* [**Expression**](#sklink.expressions.Expression): Base class of every expression.
+* [**Hop**](#sklink.expressions.Hop): One step along a relationship.
+* [**Path**](#sklink.expressions.Path): Sequence of hops starting at the entity table. Empty means the entity itself.
+* [**SampleFeature**](#sklink.expressions.SampleFeature): A column of the population table `X` itself.
+* [**Window**](#sklink.expressions.Window): Time window ending at the cutoff: `cutoff - duration <= time < cutoff`.
 
 **Functions:**
 
-* [**enumerate_expressions**](#sklink.expressions.enumerate_expressions) – List the default unconditioned expressions for an entity.
-* [**enumerate_lookups**](#sklink.expressions.enumerate_lookups) – List the lookups that conditions on the rows of `path` may follow.
-* [**enumerate_paths**](#sklink.expressions.enumerate_paths) – List every path from `entity` allowed by the visibility rules.
-* [**expression_from_dict**](#sklink.expressions.expression_from_dict) – Rebuild an expression from `Expression.to_dict` output.
-* [**format_expression**](#sklink.expressions.format_expression) – Canonical name of an expression.
-* [**make_hop**](#sklink.expressions.make_hop) – Build a hop from `current` along `relationship`, deciding its spelling.
-* [**output_type**](#sklink.expressions.output_type) – Semantic type of the value an expression produces.
-* [**parse**](#sklink.expressions.parse) – Read an expression from its canonical name.
-* [**validate_expression**](#sklink.expressions.validate_expression) – Check that an expression can be evaluated on a database with `schema`.
+* [**enumerate_expressions**](#sklink.expressions.enumerate_expressions): List the default unconditioned expressions for an entity.
+* [**enumerate_lookups**](#sklink.expressions.enumerate_lookups): List the lookups that conditions on the rows of `path` may follow.
+* [**enumerate_paths**](#sklink.expressions.enumerate_paths): List every path from `entity` allowed by the visibility rules.
+* [**expression_from_dict**](#sklink.expressions.expression_from_dict): Rebuild an expression from `Expression.to_dict` output.
+* [**format_expression**](#sklink.expressions.format_expression): Canonical name of an expression.
+* [**make_hop**](#sklink.expressions.make_hop): Build a hop from `current` along `relationship`, deciding its spelling.
+* [**output_type**](#sklink.expressions.output_type): Semantic type of the value an expression produces.
+* [**parse**](#sklink.expressions.parse): Read an expression from its canonical name.
+* [**validate_expression**](#sklink.expressions.validate_expression): Check that an expression can be evaluated on a database with `schema`.
 
 ## `sklink.expressions.Aggregate` {#sklink.expressions.Aggregate}
 
@@ -51,21 +51,21 @@ A primitive applied to the rows reached through a `to_many` path.
 
 **Functions:**
 
-* [**columns**](#sklink.expressions.Aggregate.columns) – Return the aggregated column and the condition columns.
-* [**relationships**](#sklink.expressions.Aggregate.relationships) – Relationships of the path and of the condition lookups.
-* [**tables**](#sklink.expressions.Aggregate.tables) – Tables of the path and of the condition lookups.
-* [**to_dict**](#sklink.expressions.Aggregate.to_dict) – JSON-serializable form.
-* [**with_where**](#sklink.expressions.Aggregate.with_where) – Return the same aggregate with additional conditions.
+* [**columns**](#sklink.expressions.Aggregate.columns): Return the aggregated column and the condition columns.
+* [**relationships**](#sklink.expressions.Aggregate.relationships): Relationships of the path and of the condition lookups.
+* [**tables**](#sklink.expressions.Aggregate.tables): Tables of the path and of the condition lookups.
+* [**to_dict**](#sklink.expressions.Aggregate.to_dict): JSON-serializable form.
+* [**with_where**](#sklink.expressions.Aggregate.with_where): Return the same aggregate with additional conditions.
 
 **Attributes:**
 
-* [**column**](#sklink.expressions.Aggregate.column) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None) –
-* [**name**](#sklink.expressions.Aggregate.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
-* [**params**](#sklink.expressions.Aggregate.params) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), Scalar], ...]) –
-* [**path**](#sklink.expressions.Aggregate.path) ([Path](#sklink.expressions.Path)) –
-* [**primitive**](#sklink.expressions.Aggregate.primitive) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**where**](#sklink.expressions.Aggregate.where) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Condition](#sklink.expressions.Condition), ...]) –
-* [**window**](#sklink.expressions.Aggregate.window) ([Window](#sklink.expressions.Window) | None) –
+* [**column**](#sklink.expressions.Aggregate.column) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None):
+* [**name**](#sklink.expressions.Aggregate.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**params**](#sklink.expressions.Aggregate.params) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), Scalar], ...]):
+* [**path**](#sklink.expressions.Aggregate.path) ([Path](#sklink.expressions.Path)):
+* [**primitive**](#sklink.expressions.Aggregate.primitive) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**where**](#sklink.expressions.Aggregate.where) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Condition](#sklink.expressions.Condition), ...]):
+* [**window**](#sklink.expressions.Aggregate.window) ([Window](#sklink.expressions.Window) | None):
 
 ### `sklink.expressions.Aggregate.column` {#sklink.expressions.Aggregate.column}
 
@@ -165,16 +165,16 @@ A column of the entity table, or of a table reached with `to_one` hops.
 
 **Functions:**
 
-* [**columns**](#sklink.expressions.Attribute.columns) – Return the column read.
-* [**relationships**](#sklink.expressions.Attribute.relationships) – Relationships followed by the expression.
-* [**tables**](#sklink.expressions.Attribute.tables) – Tables read by the expression.
-* [**to_dict**](#sklink.expressions.Attribute.to_dict) – JSON-serializable form.
+* [**columns**](#sklink.expressions.Attribute.columns): Return the column read.
+* [**relationships**](#sklink.expressions.Attribute.relationships): Relationships followed by the expression.
+* [**tables**](#sklink.expressions.Attribute.tables): Tables read by the expression.
+* [**to_dict**](#sklink.expressions.Attribute.to_dict): JSON-serializable form.
 
 **Attributes:**
 
-* [**column**](#sklink.expressions.Attribute.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**name**](#sklink.expressions.Attribute.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
-* [**path**](#sklink.expressions.Attribute.path) ([Path](#sklink.expressions.Path)) –
+* [**column**](#sklink.expressions.Attribute.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**name**](#sklink.expressions.Attribute.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**path**](#sklink.expressions.Attribute.path) ([Path](#sklink.expressions.Path)):
 
 ### `sklink.expressions.Attribute.column` {#sklink.expressions.Attribute.column}
 
@@ -244,17 +244,17 @@ value there: only `is_null` holds for it.
 
 **Functions:**
 
-* [**from_dict**](#sklink.expressions.Condition.from_dict) – Inverse of `to_dict`.
-* [**sort_key**](#sklink.expressions.Condition.sort_key) – Canonical ordering: lookup, column, operator, then value.
-* [**table**](#sklink.expressions.Condition.table) – Table of the column, for rows of table `start`.
-* [**to_dict**](#sklink.expressions.Condition.to_dict) – JSON-serializable form; `"lookup"` only when there is one.
+* [**from_dict**](#sklink.expressions.Condition.from_dict): Inverse of `to_dict`.
+* [**sort_key**](#sklink.expressions.Condition.sort_key): Canonical ordering: lookup, column, operator, then value.
+* [**table**](#sklink.expressions.Condition.table): Table of the column, for rows of table `start`.
+* [**to_dict**](#sklink.expressions.Condition.to_dict): JSON-serializable form; `"lookup"` only when there is one.
 
 **Attributes:**
 
-* [**column**](#sklink.expressions.Condition.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**lookup**](#sklink.expressions.Condition.lookup) ([Path](#sklink.expressions.Path)) –
-* [**op**](#sklink.expressions.Condition.op) (Operator) –
-* [**value**](#sklink.expressions.Condition.value) (Scalar | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[Scalar, ...] | None) –
+* [**column**](#sklink.expressions.Condition.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**lookup**](#sklink.expressions.Condition.lookup) ([Path](#sklink.expressions.Path)):
+* [**op**](#sklink.expressions.Condition.op) (Operator):
+* [**value**](#sklink.expressions.Condition.value) (Scalar | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[Scalar, ...] | None):
 
 ### `sklink.expressions.Condition.column` {#sklink.expressions.Condition.column}
 
@@ -323,15 +323,15 @@ They hold no data and no learned statistics, only explicit constants.
 
 **Functions:**
 
-* [**columns**](#sklink.expressions.Expression.columns) – `(table, column)` pairs read by the expression (keys excluded).
-* [**relationships**](#sklink.expressions.Expression.relationships) – Relationships followed by the expression.
-* [**tables**](#sklink.expressions.Expression.tables) – Tables read by the expression.
-* [**to_dict**](#sklink.expressions.Expression.to_dict) – JSON-serializable form; see `expression_from_dict`.
+* [**columns**](#sklink.expressions.Expression.columns): `(table, column)` pairs read by the expression (keys excluded).
+* [**relationships**](#sklink.expressions.Expression.relationships): Relationships followed by the expression.
+* [**tables**](#sklink.expressions.Expression.tables): Tables read by the expression.
+* [**to_dict**](#sklink.expressions.Expression.to_dict): JSON-serializable form; see `expression_from_dict`.
 
 **Attributes:**
 
-* [**name**](#sklink.expressions.Expression.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
-* [**path**](#sklink.expressions.Expression.path) ([Path](#sklink.expressions.Path)) – Path from the entity table.
+* [**name**](#sklink.expressions.Expression.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**path**](#sklink.expressions.Expression.path) ([Path](#sklink.expressions.Path)): Path from the entity table.
 
 ### `sklink.expressions.Expression.columns` {#sklink.expressions.Expression.columns}
 
@@ -396,11 +396,11 @@ because several relationships lead to the same table.
 
 **Attributes:**
 
-* [**direction**](#sklink.expressions.Hop.direction) (Direction) –
-* [**qualified**](#sklink.expressions.Hop.qualified) ([bool](https://docs.python.org/3/library/functions.html#bool)) –
-* [**relationship**](#sklink.expressions.Hop.relationship) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**self_link**](#sklink.expressions.Hop.self_link) ([bool](https://docs.python.org/3/library/functions.html#bool)) –
-* [**target**](#sklink.expressions.Hop.target) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
+* [**direction**](#sklink.expressions.Hop.direction) (Direction):
+* [**qualified**](#sklink.expressions.Hop.qualified) ([bool](https://docs.python.org/3/library/functions.html#bool)):
+* [**relationship**](#sklink.expressions.Hop.relationship) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**self_link**](#sklink.expressions.Hop.self_link) ([bool](https://docs.python.org/3/library/functions.html#bool)):
+* [**target**](#sklink.expressions.Hop.target) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
 
 ### `sklink.expressions.Hop.direction` {#sklink.expressions.Hop.direction}
 
@@ -442,17 +442,17 @@ Sequence of hops starting at the entity table. Empty means the entity itself.
 
 **Functions:**
 
-* [**from_list**](#sklink.expressions.Path.from_list) – Inverse of `to_list`.
-* [**last_table**](#sklink.expressions.Path.last_table) – Table reached at the end of the path.
-* [**tables**](#sklink.expressions.Path.tables) – Tables visited, starting with `entity`.
-* [**to_list**](#sklink.expressions.Path.to_list) – JSON-serializable form.
-* [**validate**](#sklink.expressions.Path.validate) – Check that each hop starts where the previous one ended.
+* [**from_list**](#sklink.expressions.Path.from_list): Inverse of `to_list`.
+* [**last_table**](#sklink.expressions.Path.last_table): Table reached at the end of the path.
+* [**tables**](#sklink.expressions.Path.tables): Tables visited, starting with `entity`.
+* [**to_list**](#sklink.expressions.Path.to_list): JSON-serializable form.
+* [**validate**](#sklink.expressions.Path.validate): Check that each hop starts where the previous one ended.
 
 **Attributes:**
 
-* [**depth**](#sklink.expressions.Path.depth) ([int](https://docs.python.org/3/library/functions.html#int)) – Number of hops.
-* [**hops**](#sklink.expressions.Path.hops) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Hop](#sklink.expressions.Hop), ...]) –
-* [**is_to_one**](#sklink.expressions.Path.is_to_one) ([bool](https://docs.python.org/3/library/functions.html#bool)) – Whether every hop is many-to-one (the path reaches at most one row).
+* [**depth**](#sklink.expressions.Path.depth) ([int](https://docs.python.org/3/library/functions.html#int)): Number of hops.
+* [**hops**](#sklink.expressions.Path.hops) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Hop](#sklink.expressions.Hop), ...]):
+* [**is_to_one**](#sklink.expressions.Path.is_to_one) ([bool](https://docs.python.org/3/library/functions.html#bool)): Whether every hop is many-to-one (the path reaches at most one row).
 
 ### `sklink.expressions.Path.depth` {#sklink.expressions.Path.depth}
 
@@ -528,16 +528,16 @@ A column of the population table `X` itself.
 
 **Functions:**
 
-* [**columns**](#sklink.expressions.SampleFeature.columns) – No column of the database is read.
-* [**relationships**](#sklink.expressions.SampleFeature.relationships) – Relationships followed by the expression.
-* [**tables**](#sklink.expressions.SampleFeature.tables) – No table of the database is read.
-* [**to_dict**](#sklink.expressions.SampleFeature.to_dict) – JSON-serializable form.
+* [**columns**](#sklink.expressions.SampleFeature.columns): No column of the database is read.
+* [**relationships**](#sklink.expressions.SampleFeature.relationships): Relationships followed by the expression.
+* [**tables**](#sklink.expressions.SampleFeature.tables): No table of the database is read.
+* [**to_dict**](#sklink.expressions.SampleFeature.to_dict): JSON-serializable form.
 
 **Attributes:**
 
-* [**column**](#sklink.expressions.SampleFeature.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**name**](#sklink.expressions.SampleFeature.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
-* [**path**](#sklink.expressions.SampleFeature.path) ([Path](#sklink.expressions.Path)) – Empty path: the value comes from `X`.
+* [**column**](#sklink.expressions.SampleFeature.column) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**name**](#sklink.expressions.SampleFeature.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**path**](#sklink.expressions.SampleFeature.path) ([Path](#sklink.expressions.Path)): Empty path: the value comes from `X`.
 
 ### `sklink.expressions.SampleFeature.column` {#sklink.expressions.SampleFeature.column}
 
@@ -603,7 +603,7 @@ Time window ending at the cutoff: `cutoff - duration <= time < cutoff`.
 
 **Attributes:**
 
-* [**duration**](#sklink.expressions.Window.duration) ([timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta)) –
+* [**duration**](#sklink.expressions.Window.duration) ([timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta)):
 
 ### `sklink.expressions.Window.duration` {#sklink.expressions.Window.duration}
 
@@ -614,20 +614,28 @@ duration: dt.timedelta
 ## `sklink.expressions.enumerate_expressions` {#sklink.expressions.enumerate_expressions}
 
 ```python
-enumerate_expressions(schema: Schema, *, entity: str, max_relationship_depth: int, primitives: str | Sequence[str] = 'default', allow_reverse_paths: bool = False, temporal: bool = False) -> list[Expression]
+enumerate_expressions(schema: Schema, *, entity: str, max_relationship_depth: int, primitives: str | Sequence[str] = 'default', allow_reverse_paths: bool = False, temporal: bool = False, max_lookup_depth: int = 0) -> list[Expression]
 ```
 
 List the default unconditioned expressions for an entity.
 
 Attributes come from the entity table and from tables reached with
 many-to-one hops; aggregates from every path with a one-to-many hop, with the
-primitives that match each column's semantic type. Expressions with
+primitives that match each column's semantic type. Primitives that require
+time are used only with `temporal=True` and on tables with a time column.
+
+With `max_lookup_depth > 0`, the columns of the tables that the rows of
+the longest paths look up (see `enumerate_lookups`) are aggregated
+too, such as `mean(orders.order_items.products.price)` at
+`max_relationship_depth=2`: a lookup reaches one row per row, so it does
+not count as a relationship hop. Primitives that require time are not used
+on them. Expressions with
 conditions on category values are added by estimators, because they depend
 on vocabularies learned from training data.
 
 **Returns:**
 
-* **expressions** (list of Expression) – Ordered by path depth, then canonical name. Deterministic.
+* **expressions** (list of Expression): Ordered by path depth, then canonical name. Deterministic.
 
 ## `sklink.expressions.enumerate_lookups` {#sklink.expressions.enumerate_lookups}
 
@@ -653,7 +661,7 @@ rows are other samples.
 
 **Returns:**
 
-* **lookups** (list of Path) – Non-empty to_one paths relative to the last table of `path`, ordered
+* **lookups** (list of Path): Non-empty to_one paths relative to the last table of `path`, ordered
   by depth, then canonical spelling. Empty for a path without a
   one-to-many hop or shorter than `max_relationship_depth`.
 
@@ -717,18 +725,18 @@ Read an expression from its canonical name.
 
 **Parameters:**
 
-* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Canonical name, such as `"count(orders[type == 'express'])"`.
-* **schema** ([Schema](./sklink.database#sklink.database.Schema)) – Schema the expression refers to.
-* **entity** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Table the samples belong to.
+* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical name, such as `"count(orders[type == 'express'])"`.
+* **schema** ([Schema](./sklink.database#sklink.database.Schema)): Schema the expression refers to.
+* **entity** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Table the samples belong to.
 
 **Returns:**
 
-* **expression** ([Expression](#sklink.expressions.Expression)) –
+* **expression** ([Expression](#sklink.expressions.Expression)):
 
 **Raises:**
 
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError) – If the text does not follow the grammar; the message gives the position.
-* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError) – If a table, column or relationship does not exist.
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If the text does not follow the grammar; the message gives the position.
+* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError): If a table, column or relationship does not exist.
 
 ## `sklink.expressions.validate_expression` {#sklink.expressions.validate_expression}
 
@@ -740,7 +748,7 @@ Check that an expression can be evaluated on a database with `schema`.
 
 **Raises:**
 
-* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError) – If a relationship, table or column is missing, a column type is not
+* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError): If a relationship, table or column is missing, a column type is not
   accepted by the primitive, or time is used without temporal mode.
 
 :::

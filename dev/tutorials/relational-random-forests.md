@@ -49,7 +49,6 @@ tree = RelationalDecisionTreeClassifier(
     db,
     entity="customers",
     key="customer_id",
-    max_conditions=2,
     min_samples_leaf=5,
     random_state=0,
 ).fit(X_train, y_train)
@@ -60,7 +59,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=50,
     max_features=None,
-    max_conditions=2,
     min_samples_leaf=3,
     oob_score=True,
     n_jobs=1,
@@ -99,7 +97,6 @@ for max_features in ["sqrt", 0.5]:
         key="customer_id",
         n_estimators=50,
         max_features=max_features,
-        max_conditions=2,
         min_samples_leaf=3,
         n_jobs=1,
         random_state=0,
@@ -108,12 +105,13 @@ for max_features in ["sqrt", 0.5]:
 ```
 
 ```text
-sqrt 0.804
-0.5 0.908
+sqrt 0.824
+0.5 0.936
 ```
 
-In this run, trying more groups improved held-out accuracy. The earlier fit
-with `max_features=None` tried every group and scored 0.928. On your own data,
+In this run, `0.5` beat `"sqrt"`, and the earlier fit with
+`max_features=None`, which tried every group, did not beat `0.5`: more groups
+is not always better. On your own data,
 choose `max_features` and `max_conditions` on training folds before scoring on
 a held-out set. See [Model selection](./model-selection).
 
@@ -166,6 +164,7 @@ probabilities: [0.962, 0.038]
 0.03  mean(orders.amount[amount > 100.86 & type == 'express']) = None
 ```
 
+`None` means the customer has no matching orders, so the mean is missing.
 For this customer, pickup-order proportion accounts for about 12% of the
 weighted split usage along their paths. The forest predicts class 0 with
 probability 0.962. The usage share describes how often the forest relies on a
@@ -177,11 +176,35 @@ question along the paths and carries no direction or probability units.
 fit. With the same seed, `n_jobs=1` and `n_jobs=-1` give the same results.
 `verbose` prints progress while the trees grow.
 
-## Regression
+## Regression and more than two classes
 
 `RelationalRandomForestRegressor` averages the trees' numeric predictions.
 Its criterion is `"squared_error"`, `max_features` defaults to `1.0`, and
 `oob_score=True` reports R².
+
+```python
+from sklink.datasets import make_relational_regression
+from sklink.ensemble import RelationalRandomForestRegressor
+
+db_r, X_r, y_r = make_relational_regression(n_entities=500, random_state=0)
+X_r_train, X_r_test, y_r_train, y_r_test = train_test_split(X_r, y_r, random_state=0)
+regressor = RelationalRandomForestRegressor(
+    db_r,
+    entity="customers",
+    key="customer_id",
+    n_estimators=50,
+    oob_score=True,
+    random_state=0,
+).fit(X_r_train, y_r_train)
+print(f"test R² {regressor.score(X_r_test, y_r_test):.3f}")
+```
+
+```text
+test R² 0.993
+```
+
+Classifiers handle any number of classes, as in scikit-learn: with three
+labels, `predict_proba` returns three columns, in the order of `classes_`.
 
 ## Parameters at a glance
 

@@ -1,6 +1,8 @@
 ---
 url: /dev/release-notes.md
-description: Changes in each version of scikit-link.
+description: >-
+  What changed in each version of scikit-link: new features, fixes, deprecations
+  and documentation changes.
 ---
 
 # Release notes

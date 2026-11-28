@@ -13,21 +13,21 @@ Relational databases: tables, keys, relationships and their schema.
 
 **Classes:**
 
-* [**ColumnSchema**](#sklink.database.ColumnSchema) – Name and types of one column.
-* [**Database**](#sklink.database.Database) – Immutable, validated relational database used by scikit-link estimators.
-* [**DetachedDatabase**](#sklink.database.DetachedDatabase) – Placeholder left by `detach`: keeps the schema, holds no data.
-* [**Relationship**](#sklink.database.Relationship) – A foreign key of a child table that references the primary key of a parent.
-* [**Schema**](#sklink.database.Schema) – Immutable, data-free description of a database.
-* [**TableSchema**](#sklink.database.TableSchema) – Columns, primary key and optional time column of one table.
+* [**ColumnSchema**](#sklink.database.ColumnSchema): Name and types of one column.
+* [**Database**](#sklink.database.Database): Immutable, validated relational database used by scikit-link estimators.
+* [**DetachedDatabase**](#sklink.database.DetachedDatabase): Placeholder left by `detach`: keeps the schema, holds no data.
+* [**Relationship**](#sklink.database.Relationship): A foreign key of a child table that references the primary key of a parent.
+* [**Schema**](#sklink.database.Schema): Immutable, data-free description of a database.
+* [**TableSchema**](#sklink.database.TableSchema): Columns, primary key and optional time column of one table.
 
 **Functions:**
 
-* [**detach**](#sklink.database.detach) – Return a copy of a model in which every database keeps only its schema.
-* [**rebind**](#sklink.database.rebind) – Return a copy of a model that uses `database` instead of its current one.
+* [**detach**](#sklink.database.detach): Return a copy of a model in which every database keeps only its schema.
+* [**rebind**](#sklink.database.rebind): Return a copy of a model that uses `database` instead of its current one.
 
 **Attributes:**
 
-* [**SemanticType**](#sklink.database.SemanticType) – Semantic type of a column, which decides the primitives that apply to it.
+* [**SemanticType**](#sklink.database.SemanticType): Semantic type of a column, which decides the primitives that apply to it.
 
 ## `sklink.database.ColumnSchema` {#sklink.database.ColumnSchema}
 
@@ -39,10 +39,10 @@ Name and types of one column.
 
 **Attributes:**
 
-* [**name**](#sklink.database.ColumnSchema.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**physical_type**](#sklink.database.ColumnSchema.physical_type) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**semantic_type**](#sklink.database.ColumnSchema.semantic_type) ([SemanticType](#sklink.database.SemanticType)) –
-* [**timezone**](#sklink.database.ColumnSchema.timezone) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None) –
+* [**name**](#sklink.database.ColumnSchema.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**physical_type**](#sklink.database.ColumnSchema.physical_type) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**semantic_type**](#sklink.database.ColumnSchema.semantic_type) ([SemanticType](#sklink.database.SemanticType)):
+* [**timezone**](#sklink.database.ColumnSchema.timezone) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None):
 
 ### `sklink.database.ColumnSchema.name` {#sklink.database.ColumnSchema.name}
 
@@ -87,24 +87,24 @@ a given time and the estimator receives a cutoff (`time=`).
 
 **Parameters:**
 
-* **tables** (mapping of str to table) – Each table is a pandas, Polars or PyArrow table, a mapping of column name
+* **tables** (mapping of str to table): Each table is a pandas, Polars or PyArrow table, a mapping of column name
   to one-dimensional array, or the path of a Parquet file.
-* **primary_keys** (mapping of str to str, sequence of str or None) – Primary key column(s) of every table. `None` declares a table without a
+* **primary_keys** (mapping of str to str, sequence of str or None): Primary key column(s) of every table. `None` declares a table without a
   key, which cannot be the parent of a relationship.
-* **relationships** (sequence of Relationship or (child, parent) tuples) – Foreign keys, written child first: `("orders.customer_id", "customers.id")`.
-* **time_columns** (mapping of str to str) – Datetime column that tells when each row of a table becomes available.
-* **column_types** (mapping of str to mapping of str to str) – Override inferred semantic types (`"numeric"`, `"categorical"`,
+* **relationships** (sequence of Relationship or (child, parent) tuples): Foreign keys, written child first: `("orders.customer_id", "customers.id")`.
+* **time_columns** (mapping of str to str): Datetime column that tells when each row of a table becomes available.
+* **column_types** (mapping of str to mapping of str to str): Override inferred semantic types (`"numeric"`, `"categorical"`,
   `"boolean"`, `"datetime"`, `"text"` or `"id"`) per table and column.
   Numeric values are stored as `float64`: an integer column with values
   beyond `2**53` in absolute value raises unless it is declared here,
   as `"id"` or `"categorical"` to keep it exact, or as `"numeric"`
   to accept rounding to the nearest `float64`.
-* **exclude** (mapping of str to sequence of str) – Columns that must never feed a feature.
-* **orphans** ((error, warn, ignore)) – What to do with non-null foreign keys that have no parent row:
+* **exclude** (mapping of str to sequence of str): Columns that must never feed a feature.
+* **orphans** ((error, warn, ignore)): What to do with non-null foreign keys that have no parent row:
   raise [`IntegrityError`](./sklink.exceptions#sklink.exceptions.IntegrityError), emit a
   [`SklinkWarning`](./sklink.exceptions#sklink.exceptions.SklinkWarning) with the number of rows, or
   keep them silently.
-* **validate** ((full, [schema](#sklink.database.Database.schema), none)) – `"full"` checks keys and orphans. `"schema"` and `"none"` skip the
+* **validate** ((full, [schema](#sklink.database.Database.schema), none)): `"full"` checks keys and orphans. `"schema"` and `"none"` skip the
   checks that scan data; with them, unique and non-null keys are the
   caller's responsibility. The declarations themselves (tables, columns,
   keys and relationships that exist and have compatible types) are always
@@ -113,9 +113,9 @@ a given time and the estimator receives a cutoff (`time=`).
 
 **Attributes:**
 
-* [**schema**](#sklink.database.Database.schema) ([Schema](#sklink.database.Schema)) – Data-free description of tables, keys and relationships.
-* [**table_names**](#sklink.database.Database.table_names) (tuple of str) – Names of the tables.
-* [**fingerprint**](#sklink.database.Database.fingerprint) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Identity of this object and its content, used as cache key.
+* [**schema**](#sklink.database.Database.schema) ([Schema](#sklink.database.Schema)): Data-free description of tables, keys and relationships.
+* [**table_names**](#sklink.database.Database.table_names) (tuple of str): Names of the tables.
+* [**fingerprint**](#sklink.database.Database.fingerprint) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Identity of this object and its content, used as cache key.
 
 The tables are read into canonical storage when the object is built.
 Changing the original data frames or files afterwards is undefined
@@ -157,11 +157,11 @@ original database, as `clone` and `copy` do.
 
 **Functions:**
 
-* [**describe**](#sklink.database.Database.describe) – Return a summary of tables, columns and relationships, without data.
-* [**from_parquet_dir**](#sklink.database.Database.from_parquet_dir) – Build a database from one Parquet file per table and a schema.
-* [**n\_rows**](#sklink.database.Database.n_rows) – Return the number of rows of a table.
-* [**table**](#sklink.database.Database.table) – Return the data of a table as a new object.
-* [**with_tables**](#sklink.database.Database.with_tables) – Return a new database with some tables replaced and the same declarations.
+* [**describe**](#sklink.database.Database.describe): Return a summary of tables, columns and relationships, without data.
+* [**from_parquet_dir**](#sklink.database.Database.from_parquet_dir): Build a database from one Parquet file per table and a schema.
+* [**n\_rows**](#sklink.database.Database.n_rows): Return the number of rows of a table.
+* [**table**](#sklink.database.Database.table): Return the data of a table as a new object.
+* [**with_tables**](#sklink.database.Database.with_tables): Return a new database with some tables replaced and the same declarations.
 
 ### `sklink.database.Database.describe` {#sklink.database.Database.describe}
 
@@ -173,12 +173,12 @@ Return a summary of tables, columns and relationships, without data.
 
 **Parameters:**
 
-* **statistics** ([bool](https://docs.python.org/3/library/functions.html#bool)) – Add the fan-out of every relationship, computed from its key index.
+* **statistics** ([bool](https://docs.python.org/3/library/functions.html#bool)): Add the fan-out of every relationship, computed from its key index.
   The statistics count rows; they never contain row values.
 
 **Returns:**
 
-* **description** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)) – `"tables"` maps every table name to a dict with `"n_rows"`,
+* **description** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): `"tables"` maps every table name to a dict with `"n_rows"`,
   `"primary_key"` (list of column names or `None`),
   `"time_column"` (name or `None`) and `"columns"` (column name
   to semantic type). `"relationships"` lists one dict per
@@ -253,12 +253,12 @@ Build a database from one Parquet file per table and a schema.
 
 **Parameters:**
 
-* **path** ([str](https://docs.python.org/3/library/stdtypes.html#str) or path - like) – Folder with a `<table>.parquet` file for every table of the schema.
-* **schema** (Schema, JSON string or path of a JSON file) – The schema, as written by `Schema.to_json`.
+* **path** ([str](https://docs.python.org/3/library/stdtypes.html#str) or path - like): Folder with a `<table>.parquet` file for every table of the schema.
+* **schema** (Schema, JSON string or path of a JSON file): The schema, as written by `Schema.to_json`.
 
 **Returns:**
 
-* **database** ([Database](#sklink.database.Database)) –
+* **database** ([Database](#sklink.database.Database)):
 
 ### `sklink.database.Database.n_rows` {#sklink.database.Database.n_rows}
 
@@ -294,21 +294,21 @@ so changing it changes neither the database nor its
 
 **Parameters:**
 
-* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Name of the table.
-* **output** ((auto, pandas, polars, pyarrow, numpy)) – Format of the result, as in [`sklink.datasets`](./sklink.datasets#sklink.datasets). `"auto"`
+* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Name of the table.
+* **output** ((auto, pandas, polars, pyarrow, numpy)): Format of the result, as in [`sklink.datasets`](./sklink.datasets#sklink.datasets). `"auto"`
   gives a pandas `DataFrame` when pandas is installed and NumPy
   otherwise. `"numpy"` gives a `dict` of column name to
   one-dimensional `ndarray`.
 
 **Returns:**
 
-* **table** ((DataFrame, DataFrame, Table or [dict](https://docs.python.org/3/library/stdtypes.html#dict))) – The table's data.
+* **table** ((DataFrame, DataFrame, Table or [dict](https://docs.python.org/3/library/stdtypes.html#dict))): The table's data.
 
 **Raises:**
 
-* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError) – If the database has no table `name`.
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError) – If `output` is not one of the accepted values.
-* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError) – If `output` names a library that is not installed.
+* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError): If the database has no table `name`.
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `output` is not one of the accepted values.
+* [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
 
 Polars and PyArrow hold missing values as nulls in a column of the
 original type. NumPy has no null for every type, so with `"numpy"`
@@ -374,11 +374,11 @@ Return a new database with some tables replaced and the same declarations.
 
 **Parameters:**
 
-* \*\***tables** ([Any](https://docs.python.org/3/library/typing.html#typing.Any)) – New data for existing tables, by name.
+* \*\***tables** ([Any](https://docs.python.org/3/library/typing.html#typing.Any)): New data for existing tables, by name.
 
 **Returns:**
 
-* **database** ([Database](#sklink.database.Database)) – A new object, with a new fingerprint.
+* **database** ([Database](#sklink.database.Database)): A new object, with a new fingerprint.
 
 ## `sklink.database.DetachedDatabase` {#sklink.database.DetachedDatabase}
 
@@ -393,9 +393,9 @@ Any attempt to evaluate a model bound to it raises
 
 **Attributes:**
 
-* [**fingerprint**](#sklink.database.DetachedDatabase.fingerprint) –
-* [**schema**](#sklink.database.DetachedDatabase.schema) –
-* [**table_names**](#sklink.database.DetachedDatabase.table_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) – Names of the tables of the original database.
+* [**fingerprint**](#sklink.database.DetachedDatabase.fingerprint):
+* [**schema**](#sklink.database.DetachedDatabase.schema):
+* [**table_names**](#sklink.database.DetachedDatabase.table_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]): Names of the tables of the original database.
 
 ### `sklink.database.DetachedDatabase.fingerprint` {#sklink.database.DetachedDatabase.fingerprint}
 
@@ -427,9 +427,9 @@ A foreign key of a child table that references the primary key of a parent.
 
 **Parameters:**
 
-* **child** (str or sequence of str) – `"table.column"` of the foreign key, or several for a composite key.
-* **parent** (str or sequence of str) – `"table.column"` of the referenced primary key, in the same order.
-* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Unique name. Defaults to `"{child_table}.{child_column}->{parent_table}"`.
+* **child** (str or sequence of str): `"table.column"` of the foreign key, or several for a composite key.
+* **parent** (str or sequence of str): `"table.column"` of the referenced primary key, in the same order.
+* **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Unique name. Defaults to `"{child_table}.{child_column}->{parent_table}"`.
 
 **Examples:**
 
@@ -442,19 +442,19 @@ A foreign key of a child table that references the primary key of a parent.
 
 **Functions:**
 
-* [**from_dict**](#sklink.database.Relationship.from_dict) – Build a relationship from `to_dict` output.
-* [**to_dict**](#sklink.database.Relationship.to_dict) – Return a JSON-serializable description.
+* [**from_dict**](#sklink.database.Relationship.from_dict): Build a relationship from `to_dict` output.
+* [**to_dict**](#sklink.database.Relationship.to_dict): Return a JSON-serializable description.
 
 **Attributes:**
 
-* [**child**](#sklink.database.Relationship.child) ([str](https://docs.python.org/3/library/stdtypes.html#str) | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) –
-* [**child_columns**](#sklink.database.Relationship.child_columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) –
-* [**child_table**](#sklink.database.Relationship.child_table) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**key**](#sklink.database.Relationship.key) ([str](https://docs.python.org/3/library/stdtypes.html#str)) – Name of the relationship, never `None` after construction.
-* [**name**](#sklink.database.Relationship.name) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None) –
-* [**parent**](#sklink.database.Relationship.parent) ([str](https://docs.python.org/3/library/stdtypes.html#str) | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) –
-* [**parent_columns**](#sklink.database.Relationship.parent_columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) –
-* [**parent_table**](#sklink.database.Relationship.parent_table) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
+* [**child**](#sklink.database.Relationship.child) ([str](https://docs.python.org/3/library/stdtypes.html#str) | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]):
+* [**child_columns**](#sklink.database.Relationship.child_columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]):
+* [**child_table**](#sklink.database.Relationship.child_table) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**key**](#sklink.database.Relationship.key) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Name of the relationship, never `None` after construction.
+* [**name**](#sklink.database.Relationship.name) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None):
+* [**parent**](#sklink.database.Relationship.parent) ([str](https://docs.python.org/3/library/stdtypes.html#str) | [tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]):
+* [**parent_columns**](#sklink.database.Relationship.parent_columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]):
+* [**parent_table**](#sklink.database.Relationship.parent_table) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
 
 ### `sklink.database.Relationship.child` {#sklink.database.Relationship.child}
 
@@ -536,26 +536,26 @@ and round-trips through JSON.
 
 **Parameters:**
 
-* **tables** (iterable of TableSchema) – Table descriptions.
-* **relationships** (iterable of Relationship) – Foreign keys between tables.
+* **tables** (iterable of TableSchema): Table descriptions.
+* **relationships** (iterable of Relationship): Foreign keys between tables.
 
 **Functions:**
 
-* [**children_of**](#sklink.database.Schema.children_of) – Relationships whose parent is `table` (one-to-many from `table`).
-* [**from_dict**](#sklink.database.Schema.from_dict) – Build a schema from `to_dict` output.
-* [**from_json**](#sklink.database.Schema.from_json) – Read a schema written by `to_json`.
-* [**missing_from**](#sklink.database.Schema.missing_from) – List what this schema uses and `other` lacks (tables, columns, links).
-* [**parents_of**](#sklink.database.Schema.parents_of) – Relationships whose child is `table` (many-to-one from `table`).
-* [**relationship**](#sklink.database.Schema.relationship) – Return a relationship by name, or raise `SchemaError`.
-* [**subset**](#sklink.database.Schema.subset) – Return the schema restricted to some tables and relationships.
-* [**table**](#sklink.database.Schema.table) – Return a table schema, or raise `SchemaError`.
-* [**to_dict**](#sklink.database.Schema.to_dict) – Return a JSON-serializable description with `format_version`.
-* [**to_json**](#sklink.database.Schema.to_json) – Serialize to a JSON string.
+* [**children_of**](#sklink.database.Schema.children_of): Relationships whose parent is `table` (one-to-many from `table`).
+* [**from_dict**](#sklink.database.Schema.from_dict): Build a schema from `to_dict` output.
+* [**from_json**](#sklink.database.Schema.from_json): Read a schema written by `to_json`.
+* [**missing_from**](#sklink.database.Schema.missing_from): List what this schema uses and `other` lacks (tables, columns, links).
+* [**parents_of**](#sklink.database.Schema.parents_of): Relationships whose child is `table` (many-to-one from `table`).
+* [**relationship**](#sklink.database.Schema.relationship): Return a relationship by name, or raise `SchemaError`.
+* [**subset**](#sklink.database.Schema.subset): Return the schema restricted to some tables and relationships.
+* [**table**](#sklink.database.Schema.table): Return a table schema, or raise `SchemaError`.
+* [**to_dict**](#sklink.database.Schema.to_dict): Return a JSON-serializable description with `format_version`.
+* [**to_json**](#sklink.database.Schema.to_json): Serialize to a JSON string.
 
 **Attributes:**
 
-* [**relationships**](#sklink.database.Schema.relationships) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Relationship](#sklink.database.Relationship), ...]) – Relationships, in declaration order.
-* [**table_names**](#sklink.database.Schema.table_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) – Names of the tables, in declaration order.
+* [**relationships**](#sklink.database.Schema.relationships) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Relationship](#sklink.database.Relationship), ...]): Relationships, in declaration order.
+* [**table_names**](#sklink.database.Schema.table_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]): Names of the tables, in declaration order.
 
 ### `sklink.database.Schema.children_of` {#sklink.database.Schema.children_of}
 
@@ -675,17 +675,17 @@ Columns, primary key and optional time column of one table.
 
 **Functions:**
 
-* [**column**](#sklink.database.TableSchema.column) – Return the schema of a column, or raise `SchemaError`.
-* [**feature_columns**](#sklink.database.TableSchema.feature_columns) – Columns that may feed a primitive: not keys, not excluded, not text.
+* [**column**](#sklink.database.TableSchema.column): Return the schema of a column, or raise `SchemaError`.
+* [**feature_columns**](#sklink.database.TableSchema.feature_columns): Columns that may feed a primitive: not keys, not excluded, not text.
 
 **Attributes:**
 
-* [**column_names**](#sklink.database.TableSchema.column_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]) – Names of the columns, in storage order.
-* [**columns**](#sklink.database.TableSchema.columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[ColumnSchema](#sklink.database.ColumnSchema), ...]) –
-* [**excluded**](#sklink.database.TableSchema.excluded) ([frozenset](https://docs.python.org/3/library/stdtypes.html#frozenset)\[[str](https://docs.python.org/3/library/stdtypes.html#str)]) –
-* [**name**](#sklink.database.TableSchema.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)) –
-* [**primary_key**](#sklink.database.TableSchema.primary_key) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...] | None) –
-* [**time_column**](#sklink.database.TableSchema.time_column) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None) –
+* [**column_names**](#sklink.database.TableSchema.column_names) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...]): Names of the columns, in storage order.
+* [**columns**](#sklink.database.TableSchema.columns) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[ColumnSchema](#sklink.database.ColumnSchema), ...]):
+* [**excluded**](#sklink.database.TableSchema.excluded) ([frozenset](https://docs.python.org/3/library/stdtypes.html#frozenset)\[[str](https://docs.python.org/3/library/stdtypes.html#str)]):
+* [**name**](#sklink.database.TableSchema.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**primary_key**](#sklink.database.TableSchema.primary_key) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), ...] | None):
+* [**time_column**](#sklink.database.TableSchema.time_column) ([str](https://docs.python.org/3/library/stdtypes.html#str) | None):
 
 ### `sklink.database.TableSchema.column` {#sklink.database.TableSchema.column}
 
@@ -755,11 +755,11 @@ modified.
 
 **Parameters:**
 
-* **estimator** ((estimator, pipeline or meta - estimator)) – Any object, fitted or not, that references a `Database`.
+* **estimator** ((estimator, pipeline or meta - estimator)): Any object, fitted or not, that references a `Database`.
 
 **Returns:**
 
-* **detached** (same type as `estimator`) – A copy whose databases are replaced by schema-only placeholders.
+* **detached** (same type as `estimator`): A copy whose databases are replaced by schema-only placeholders.
 
 ## `sklink.database.rebind` {#sklink.database.rebind}
 
@@ -774,15 +774,15 @@ column and relationship that the fitted model uses; extra ones are allowed.
 
 **Parameters:**
 
-* **estimator** ((estimator, pipeline or meta - estimator)) – A model that references a `Database` or a detached placeholder.
-* **database** ([Database](#sklink.database.Database)) – The database to use from now on.
+* **estimator** ((estimator, pipeline or meta - estimator)): A model that references a `Database` or a detached placeholder.
+* **database** ([Database](#sklink.database.Database)): The database to use from now on.
 
 **Returns:**
 
-* **rebound** (same type as `estimator`) –
+* **rebound** (same type as `estimator`):
 
 **Raises:**
 
-* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError) – If `database` lacks something the fitted model uses.
+* [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError): If `database` lacks something the fitted model uses.
 
 :::

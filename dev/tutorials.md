@@ -16,19 +16,25 @@ related records.** For a first run with bundled data, use the
 
 [Describe your database](./describe-your-database) first. You will define
 which key identifies each row and check that child records point to a parent.
-Then choose the example that matches your model.
+Then [turn your own tables into `X` and `y`](./your-own-data): one row per
+prediction, a cutoff date when it applies, and a label computed from what
+happens next. Then choose the example that matches your model.
 
 | If you want to… | Start here |
 | --- | --- |
 | Add a customer's order history to a model you already use | [Relational features](./relational-features) builds a transformer and puts it in a pipeline. |
 | Learn which orders count toward a split | [Relational decision trees](./relational-decision-trees) fits a tree and reads its rule in terms of orders, amounts and categories. |
 | Combine predictions from several relational trees | [Relational random forests](./relational-random-forests) trains a forest and examines its out-of-bag score. |
+| Add shallow trees that correct each other, with early stopping or quantiles | [Relational gradient boosting](./relational-gradient-boosting) fits a boosted model and watches its loss tree by tree. |
+| Group customers by what they do, without a label | [Cluster entities](./clustering) runs relational k-means and a clustering tree whose clusters read as rules. |
+| Find customers whose orders look unlike anyone else's | [Find unusual entities](./anomaly-detection) ranks them with a relational isolation forest. |
 
 ## Evaluate and interpret {#real-projects}
 
 * [Model selection](./model-selection) shows how to choose a splitter and tune a model. Group by customer when you need to test on customers the model has never seen.
 * [Time and cutoffs](./time-and-cutoffs) is for predictions made **as of a date**. Use it when later orders exist in the database but would have been unknown at prediction time.
 * [Inspect a fitted model](./inspect-and-explain) to find which columns it reads, trace one prediction and export its rules.
+* [Plot a model](./plotting) to draw the schema it reads, the fitted tree or forest, one prediction and temporal splits.
 
 ## Deploy and extend {#advanced}
 

@@ -53,8 +53,10 @@ products 12
 Keep the roles of these three objects separate when using your own data:
 
 * `shop.database` holds the tables and how their keys link them.
-* `shop.X` has **one row per sample**, here one row per customer, with the key
-  `customer_id`. It is the table you would pass to any scikit-learn model.
+* `shop.X` has **one row per sample**, that is, per prediction: here one row
+  per customer, with the key `customer_id`. It is the table you would pass to
+  any scikit-learn model. The table whose rows you predict for, `customers`,
+  is the **entity**.
 * `shop.y` holds one label for each row of `shop.X`, in the same order. The
   first three customers shown above all have label `1`.
 
@@ -74,12 +76,13 @@ print(featurizer.get_feature_names_out()[:6])
 ```
 
 ```text
-(24, 33)
+(24, 54)
 ['region' 'segment' 'count(orders)' "count(orders[type == 'express'])"
  "count(orders[type == 'pickup'])" "count(orders[type == 'standard'])"]
 ```
 
-The result has 24 rows, one per customer, and 25 columns. For example,
+The result has one row per customer and one column per feature. `region` and
+`segment` are columns of the `customers` table itself, used as they are. For example,
 `count(orders[type == 'express'])` counts just that customer's express orders.
 A customer who places another order still occupies a single row.
 
@@ -157,4 +160,9 @@ notebook, display `TreeDisplay.from_estimator(tree, customer)` in a cell.
   canonical names.
 * [Describe your own database](../tutorials/describe-your-database) starts the
   tutorials with your tables.
+* [From your own tables to X and y](../tutorials/your-own-data) shows how to
+  build one row per prediction and a label without leakage.
+* [Plot a model](../tutorials/plotting) draws the schema, the tree and one
+  prediction.
 * The [cookbook](../cookbook/) has short recipes for common tasks.
+* [Common errors](./troubleshooting) explains each error message and its fix.

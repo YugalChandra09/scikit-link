@@ -18,16 +18,16 @@ expressions and never contain row values.
 
 **Classes:**
 
-* [**BackendError**](#sklink.exceptions.BackendError) – The evaluation backend is unavailable or failed.
-* [**DetachedDatabaseError**](#sklink.exceptions.DetachedDatabaseError) – An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
-* [**IntegrityError**](#sklink.exceptions.IntegrityError) – The data violates a declared key or relationship.
-* [**LeakageWarning**](#sklink.exceptions.LeakageWarning) – A configuration may leak information between samples or from the future.
-* [**PerformanceWarning**](#sklink.exceptions.PerformanceWarning) – An operation is likely to be slow or memory hungry.
-* [**SchemaError**](#sklink.exceptions.SchemaError) – A table, column, relationship or expression does not match the schema.
-* [**SklinkError**](#sklink.exceptions.SklinkError) – Base class of every exception raised by scikit-link.
-* [**SklinkWarning**](#sklink.exceptions.SklinkWarning) – Base class of every warning emitted by scikit-link.
-* [**UnknownEntityError**](#sklink.exceptions.UnknownEntityError) – Keys of the population table do not exist in the entity table.
-* [**VisibilityError**](#sklink.exceptions.VisibilityError) – A model is evaluated under a visibility policy it was not fitted with.
+* [**BackendError**](#sklink.exceptions.BackendError): The evaluation backend is unavailable or failed.
+* [**DetachedDatabaseError**](#sklink.exceptions.DetachedDatabaseError): An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
+* [**IntegrityError**](#sklink.exceptions.IntegrityError): The data violates a declared key or relationship.
+* [**LeakageWarning**](#sklink.exceptions.LeakageWarning): A configuration may leak information between samples or from the future.
+* [**PerformanceWarning**](#sklink.exceptions.PerformanceWarning): An operation is likely to be slow or memory hungry.
+* [**SchemaError**](#sklink.exceptions.SchemaError): A table, column, relationship or expression does not match the schema.
+* [**SklinkError**](#sklink.exceptions.SklinkError): Base class of every exception raised by scikit-link.
+* [**SklinkWarning**](#sklink.exceptions.SklinkWarning): Base class of every warning emitted by scikit-link.
+* [**UnknownEntityError**](#sklink.exceptions.UnknownEntityError): Keys of the population table do not exist in the entity table.
+* [**VisibilityError**](#sklink.exceptions.VisibilityError): A model is evaluated under a visibility policy it was not fitted with.
 
 ## `sklink.exceptions.BackendError` {#sklink.exceptions.BackendError}
 

@@ -25,7 +25,7 @@ db, X, y = make_relational_classification(
     n_entities=500, signal="conditional", random_state=0
 )
 model = RelationalDecisionTreeClassifier(
-    db, entity="customers", key="customer_id", max_depth=2, max_conditions=2
+    db, entity="customers", key="customer_id", max_depth=2
 ).fit(X, y)
 
 with_data = pickle.dumps(model)
@@ -82,7 +82,7 @@ tables.
 ```python
 orders_today = db.table("orders", output="pandas")
 orders_today.loc[0, "amount"] = 120.0
-X_today = orders_today.loc[[0], ["customer_id"]]
+X_today = orders_today.loc[[0], ["customer_id"]]  # the customer of that order
 
 today = db.with_tables(orders=orders_today)
 predictions = sklink.rebind(loaded, today).predict(X_today)
@@ -104,7 +104,6 @@ lenient = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=2,
-    max_conditions=2,
     handle_unknown_entity="empty",
 ).fit(X, y)
 print(lenient.predict(pd.DataFrame({"customer_id": [10_000_001]})))
@@ -130,6 +129,7 @@ current thread. Environment variables with the `SKLINK_` prefix, such as
 | `engine_threads` | Requested thread count for backends that support it. The NumPy backend ignores this setting. |
 | `backend` | Evaluation backend; `"numpy"` is the in-memory reference |
 | `warn_pickle_bytes` | Size above which pickling an in-memory database warns |
+| `tree_kernels` | `"auto"` compiles the inner loops of relational trees and forests with Numba when it is installed (`pip install scikit-link[numba]`), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
 
 ```python
 with sklink.config_context(chunk_rows=10_000, cache_bytes=0):
@@ -149,3 +149,6 @@ the tree or forest that another system can evaluate. See
 
 To load tables from files for a prediction job, see the
 [data-loading recipes](../cookbook/loading-data).
+
+Next, add an aggregation of your own with
+[custom primitives](./custom-primitives).

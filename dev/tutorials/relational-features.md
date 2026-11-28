@@ -44,8 +44,8 @@ counting expensive orders separately loses that detail.
 
 ## Default features
 
-`entity="customers"` chooses where each lookup starts, and
-`key="customer_id"` names the column of `X` to look up. `fit` builds a
+`entity="customers"` chooses the table every path starts from, and
+`key="customer_id"` names the column of `X` that holds its key. `fit` builds a
 catalog of expressions from the schema and the rows it can reach from the
 training samples. `transform` evaluates that catalog on any compatible `X`.
 
@@ -62,13 +62,13 @@ print(names[[2, 7, 20, 40]])
 ```
 
 ```text
-59
+126
 ['count(orders)' "count(orders[type == 'economy'])"
- 'min(orders.noise_child_2)'
- "count(orders.order_items[products.category == 'books'])"]
+ "mean(orders.amount[type == 'economy'])"
+ "mean(orders.noise_child_2[type == 'pickup'])"]
 ```
 
-The fitted catalog has 47 expressions here. Each name identifies an output
+`n_features_out_` is the size of the fitted catalog. Each name identifies an output
 column. By default, `transform` returns a NumPy array of floats. Categorical
 values appear as integer codes in that array. `categorical_features_` marks
 those columns, and `categories_` tells you which label each code represents.
@@ -79,7 +79,8 @@ print(featurizer.categories_["mode(orders.type)"])
 ```
 
 ```text
-['mode(orders.noise_child_1)' 'mode(orders.type)']
+['mode(orders.noise_child_1)' 'mode(orders.type)'
+ 'mode(orders.order_items.products.category)']
 ['economy' 'express' 'pickup' 'standard']
 ```
 
@@ -96,7 +97,11 @@ from sklearn.pipeline import make_pipeline
 
 pipe = make_pipeline(
     RelationalFeaturizer(
-        db, entity="customers", key="customer_id", max_relationship_depth=2
+        db,
+        entity="customers",
+        key="customer_id",
+        max_relationship_depth=2,
+        conditional=False,
     ),
     HistGradientBoostingClassifier(random_state=0),
 )
@@ -104,17 +109,19 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 ```text
-0.621
+0.624
 ```
 
-Mean cross-validation accuracy is 0.623 with the default features. The
+Mean cross-validation accuracy is modest without conditional aggregates. The
 pipeline can use values such as an overall mean and the number of express
 orders, so it has only indirect evidence about the joint condition.
 
 ## Conditional aggregates
 
-`conditional=True` adds means and sums of numeric columns within frequent
-categories. For example, `mean(orders.amount[type == 'express'])` gives the
+By default, `conditional=True` adds means and sums of numeric columns
+within each category of the categorical columns that have at most
+`max_categories` categories. With a list of `primitives`, it uses the ones of
+`mean` and `sum` that the list names. For example, `mean(orders.amount[type == 'express'])` gives the
 model the average amount among each customer's express orders.
 
 ```python
@@ -124,7 +131,6 @@ pipe = make_pipeline(
         entity="customers",
         key="customer_id",
         max_relationship_depth=2,
-        conditional=True,
     ),
     HistGradientBoostingClassifier(random_state=0),
 )
@@ -132,13 +138,14 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 ```text
-0.961
+0.960
 ```
 
-Mean accuracy rises to 0.962 on this dataset. The extra columns give the model
-amount and order type together. The catalog can also grow quickly, so use
-`max_categories` (default 10) to cap how many frequent categories of each
-column get their own features.
+Mean accuracy rises sharply on this dataset. The extra columns give the model
+amount and order type together. The catalog can also grow quickly.
+`max_categories` (default 10) caps how many frequent categories of each
+column get their own counts; a column with more categories gets no
+conditional means or sums. Pass `conditional=False` for the smallest catalog.
 
 ## Control the catalog
 
@@ -146,13 +153,21 @@ Limit which paths and expressions the featurizer considers.
 
 * **`max_relationship_depth`**: how many relationships a path may follow.
   Depth 1 reads `orders`, depth 2 also reaches `order_items` through `orders`,
-  and depth 3 reaches `products`.
-* **`max_lookup_depth`**: how many many-to-one steps a category condition may
-  take past the end of the longest paths. With the default 1 and depth 2, the
-  order items are also counted by the category of their product, as in
-  `count(orders.order_items[products.category == 'toys'])`; `0` turns this off.
-* **`primitives`**: `"default"` picks aggregations from each column's type.
-  A list keeps only those, as in `["count", "mean", "sum"]`.
+  and depth 3 makes `products` part of the path.
+* **`max_lookup_depth`**: how many many-to-one steps a path of full depth may
+  take from each of its rows to the row it points to, such as from an order
+  line to its product. With the default 1 and depth
+  2, the order items are counted by the category of their product, as in
+  `count(orders.order_items[products.category == 'toys'])`, and the product
+  columns are aggregated, as in `mean(orders.order_items.products.price)`;
+  `0` turns this off.
+* **`primitives`**: `"default"` picks aggregations from each column's type,
+  and in temporal mode adds `last` and `trend` for the numeric columns of
+  tables with a time column.
+  A list limits the aggregations to those, as in `["count", "mean", "sum"]`.
+  The entity table's own columns, and `count` and `proportion` for each
+  frequent category, are still added; `max_categories=0` drops the
+  per-category ones.
 * **`include`** and **`exclude`**: glob patterns over canonical names, table
   names or relationship names.
 * **`max_features`**: a safety limit. Fitting fails with a clear message when
@@ -172,10 +187,10 @@ for params in [
 ```
 
 ```text
-{'max_relationship_depth': 1} 39
-{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 36
-{'max_relationship_depth': 2, 'include': ['*orders.amount*']} 5
-{'max_relationship_depth': 2, 'exclude': ['*noise*']} 37
+{'max_relationship_depth': 1} 87
+{'max_relationship_depth': 2, 'primitives': ['count', 'mean']} 67
+{'max_relationship_depth': 2, 'include': ['*orders.amount*']} 21
+{'max_relationship_depth': 2, 'exclude': ['*noise*']} 64
 ```
 
 ```python
@@ -192,7 +207,7 @@ except ValueError as error:
 ```
 
 ```text
-The catalog has 59 expressions, more than max_features=20. Reduce max_relationship_depth or max_categories, or narrow it with include/exclude.
+The catalog has 126 expressions, more than max_features=20. Reduce max_relationship_depth, max_lookup_depth or max_categories, pass conditional=False, or narrow it with include/exclude.
 ```
 
 ## Feature names
@@ -243,7 +258,8 @@ customer has 20 orders and their mean amount is 103.4575.
 At prediction time, `X` can hold a new customer that is not yet in the
 database. By default that is an error. With `handle_unknown_entity="empty"`,
 unknown keys are treated as entities without related rows: counts are 0 and
-means are missing.
+means are missing. Below, the first row is a known customer and the second
+is unknown; the first two columns are attributes of `customers`.
 
 ```python
 import pandas as pd
@@ -280,8 +296,9 @@ that are not in the database, such as the result of a previous model. Set
 | `key` | `None` | Column(s) of `X` with the entity key, by name or position. `None` uses the columns named like the primary key |
 | `time` | `None` | Column of `X` with each sample's cutoff. See [time and cutoffs](./time-and-cutoffs) |
 | `max_relationship_depth` | `2` | Relationships a path may follow |
+| `max_lookup_depth` | `1` | Many-to-one steps from the rows of the longest paths, for conditions and aggregates |
 | `primitives` | `"default"` | Aggregations to apply |
-| `conditional` | `False` | Aggregate numeric columns per frequent category |
+| `conditional` | `True` | `mean` and `sum` of numeric columns per category, for columns with at most `max_categories` categories |
 | `max_categories` | `10` | Frequent categories per column that get their own features |
 | `max_features` | `None` | Fail if the catalog is larger |
 | `windows` | `None` | Temporal mode: also aggregate over these windows before the cutoff |
@@ -290,7 +307,7 @@ that are not in the database, such as the result of a previous model. Set
 | `passthrough` | `True` | Keep the other columns of `X` |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for keys missing from the entity table |
 | `feature_names` | `"canonical"` | `"canonical"` names or short `"safe"` aliases |
-| `n_jobs` | `None` | Reserved for parallel evaluation; results never depend on it |
+| `n_jobs` | `None` | Reserved: has no effect yet. Trees and forests do use `n_jobs` |
 
 Try a [relational decision tree](./relational-decision-trees) to learn the
 conditions and thresholds as part of fitting the model.

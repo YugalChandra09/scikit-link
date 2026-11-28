@@ -10,7 +10,8 @@ description: >-
 **Rank the patterns a model uses, check which source columns it needs, or
 trace what it read for a specific prediction.** The
 [Inspect and explain tutorial](../tutorials/inspect-and-explain) walks through
-the same questions with figures.
+the same questions step by step, and [Plot a model](../tutorials/plotting) draws
+them as figures.
 
 ## Setup
 
@@ -32,7 +33,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=30,
     max_features=0.5,
-    max_conditions=2,
     n_jobs=1,
     random_state=0,
 ).fit(X, y)
@@ -40,8 +40,8 @@ forest = RelationalRandomForestClassifier(
 
 ## Rank the expressions in a fitted forest {#importances-as-a-dataframe}
 
-`aggregate_importances` sums how much an expression improved splits during
-training. Its result is ordered from largest to smallest. Use `by="table"`
+`aggregate_importances` reports each expression's share of the total split
+improvement during training, so the values sum to 1. Its result is ordered from largest to smallest. Use `by="table"`
 for a breakdown by source table, or `by="column"` to group expressions by
 the raw columns they use. To measure how much a feature affects model scores
 on new data, use the held-out recipe below.
@@ -54,20 +54,25 @@ print(importances.head(5).round(3))
 ```
 
 ```text
-x_root_1                                                         0.216
-proportion(orders[type == 'pickup'])                             0.030
-mean(orders.amount[amount > 88.84 & type == 'express'])          0.013
-proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])    0.013
-exists(orders[amount > 100.2 & type == 'express'])               0.013
+x_root_1                                                          0.221
+proportion(orders[type == 'pickup'])                              0.029
+mean(orders.amount[amount > 89.42 & type == 'express'])           0.024
+proportion(orders[noise_child_2 <= 1.6295 & type == 'pickup'])    0.024
+proportion(orders[noise_child_2 <= 1.428 & type == 'pickup'])     0.020
 Name: importance, dtype: float64
 ```
+
+Near-identical expressions, such as the two `noise_child_2` thresholds
+above, split their importance between them; `by="column"` or
+`by="primitive"` groups them. `noise_child_2` is noise added by the
+generator.
 
 ## Which tables and columns does a model need?
 
 Start with `forest.schema_` before renaming or dropping an upstream column.
 It includes keys used in relationships and columns used in filters, as well
-as columns the forest aggregates. Use `describe_expressions` to see how an
-individual expression uses those columns.
+as columns the forest aggregates. Use `describe_expressions` to find the
+expressions that use filters, such as the first one below.
 
 ```python
 from sklink.inspection import describe_expressions
@@ -85,7 +90,7 @@ customers: customer_id, x_root_0, x_root_1, noise_root_0, noise_root_1
 order_items: order_id, product_id, quantity
 orders: order_id, customer_id, type, amount, noise_child_0, noise_child_1, noise_child_2
 products: product_id, category, price
-mean(orders.noise_child_2[amount <= 103.5 & type == 'pickup'])
+proportion(orders[noise_child_2 <= 1.6295 & type == 'pickup'])
 ```
 
 ## Most important featurizer columns
@@ -108,7 +113,6 @@ featurizer = (
         entity="customers",
         key="customer_id",
         max_relationship_depth=1,
-        conditional=True,
     )
     .set_output(transform="pandas")
     .fit(X_train)
@@ -155,11 +159,11 @@ print(pd.DataFrame(rows))
 ```
 
 ```text
-   customer_id  probability                       most_used_split
-0            0          1.0                              x_root_1
-1            1          0.1                              x_root_1
-2            2          1.0  proportion(orders[type == 'pickup'])
-3            3          1.0  proportion(orders[type == 'pickup'])
+   customer_id  probability most_used_split
+0            0        0.967        x_root_1
+1            1        0.067        x_root_1
+2            2        1.000        x_root_1
+3            3        1.000        x_root_1
 ```
 
 ## Rules to JSON

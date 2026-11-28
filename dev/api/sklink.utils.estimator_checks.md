@@ -46,23 +46,23 @@ Each check is a function of the estimator with a stable name, so that
 
 **Functions:**
 
-* [**check_batch_independence**](#sklink.utils.estimator_checks.check_batch_independence) – Check that an output is the same alone, in a subset or reordered (LEAK-03).
-* [**check_clone_shares_database**](#sklink.utils.estimator_checks.check_clone_shares_database) – `clone`, `copy` and `deepcopy` keep the same `Database` (DB-14).
-* [**check_flat_mode**](#sklink.utils.estimator_checks.check_flat_mode) – With `database=None` the estimator is a plain tabular one (DATA-07).
-* [**check_future_rows_ignored**](#sklink.utils.estimator_checks.check_future_rows_ignored) – Rows after every cutoff change nothing in temporal mode (VIS-03).
-* [**check_input_equivalence**](#sklink.utils.estimator_checks.check_input_equivalence) – pandas, Polars and positional `ndarray` inputs give the same (DATA-08).
-* [**check_no_data_in_errors**](#sklink.utils.estimator_checks.check_no_data_in_errors) – Error messages name tables and columns, never data values (API-07).
-* [**check_one_prediction_per_row**](#sklink.utils.estimator_checks.check_one_prediction_per_row) – One output row per row of `X`, in order, duplicates kept (DATA-04).
-* [**check_pickle_detach_rebind**](#sklink.utils.estimator_checks.check_pickle_detach_rebind) – Pickle, `detach` and `rebind` keep outputs identical (DB-18 to DB-20).
-* [**check_refit_resets_state**](#sklink.utils.estimator_checks.check_refit_resets_state) – Check that a second `fit` discards what the first one learned (SK-03).
-* [**check_relational_estimator**](#sklink.utils.estimator_checks.check_relational_estimator) – Run every relational check on a configured estimator.
-* [**check_row_order_invariance**](#sklink.utils.estimator_checks.check_row_order_invariance) – Shuffling the rows of every table changes nothing (DET-02).
-* [**check_static_database**](#sklink.utils.estimator_checks.check_static_database) – Without any date column the estimator works and warns nothing (TIME-02).
-* [**check_threadsafe_predict**](#sklink.utils.estimator_checks.check_threadsafe_predict) – Check that a fitted estimator evaluates concurrently from 8 threads (PAR-02).
-* [**check_unknown_entity**](#sklink.utils.estimator_checks.check_unknown_entity) – Keys missing from the entity table follow `handle_unknown_entity` (ENG-03).
-* [**check_unreachable_rows_ignored**](#sklink.utils.estimator_checks.check_unreachable_rows_ignored) – Rows unreachable from the training samples change nothing (LEAK-01).
-* [**parametrize_with_relational_checks**](#sklink.utils.estimator_checks.parametrize_with_relational_checks) – Pytest decorator that parametrizes a test over estimators and checks.
-* [**relational_checks**](#sklink.utils.estimator_checks.relational_checks) – List the relational checks, in a stable order.
+* [**check_batch_independence**](#sklink.utils.estimator_checks.check_batch_independence): Check that an output is the same alone, in a subset or reordered (LEAK-03).
+* [**check_clone_shares_database**](#sklink.utils.estimator_checks.check_clone_shares_database): `clone`, `copy` and `deepcopy` keep the same `Database` (DB-14).
+* [**check_flat_mode**](#sklink.utils.estimator_checks.check_flat_mode): With `database=None` the estimator is a plain tabular one (DATA-07).
+* [**check_future_rows_ignored**](#sklink.utils.estimator_checks.check_future_rows_ignored): Rows after every cutoff change nothing in temporal mode (VIS-03).
+* [**check_input_equivalence**](#sklink.utils.estimator_checks.check_input_equivalence): pandas, Polars and positional `ndarray` inputs give the same (DATA-08).
+* [**check_no_data_in_errors**](#sklink.utils.estimator_checks.check_no_data_in_errors): Error messages name tables and columns, never data values (API-07).
+* [**check_one_prediction_per_row**](#sklink.utils.estimator_checks.check_one_prediction_per_row): One output row per row of `X`, in order, duplicates kept (DATA-04).
+* [**check_pickle_detach_rebind**](#sklink.utils.estimator_checks.check_pickle_detach_rebind): Pickle, `detach` and `rebind` keep outputs identical (DB-18 to DB-20).
+* [**check_refit_resets_state**](#sklink.utils.estimator_checks.check_refit_resets_state): Check that a second `fit` discards what the first one learned (SK-03).
+* [**check_relational_estimator**](#sklink.utils.estimator_checks.check_relational_estimator): Run every relational check on a configured estimator.
+* [**check_row_order_invariance**](#sklink.utils.estimator_checks.check_row_order_invariance): Shuffling the rows of every table changes nothing (DET-02).
+* [**check_static_database**](#sklink.utils.estimator_checks.check_static_database): Without any date column the estimator works and warns nothing (TIME-02).
+* [**check_threadsafe_predict**](#sklink.utils.estimator_checks.check_threadsafe_predict): Check that a fitted estimator evaluates concurrently from 8 threads (PAR-02).
+* [**check_unknown_entity**](#sklink.utils.estimator_checks.check_unknown_entity): Keys missing from the entity table follow `handle_unknown_entity` (ENG-03).
+* [**check_unreachable_rows_ignored**](#sklink.utils.estimator_checks.check_unreachable_rows_ignored): Rows unreachable from the training samples change nothing (LEAK-01).
+* [**parametrize_with_relational_checks**](#sklink.utils.estimator_checks.parametrize_with_relational_checks): Pytest decorator that parametrizes a test over estimators and checks.
+* [**relational_checks**](#sklink.utils.estimator_checks.relational_checks): List the relational checks, in a stable order.
 
 ## `sklink.utils.estimator_checks.check_batch_independence` {#sklink.utils.estimator_checks.check_batch_independence}
 
@@ -164,15 +164,15 @@ Run every relational check on a configured estimator.
 
 **Parameters:**
 
-* **estimator** (estimator) – Configured for relational mode: `database` is a
+* **estimator** (estimator): Configured for relational mode: `database` is a
   [`Database`](./sklink#sklink.Database) and `entity` one of its tables. See the
   module documentation for how `X` and `y` are built.
-* **expected_failed_checks** (dict of str to str) – Checks that are known not to apply, by name, with the reason. They are
+* **expected_failed_checks** (dict of str to str): Checks that are known not to apply, by name, with the reason. They are
   not run.
 
 **Raises:**
 
-* [AssertionError](https://docs.python.org/3/library/exceptions.html#AssertionError) – From the first check that fails; the note names the check.
+* [AssertionError](https://docs.python.org/3/library/exceptions.html#AssertionError): From the first check that fails; the note names the check.
 
 **Examples:**
 
@@ -254,13 +254,13 @@ and check name), so the suite can run with pytest-xdist.
 
 **Parameters:**
 
-* **estimators** (iterable of estimators) – Configured relational estimators.
-* **expected_failed_checks** ([callable](https://docs.python.org/3/library/functions.html#callable)) – Called with each estimator, returns `{check_name: reason}`; those
+* **estimators** (iterable of estimators): Configured relational estimators.
+* **expected_failed_checks** ([callable](https://docs.python.org/3/library/functions.html#callable)): Called with each estimator, returns `{check_name: reason}`; those
   checks are marked `xfail(strict=True)`.
 
 **Returns:**
 
-* **decorator** (parametrize) –
+* **decorator** (parametrize):
 
 **Examples:**
 
@@ -286,12 +286,12 @@ List the relational checks, in a stable order.
 
 **Parameters:**
 
-* **estimator** (estimator) – If given, only the checks that apply to it: `check_future_rows_ignored`
+* **estimator** (estimator): If given, only the checks that apply to it: `check_future_rows_ignored`
   is left out when `estimator.time` is `None`.
 
 **Returns:**
 
-* **checks** (list of callable) – Each takes the configured estimator and raises `AssertionError` when
+* **checks** (list of callable): Each takes the configured estimator and raises `AssertionError` when
   the contract is broken. Its `__name__` is stable.
 
 :::

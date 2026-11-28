@@ -43,9 +43,9 @@ print(db.schema)
 Schema(tables=['customers', 'orders'], relationships=1)
 ```
 
-Give this database to the estimator's constructor. When cross-validation
-clones the estimator, the clones share the immutable tables. `fit(X, y)`
-selects the samples for one training fold.
+Give this database to the estimator's constructor; the samples go to
+`fit(X, y)`, as the next section shows. When cross-validation clones the
+estimator, the clones share the immutable tables and only split `X`.
 
 Each column gets a semantic type, inferred from its values: `numeric`,
 `categorical`, `boolean`, `datetime`, `text` or `id`. Keys are `id` and are
@@ -95,9 +95,11 @@ to the same expression.
 | `count(orders[type == 'express'])` | Number of express orders |
 | `mean(orders.amount[type == 'express'])` | Mean amount of the express orders |
 | `count(orders[amount > 137.5 & type == 'express'])` | Express orders above 137.5 |
-| `mode(orders.order_items.products.category)` | Most frequent category of the products bought, three relationships away |
+| `mode(orders.order_items.products.category)` | Most frequent category of the products bought: two hops to the order lines, then a lookup of each line's product (both explained below) |
 | `count(orders.order_items[products.category == 'toys'])` | Order lines whose product is a toy: the condition looks up each line's product |
 | `country` | A column of the entity table itself, written without a path |
+
+![How to read two canonical names. In mean(orders.amount\[type == 'express'\]), mean is the primitive, orders the path from the customer, amount the column and the bracket the condition that keeps express orders. In count(orders.order_items\[products.category == 'toys'\]), the path follows two relationships, products. is a lookup of each line's product, and the condition is on its category.](./figures/canonical-name.svg)
 
 Read `mean(orders.amount[type == 'express'])` from the inside out. Follow the
 customer key to `orders`, keep the express orders, then average their `amount`.
@@ -107,8 +109,14 @@ those rows. A longer path such as `orders.order_items.products` follows more
 keys, as in the [shop diagram](./quickstart#_1-load-a-relational-database).
 A condition can also read a column of the row each aggregated row points to,
 such as the product of an order line in
-`count(orders.order_items[products.category == 'toys'])`: that step is a
-**lookup** and does not count as a relationship.
+`count(orders.order_items[products.category == 'toys'])`.
+
+A **hop** follows a relationship from a table to its child rows:
+`orders.order_items` is two hops, and `max_relationship_depth` (default 2)
+caps them. A **lookup** follows a relationship from each aggregated row to
+the single row it points to, as `products.` does inside that condition and
+in `mode(orders.order_items.products.category)`. It adds no rows, is not a
+hop, and `max_lookup_depth` (default 1) caps it.
 
 The same expression has the same name across fits. The set of expressions can
 change when training customers have different categories or a tree learns a
@@ -116,11 +124,11 @@ different threshold.
 
 ## Two ways to learn from related tables
 
-| | `RelationalFeaturizer` | Relational trees and forests |
+| | `RelationalFeaturizer` | Relational trees, forests and boosting |
 | --- | --- | --- |
 | What it is | A transformer | Classifiers and regressors |
 | During `fit` | Builds a feature catalog using the schema and rows reachable from training samples | Searches for a split at each node using the training labels |
-| Conditions inside aggregates | Counts frequent categories. `conditional=True` also computes numeric aggregates within a category. | Can learn category and numeric conditions together, up to `max_conditions`. |
+| Conditions inside aggregates | Counts frequent categories and, by default (`conditional=True`), computes numeric aggregates within each category of columns that have at most `max_categories` categories. | Can learn category and numeric conditions together, up to `max_conditions`. |
 | What you get | A matrix you can use with a tabular estimator | A fitted classifier or regressor with `predict` |
 
 Both read the same database and use the same canonical names, so you can start
@@ -138,8 +146,9 @@ so each fold learns its own catalog.
   `fit` from the rows reachable from the samples of `X` passed to `fit`. In
   cross-validation, the test fold never shapes the features.
 * **A sample only reads its own related rows.** Paths go from the entity to its
-  children, and up to parents such as `products`. Paths that come back down to
-  the rows of other entities through a shared table are off unless you set
+  children, and up to parents such as `products`. A path that goes back down
+  from a product to all of its order lines would read other customers'
+  orders; such reverse paths are off unless you set
   `allow_reverse_paths=True`.
 
 ## Static and temporal mode
@@ -167,13 +176,25 @@ X_t = pd.DataFrame(
 )
 ```
 
-Build the estimator with `time="cutoff"`. For customer 1 and the February 1
+`time` names the column of `X` that holds each sample's cutoff:
+
+```python
+from sklink.tree import RelationalDecisionTreeClassifier
+
+tree = RelationalDecisionTreeClassifier(
+    db_t, entity="customers", key="customer_id", time="cutoff"
+).fit(X_t, y)
+```
+
+For customer 1 and the February 1
 cutoff, the January 5 order is visible and the March 1 order is excluded. The
 [time and cutoffs tutorial](../tutorials/time-and-cutoffs) covers windows,
 `time_since_last` and `TemporalCutoffSplit`.
 
 ## Next steps
 
+* [From your own tables to X and y](../tutorials/your-own-data): one row per
+  prediction, cutoffs and a label without leakage.
 * [Describe your own database](../tutorials/describe-your-database): keys,
   types, exclusions and orphan rows.
 * [Relational features](../tutorials/relational-features): choose which tables

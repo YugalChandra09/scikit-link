@@ -18,7 +18,7 @@ checks that every relational estimator must pass.
 
 **Modules:**
 
-* [**estimator_checks**](./sklink.utils.estimator_checks#sklink.utils.estimator_checks) – Checks that every relational estimator must pass.
-* [**validation**](./sklink.utils.validation#sklink.utils.validation) – Validation of the population table `X` and of the `database` parameter.
+* [**estimator_checks**](./sklink.utils.estimator_checks#sklink.utils.estimator_checks): Checks that every relational estimator must pass.
+* [**validation**](./sklink.utils.validation#sklink.utils.validation): Validation of the population table `X` and of the `database` parameter.
 
 :::

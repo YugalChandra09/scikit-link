@@ -25,7 +25,6 @@ tree = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 ).fit(X, y)
 forest = RelationalRandomForestClassifier(
@@ -34,7 +33,6 @@ forest = RelationalRandomForestClassifier(
     key="customer_id",
     n_estimators=30,
     max_features=0.5,
-    max_conditions=2,
     n_jobs=1,
     random_state=0,
 ).fit(X, y)
@@ -120,11 +118,11 @@ for by in ["table", "primitive"]:
 ```
 
 ```text
-table {'orders': 0.76, 'customers': 0.23, 'order_items': 0.01}
-primitive {'mean': 0.43, 'attribute': 0.23, 'proportion': 0.22, 'sum': 0.05}
+table {'orders': 0.74, 'customers': 0.24, 'order_items': 0.01}
+primitive {'mean': 0.4, 'attribute': 0.24, 'proportion': 0.23, 'exists': 0.05}
 ```
 
-Grouping by table credits about 77% of the total to expressions ending at
+Grouping by table credits about three quarters of the total to expressions ending at
 `orders`. Grouping by primitive gives `mean` the largest share. Pass
 `normalize=False` to get the mean decrease in impurity weighted by the share
 of training samples reaching each node, before normalization.
@@ -145,7 +143,6 @@ model = RelationalDecisionTreeClassifier(
     entity="customers",
     key="customer_id",
     max_depth=3,
-    max_conditions=2,
     random_state=0,
 ).fit(X_train, y_train)
 result = permutation_importance(model, X_test, y_test, n_repeats=5, random_state=0)
@@ -156,9 +153,8 @@ print(f"customer_id: {result.importances_mean[0]:.3f}")
 customer_id: 0.435
 ```
 
-Accuracy drops by 0.435 on average after shuffling the key. This measures the
-effect of changing the customer and the data reached through that lookup
-together. For a pipeline with a featurizer, you can also
+Accuracy drops sharply after shuffling the key. This measures the effect of
+changing the customer and all the rows reached from it together. For a pipeline with a featurizer, you can also
 [measure individual output features](../cookbook/interpretation#most-important-featurizer-columns).
 
 ## Explain predictions
@@ -188,22 +184,23 @@ prediction: 1 [0.006, 0.994]
   proportion(orders[noise_child_2 > -1.6165 & type == 'pickup']) = 0.44 -> right
   mean(orders.amount[amount > 82.94 & type == 'express']) = 108.11 -> right
   mean(orders.amount[amount <= 77.66]) = 60.73 -> left
-  0.07 x_root_1 (10 trees)
-  0.05 proportion(orders[type == 'pickup']) (6 trees)
-  0.03 proportion(orders[noise_child_2 <= 1.428 & type == 'pickup']) (2 trees)
+  0.06 x_root_1 (10 trees)
+  0.04 proportion(orders[type == 'pickup']) (5 trees)
+  0.03 mean(orders.amount[amount > 89.42 & type == 'express']) (2 trees)
 ```
 
 The customer's first value, `0.44`, takes the right branch because it exceeds
 the root threshold. The next two steps end at a leaf that predicts class 1
 with probability 0.994. In the forest, `x_root_1` appears on this customer's
-path in 10 trees and accounts for about 8% of weighted split usage. Use
+path in 10 trees and has the largest share of weighted split usage. Use
 `max_samples` to control how many rows are explained. The default is 10.
 
 The figure traces those three splits for the same customer. Each marker
 shows the customer's value relative to the threshold at that node. Open the
 diagram to see the full expression names.
 
-To generate this view in a notebook or export it:
+To generate this view in a notebook or export it, as with the other figures of
+[Plot a model](./plotting):
 
 ```python
 from sklink.plotting import ExplanationDisplay
@@ -240,11 +237,11 @@ fitted Python estimator again, follow [Save and deploy](./save-and-deploy).
 
 | Function | Works with | Returns |
 | --- | --- | --- |
-| `describe_expressions` | Featurizer, tree, forest | What each expression reads |
-| `export_text` | Tree | Rules as text, like `sklearn.tree.export_text` |
-| `aggregate_importances` | Tree, forest | Importances grouped by table, column, relationship or primitive |
-| `explain` | Tree, forest | Decision path or contributions per sample |
-| `export_dict`, `export_json` | Tree, forest | A JSON description of the fitted model |
+| `describe_expressions` | Featurizer, tree, forest, boosting | What each expression reads |
+| `export_text` | Tree, clustering tree | Rules as text, like `sklearn.tree.export_text` |
+| `aggregate_importances` | Tree, forest, boosting | Importances grouped by table, column, relationship or primitive |
+| `explain` | Tree, forest, boosting, clustering tree | Decision path or contributions per sample; signed effects for boosting |
+| `export_dict`, `export_json` | Tree, forest, boosting | A JSON description of the fitted model |
 
 You can also pass a `Pipeline` that ends with a supported model or a fitted
 search whose `best_estimator_` is a supported model.

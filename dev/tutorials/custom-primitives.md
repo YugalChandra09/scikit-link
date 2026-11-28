@@ -23,13 +23,14 @@ print("categorical columns get", default_primitives("categorical"))
 ```
 
 ```text
-['all', 'any', 'count', 'entropy', 'exists', 'max', 'mean', 'median', 'min', 'mode', 'nunique', 'proportion', 'quantile', 'std', 'sum', 'time_since_first', 'time_since_last']
-numeric columns get ('sum', 'mean', 'min', 'max', 'std')
+['all', 'any', 'count', 'entropy', 'exists', 'first', 'last', 'max', 'mean', 'median', 'min', 'mode', 'nunique', 'proportion', 'quantile', 'std', 'sum', 'time_since_first', 'time_since_last', 'trend']
+numeric columns get ('sum', 'mean', 'min', 'max', 'std', 'last', 'trend')
 categorical columns get ('nunique', 'mode')
 ```
 
 `list_primitives()` shows what's available. `default_primitives()` shows
-what the featurizer chooses for a semantic type. To use an optional
+what the featurizer chooses for a semantic type; `last` and `trend` apply only
+in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
 ## Write a kernel
@@ -43,8 +44,12 @@ the same cutoff.
 * `values` contains the column values as `float64`. Rows with a missing
   value in that column have already been removed from both arrays.
 * `n` gives the total group count, including groups with no matching rows.
-* `params` and `ctx` supply primitive parameters and context such as the
-  cutoff. `spread` needs neither.
+* `params` and `ctx` supply primitive parameters and context. In temporal
+  mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
+  epoch, and a primitive registered with `requires_time=True` also gets
+  `ctx.row_seconds`, the time of each row, as `last` and `trend` do; such a
+  primitive is only offered on tables with a time column. `spread` needs
+  neither.
 
 Return an array of values and a Boolean mask of missing results, both of
 length `n`. A group with one order has spread zero. A group with no order
@@ -93,9 +98,10 @@ True
 | `output_type` | Semantic type of the result, or `"same"` |
 | `empty_value` | Result without rows: `"zero"`, `"false"` or `"missing"` |
 | `decomposable` | Computable from running sums; only those take learned conditions in trees |
-| `requires_time` | Needs temporal mode |
+| `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
+| `defaults` | Default values of `params`, as `(name, value)` pairs |
 
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
@@ -103,7 +109,9 @@ back on.
 ## Use it on order amounts {#use-it}
 
 Load the bundled shop dataset and request `spread` in the featurizer's
-primitive list. The last output column is the range of order amounts.
+primitive list. The last output column is the range of order amounts. Besides `count` and
+`spread`, the catalog keeps the customers' own columns and the per-category
+counts and proportions of `type`.
 
 ```python
 from sklink.datasets import load_shop
