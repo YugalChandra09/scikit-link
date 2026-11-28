@@ -78,6 +78,68 @@ _DISPLAY = {
 }
 
 
+# Free-text columns (hundreds of bytes per row) are left out for every method:
+# they hold most of the bytes of these databases (10.8 of the 11 GB of
+# rel-amazon's reviews), no method here reads text, and as categories with
+# one value per row they only invite memorizing identifiers. RelBench's own
+# LightGBM baseline does not read raw text either.
+FREE_TEXT: dict[str, dict[str, tuple[str, ...]]] = {
+    "rel-amazon": {
+        "review": ("review_text", "summary"),
+        "product": ("title", "description"),
+    },
+    "rel-stack": {
+        "comments": ("Text",),
+        "postHistory": ("Text",),
+        "posts": ("Body", "Title"),
+        "users": ("AboutMe",),
+    },
+    "rel-trial": {
+        "eligibilities": ("criteria",),
+        "outcomes": ("description",),
+        "studies": (
+            "brief_title",
+            "official_title",
+            "detailed_descriptions",
+            "brief_summaries",
+        ),
+    },
+    "rel-hm": {"article": ("detail_desc",)},
+}
+
+
+def _read_db(loaded: Any, dataset: str) -> Any:
+    """Read a RelBench 3 database without its free-text columns.
+
+    Same result as ``loaded.get_db()`` minus :data:`FREE_TEXT`, reading only
+    the kept columns of each Parquet file, so the text is never in memory.
+    """
+    import pandas as pd
+    import pyarrow.parquet as pq
+    from relbench.base import Database, Table
+
+    dropped = FREE_TEXT.get(dataset, {})
+    tables = {}
+    for name, spec in loaded.manifest.tables.items():
+        path = loaded.db_dir / f"{name}.parquet"
+        names = pq.ParquetFile(path).schema_arrow.names
+        keep = [c for c in names if c not in dropped.get(name, ())]
+        frame = pd.read_parquet(path, columns=keep)
+        for column in frame.columns:
+            if isinstance(frame[column].dtype, pd.StringDtype):
+                # As relbench does: its DuckDB-based steps need object strings.
+                frame[column] = frame[column].astype(object)
+        tables[name] = Table(
+            df=frame,
+            fkey_col_to_pkey_table=dict(spec.fkeys),
+            pkey_col=spec.pkey,
+            time_col=spec.time_col,
+        )
+    db = Database(tables).upto(loaded.test_timestamp)
+    loaded.validate_and_correct_db(db)
+    return db
+
+
 def _open(dataset: str, task_name: str, download: bool) -> tuple[Any, Any]:
     """Return the RelBench database (up to the test timestamp) and task."""
     import importlib.util
@@ -94,7 +156,7 @@ def _open(dataset: str, task_name: str, download: bool) -> tuple[Any, Any]:
             os.environ.setdefault("HF_HUB_OFFLINE", "1")
         try:
             loaded = relbench.load_dataset(dataset)
-            return loaded.get_db(), loaded.load_task(task_name)
+            return _read_db(loaded, dataset), loaded.load_task(task_name)
         except FileNotFoundError as error:
             raise DatasetUnavailableError(
                 f"{dataset} is not in the Hugging Face cache; rerun with --download."
@@ -129,8 +191,11 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
     primary_keys: dict[str, str | None] = {}
     relationships: list[tuple[str, str, str, str]] = []
     time_columns: dict[str, str] = {}
+    dropped = FREE_TEXT.get(dataset, {})
     for name, table in db.table_dict.items():
-        tables[name] = table.df
+        # Already left out by _read_db; RelBench 1 databases still hold them.
+        text = [c for c in dropped.get(name, ()) if c in table.df.columns]
+        tables[name] = table.df.drop(columns=text) if text else table.df
         primary_keys[name] = table.pkey_col
         if table.time_col is not None:
             time_columns[name] = table.time_col
@@ -155,6 +220,17 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
             "train, tuned and early stopped on val, scored on test.",
             "RelBench: rows are visible when their timestamp is strictly before "
             "the sample's cutoff (sklink's rule), for every method.",
+            *(
+                [
+                    "RelBench: free-text columns left out for every method: "
+                    + ", ".join(
+                        f"{t}.{c}" for t, cols in sorted(dropped.items()) for c in cols
+                    )
+                    + "."
+                ]
+                if dropped
+                else []
+            ),
         ],
     )
 
