@@ -10,9 +10,12 @@ as in scikit-learn 1.9 (ENS-03, ENS-15). ENS-13 and A-ENS-4: out-of-bag
 estimates are the trees that did not draw a row, and they agree with
 cross-validation. A-ENS-3 and ENS-10: worker processes grow trees from the
 training data alone, so neither ``n_jobs`` nor sklink's resource configuration
-changes the forest, and no table is copied (A-ENS-6). A-ENS-8: in flat mode the
+changes the forest, and no table is copied (A-ENS-6); the trees that come back
+from the workers share the forest's category labels. A-ENS-8: in flat mode the
 forest scores like scikit-learn's.
 """
+
+import pickle
 
 import numpy as np
 import pytest
@@ -259,3 +262,32 @@ def test_flat_mode_scores_like_scikit_learn(load):
         RandomForestClassifier(n_estimators=10, random_state=0), X, y, cv=cv
     )
     assert abs(ours.mean() - reference.mean()) < 0.03
+
+
+def test_trees_from_workers_share_the_category_labels_of_their_candidates():
+    """Trees grown in worker processes keep their split candidates with the
+    category labels of the forest, held once, so that a forest with
+    ``n_jobs=2`` pickles about as small as with ``n_jobs=1``."""
+    rng = np.random.default_rng(0)
+    n = 600
+    X = np.empty((n, 2), dtype=object)
+    X[:, 0] = rng.normal(size=n)
+    X[:, 1] = np.asarray([f"c{i:04d}" for i in rng.integers(0, 400, n)], dtype=object)
+    y = ((X[:, 0].astype(float) > 0) ^ (rng.random(n) < 0.2)).astype(np.int64)
+    params = {"n_estimators": 4, "max_depth": 3, "record_candidates": 5}
+    forests = {
+        n_jobs: RelationalRandomForestClassifier(
+            **params, n_jobs=n_jobs, random_state=0
+        ).fit(X, y)
+        for n_jobs in (1, 2)
+    }
+    labels = {}
+    for tree in forests[2].estimators_:
+        table = tree.tree_.candidates
+        for name, vocabulary in zip(table.names, table.vocabularies, strict=True):
+            if vocabulary is not None:
+                labels.setdefault(name, set()).add(id(vocabulary))
+    assert labels
+    assert all(len(ids) == 1 for ids in labels.values())
+    sizes = {k: len(pickle.dumps(f)) for k, f in forests.items()}
+    assert sizes[2] < 1.1 * sizes[1]

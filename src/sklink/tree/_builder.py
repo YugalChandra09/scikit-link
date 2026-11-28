@@ -17,9 +17,11 @@ the exact CART threshold of the resulting per-sample values.
 """
 
 import heapq
+import json
+import zlib
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -37,7 +39,13 @@ from sklink.tree._splitter import (
     score_values,
 )
 
-__all__ = ["GrowParams", "RelationalTree", "grow_tree"]
+__all__ = [
+    "GrowParams",
+    "NodeObserver",
+    "RelationalTree",
+    "SplitCandidates",
+    "grow_tree",
+]
 
 Array = npt.NDArray[np.float64]
 _EPSILON = float(np.finfo(np.float64).eps)
@@ -51,6 +59,131 @@ TREE_LEAF = -1
 
 
 # --------------------------------------------------------------------- tree
+@dataclass
+class SplitCandidates:
+    """Best questions scored at the split nodes of a tree, the chosen one first.
+
+    The candidates of node ``i`` are entries ``offsets[i]`` to
+    ``offsets[i + 1] - 1`` of the per-candidate arrays; a leaf has none. The
+    first entry of a split node is the question the node asks, with exactly its
+    threshold or categories, missing side and ``improvement``; the others
+    follow by decreasing ``improvement``. No two entries of a node ask the same
+    question (same expression and threshold or categories). The table pickles
+    compressed, so that it adds little to the size of a saved tree.
+
+    Attributes
+    ----------
+    offsets : ndarray of shape (node_count + 1,)
+        Start of the candidates of each node in the per-candidate arrays.
+    expression : ndarray of shape (n_candidates,)
+        Index in ``names`` of the question of each candidate.
+    is_categorical : ndarray of shape (n_candidates,)
+        Whether the candidate is a category subset.
+    threshold : ndarray of shape (n_candidates,)
+        Numeric threshold (go left when ``value <= threshold``); NaN for
+        categorical candidates.
+    category_offsets : ndarray of shape (n_candidates + 1,)
+        Start of the left category codes of each candidate in
+        ``category_codes`` (none for numeric candidates).
+    category_codes : ndarray of shape (n_codes,)
+        Left category codes, into ``vocabularies[expression[j]]``.
+    missing_go_to_left : ndarray of shape (n_candidates,)
+        Side of the missing values. For the chosen question it is the side the
+        node uses; for the others, the side found while scoring them.
+    improvement : ndarray of shape (n_candidates,)
+        Weighted impurity decrease, on the scale of ``RelationalTree.improvement``.
+    refined : ndarray of shape (n_candidates,)
+        Whether the gain comes from the refinement step, which moves the
+        conditions of an aggregate and its threshold to their exact best cuts.
+        ``False`` for questions scored only in the first, binned pass.
+    names : tuple of str
+        Canonical names of the distinct questions of the candidates;
+        ``expression`` indexes it. Names, not expression objects, keep the
+        table small; :func:`sklink.expressions.parse` reads a relational one
+        back, and a name that is a column of ``X`` is that column.
+    vocabularies : tuple of ndarray or None
+        Category labels of each entry of ``names`` (``None`` if numeric).
+    """
+
+    offsets: npt.NDArray[np.int64]
+    expression: npt.NDArray[np.int64]
+    is_categorical: npt.NDArray[np.bool_]
+    threshold: Array
+    category_offsets: npt.NDArray[np.int64]
+    category_codes: npt.NDArray[np.int64]
+    missing_go_to_left: npt.NDArray[np.bool_]
+    improvement: Array
+    refined: npt.NDArray[np.bool_]
+    names: tuple[str, ...]
+    vocabularies: tuple[np.ndarray | None, ...]
+
+    # Arrays pickled as raw little-endian bytes, in this order.
+    _PACKED = (
+        ("offsets", "<i8"),
+        ("expression", "<i8"),
+        ("is_categorical", "|b1"),
+        ("threshold", "<f8"),
+        ("category_offsets", "<i8"),
+        ("category_codes", "<i8"),
+        ("missing_go_to_left", "|b1"),
+        ("improvement", "<f8"),
+        ("refined", "|b1"),
+    )
+
+    def __getstate__(self) -> dict[str, Any]:
+        # Long, similar names and small integers compress several times over.
+        # The vocabularies stay apart: they are the tree's own (shared in its
+        # pickle) and may hold any label.
+        arrays = [np.asarray(getattr(self, f), dtype=d) for f, d in self._PACKED]
+        header = json.dumps({"sizes": [a.size for a in arrays], "names": self.names})
+        body = b"".join(a.tobytes() for a in arrays)
+        packed = zlib.compress(header.encode() + b"\n" + body)
+        return {"packed": packed, "vocabularies": self.vocabularies}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # A JSON header holds no raw newline: the first one ends it.
+        header, _, body = zlib.decompress(state["packed"]).partition(b"\n")
+        meta = json.loads(header)
+        start = 0
+        for (name, dtype), size in zip(self._PACKED, meta["sizes"], strict=True):
+            array = np.frombuffer(body, dtype=dtype, count=size, offset=start)
+            start += array.nbytes
+            setattr(self, name, array.astype(np.dtype(dtype).newbyteorder("=")))
+        self.names = tuple(meta["names"])
+        self.vocabularies = state["vocabularies"]
+
+    def of_node(self, node: int) -> range:
+        """Positions of the candidates of ``node`` in the per-candidate arrays.
+
+        Parameters
+        ----------
+        node : int
+            Node id.
+
+        Returns
+        -------
+        positions : range
+            Empty for leaves.
+        """
+        return range(int(self.offsets[node]), int(self.offsets[node + 1]))
+
+    def categories(self, j: int) -> npt.NDArray[np.int64]:
+        """Left category codes of candidate ``j`` (empty for numeric ones).
+
+        Parameters
+        ----------
+        j : int
+            Position of the candidate.
+
+        Returns
+        -------
+        codes : ndarray of int
+            Codes into ``vocabularies[expression[j]]``.
+        """
+        lo, hi = self.category_offsets[j], self.category_offsets[j + 1]
+        return self.category_codes[lo:hi]
+
+
 @dataclass
 class RelationalTree:
     """Fitted tree structure as parallel arrays, one entry per node.
@@ -88,6 +221,9 @@ class RelationalTree:
         Class fractions or mean target of each node.
     improvement : ndarray of shape (node_count,)
         Weighted impurity decrease of the split of each node (``0`` for leaves).
+    candidates : SplitCandidates or None
+        Best questions scored at each split node, or ``None`` when the tree
+        was grown with ``record_candidates=0``.
     """
 
     children_left: npt.NDArray[np.int64]
@@ -102,6 +238,7 @@ class RelationalTree:
     weighted_n_node_samples: Array
     value: Array
     improvement: Array
+    candidates: SplitCandidates | None = None
 
     @property
     def node_count(self) -> int:
@@ -239,6 +376,24 @@ class GrowParams:
     beam_width: int = 4
     n_refine: int = 3
     refine_bins: int = 64
+    record_candidates: int = 0
+
+
+class NodeObserver(Protocol):
+    """Follows the growth of a tree node by node, and can stop it.
+
+    ``begin`` is called before node ``i`` is created and searched, for
+    ``i = 0, 1, ...``; ``end(i)`` once the node is final: split, or a leaf for
+    good. A true return of ``end`` stops the growth: no node is searched any
+    more and every node not yet split stays a leaf. The nodes that have begun
+    still end (their return is then ignored); the others get no call.
+    """
+
+    def begin(self) -> None:
+        """Node ``i`` (the next id) is about to be created and searched."""
+
+    def end(self, node: int) -> bool:
+        """Node ``node`` is final; return ``True`` to stop the growth."""
 
 
 # ------------------------------------------------------------- candidates
@@ -285,6 +440,7 @@ class _Candidate:
     agg: int | None = None
     conds: tuple[_Cond, ...] = ()
     binned: bool = False
+    refined: bool = False
 
     def order(self) -> tuple[Any, ...]:
         return (self.depth, self.n_conditions, self.name, self.threshold)
@@ -300,11 +456,17 @@ def _better(a: _Candidate, b: _Candidate | None, tol: float) -> bool:
     return a.order() < b.order()
 
 
+# A recorded candidate: canonical name, threshold, left codes, missing side,
+# improvement and whether it was refined.
+_Record = tuple[str, float, tuple[int, ...] | None, bool, float, bool]
+
+
 @dataclass
 class _Split:
     candidate: _Candidate
     values: Array
     left: npt.NDArray[np.bool_]
+    ranked: list[_Record] | None = None
 
 
 @dataclass
@@ -319,6 +481,7 @@ class _Node:
     split: _Split | None = None
     improvement: float = 0.0
     id: int = -1
+    reported: bool = False  # began as a subtask of the observer, not yet ended
 
 
 @dataclass
@@ -346,6 +509,11 @@ class _Builder:
     weighted: list[float] = field(default_factory=list)
     value: list[Array] = field(default_factory=list)
     improvement: list[float] = field(default_factory=list)
+    observer: NodeObserver | None = None
+    # set once the observer asks to stop: no node is searched any more
+    stopped: bool = False
+    # recorded candidates of the split nodes, by node id
+    recorded: dict[int, list[_Record]] = field(default_factory=dict)
 
     # ------------------------------------------------------------ helpers
     def is_small(self, samples: np.ndarray) -> bool:
@@ -419,7 +587,7 @@ class _Builder:
 
     # ------------------------------------------------------------- search
     def find_split(self, node: _Node) -> None:
-        if self.is_leaf(node):
+        if self.stopped or self.is_leaf(node):
             return
         p = self.params
         samples = node.samples
@@ -427,10 +595,13 @@ class _Builder:
         parent_cost = float(p.criterion.cost(node.sums[None, :])[0])
         tol = 1e-12 * max(1.0, abs(parent_cost))
         best: _Candidate | None = None
+        pool: list[_Candidate] | None = [] if p.record_candidates else None
         # As in scikit-learn, the search goes on beyond max_features groups
         # until at least one valid split is found.
         for groups in self.group_batches():
-            best = self.best_candidate(samples, stats, parent_cost, tol, groups)
+            if pool is not None:
+                pool.clear()
+            best = self.best_candidate(samples, stats, parent_cost, tol, groups, pool)
             if best is not None:
                 break
         if best is None:
@@ -454,8 +625,36 @@ class _Builder:
                 crit.weight(self.stats[samples[~left]].sum(axis=0)[None, :])[0]
             )
             best.missing_left = w_left > w_right
-        node.split = _Split(best, values, left)
+        ranked = None if pool is None else self.rank(best, pool)
+        node.split = _Split(best, values, left, ranked)
         node.improvement = improvement
+
+    def rank(self, best: _Candidate, pool: list[_Candidate]) -> list[_Record]:
+        """Record the chosen question, then the best other distinct questions."""
+        total = self.params.total_weight
+
+        def record(c: _Candidate) -> tuple[Any, _Record]:
+            codes = tuple(int(k) for k in c.left_categories) if c.categorical else None
+            threshold = np.nan if c.categorical else float(c.threshold)
+            key = (c.name, codes) if c.categorical else (c.name, threshold)
+            # The same arithmetic as the node improvement in apply_split.
+            improvement = max(c.gain, 0.0) / total * total
+            entry = (c.name, threshold, codes, bool(c.missing_left))
+            return key, (*entry, improvement, c.refined)
+
+        key, chosen = record(best)
+        seen = {key}
+        out = [chosen]
+        others = [c for c in pool if c is not best and np.isfinite(c.gain)]
+        others.sort(key=lambda c: (-c.gain, c.order()))
+        for candidate in others:
+            if len(out) >= self.params.record_candidates:
+                break
+            key, entry = record(candidate)
+            if key not in seen:
+                seen.add(key)
+                out.append(entry)
+        return out
 
     def best_candidate(
         self,
@@ -464,11 +663,18 @@ class _Builder:
         parent_cost: float,
         tol: float,
         groups: dict[tuple[Any, ...], set[Any] | None],
+        pool: list[_Candidate] | None = None,
     ) -> _Candidate | None:
-        """Best valid question among the candidate groups (empty: all groups)."""
+        """Best valid question among the candidate groups (empty: all groups).
+
+        ``pool``, when given, receives every scored question: the refined
+        candidates replace the binned ones they come from.
+        """
         p = self.params
         best: _Candidate | None = None
         for candidate in self.base_candidates(samples, stats, parent_cost, groups):
+            if pool is not None:
+                pool.append(candidate)
             if _better(candidate, best, tol):
                 best = candidate
         derived: list[_Candidate] = []
@@ -480,11 +686,15 @@ class _Builder:
                 self.family_candidates(f, family, samples, stats, parent_cost, allowed)
             )
         derived.sort(key=lambda c: (-c.gain, c.order()))
-        small = self.is_small(samples)
-        for candidate in derived[: 1 if small else p.n_refine]:
+        n_refine = 1 if self.is_small(samples) else p.n_refine
+        for candidate in derived[:n_refine]:
             refined = self.refine(candidate, samples, stats, parent_cost)
+            if pool is not None:
+                pool.append(refined)
             if _better(refined, best, tol):
                 best = refined
+        if pool is not None:
+            pool.extend(derived[n_refine:])
         if best is None or not np.isfinite(best.gain):
             return None
         return best
@@ -1036,6 +1246,7 @@ class _Builder:
         refined.threshold = 0.5 if refined.prim == "exists" else threshold
         refined.missing_left = missing_left
         refined.compute = _constant(values)
+        refined.refined = True
         return refined
 
     # ------------------------------------------------------------- growth
@@ -1051,10 +1262,34 @@ class _Builder:
         self.categories_left[i] = np.asarray(candidate.left_categories, dtype=np.int64)
         self.missing_left[i] = bool(candidate.missing_left)
         self.improvement[i] = node.improvement * self.params.total_weight
+        if split.ranked is not None:
+            self.recorded[i] = split.ranked
         left = self.make_node(node.samples[split.left], node.depth + 1, i, True)
         right = self.make_node(node.samples[~split.left], node.depth + 1, i, False)
         node.split = None
         return left, right
+
+    def open(self, node: _Node) -> None:
+        """Add ``node`` and search its split, unless the growth was stopped.
+
+        After a stop the node is added as a leaf, without reporting it.
+        """
+        if self.observer is not None and not self.stopped:
+            self.observer.begin()
+            node.reported = True
+        self.add_node(node)
+        self.find_split(node)
+
+    def end(self, node: _Node) -> None:
+        """Report a node whose fate is decided: split, or a leaf for good.
+
+        Only nodes that began are reported; a true return stops the growth.
+        """
+        if self.observer is None or not node.reported:
+            return
+        node.reported = False
+        if self.observer.end(node.id):
+            self.stopped = True
 
     def grow(self, samples: np.ndarray) -> None:
         root = self.make_node(samples, 0, -1, True)
@@ -1062,30 +1297,35 @@ class _Builder:
             stack = [root]
             while stack:
                 node = stack.pop()
-                self.add_node(node)
-                self.find_split(node)
+                self.open(node)
                 if node.split is not None:
                     left, right = self.apply_split(node)
                     stack.append(right)
                     stack.append(left)
+                self.end(node)
             return
-        self.add_node(root)
-        self.find_split(root)
+        self.open(root)
         heap: list[tuple[float, int, _Node]] = []
         if root.split is not None:
             heapq.heappush(heap, (-root.improvement, root.id, root))
+        else:
+            self.end(root)
         leaves = 1
-        while heap and leaves < self.params.max_leaf_nodes:
+        while heap and leaves < self.params.max_leaf_nodes and not self.stopped:
             _, _, node = heapq.heappop(heap)
             left, right = self.apply_split(node)
+            self.end(node)
             leaves += 1
             for child in (left, right):
-                self.add_node(child)
-                self.find_split(child)
+                self.open(child)
                 if child.split is not None:
                     heapq.heappush(heap, (-child.improvement, child.id, child))
-        for _, _, node in heap:
+                else:
+                    self.end(child)
+        # Nodes still waiting to be split stay leaves.
+        for _, _, node in sorted(heap, key=lambda item: item[1]):
             node.split = None
+            self.end(node)
 
     def tree(self) -> RelationalTree:
         return RelationalTree(
@@ -1101,6 +1341,35 @@ class _Builder:
             weighted_n_node_samples=np.asarray(self.weighted, dtype=np.float64),
             value=np.asarray(self.value, dtype=np.float64)[:, None, :],
             improvement=np.asarray(self.improvement, dtype=np.float64),
+            candidates=self.candidates() if self.params.record_candidates else None,
+        )
+
+    def candidates(self) -> SplitCandidates:
+        """Pack the recorded candidates of the split nodes, in node order."""
+        vocabulary = {
+            f.expression.name: f.vocabulary for f in self.data.base if f.categorical
+        }
+        names: dict[str, int] = {}
+        counts = np.zeros(len(self.left) + 1, dtype=np.int64)
+        records: list[_Record] = []
+        for node in sorted(self.recorded):
+            counts[node + 1] = len(self.recorded[node])
+            records.extend(self.recorded[node])
+        index = [names.setdefault(name, len(names)) for name, *_ in records]
+        codes = [r[2] or () for r in records]
+        lengths = np.asarray([len(c) for c in codes], dtype=np.int64)
+        return SplitCandidates(
+            offsets=np.cumsum(counts),
+            expression=np.asarray(index, dtype=np.int64),
+            is_categorical=np.asarray([r[2] is not None for r in records], dtype=bool),
+            threshold=np.asarray([r[1] for r in records], dtype=np.float64),
+            category_offsets=np.concatenate(([0], np.cumsum(lengths))).astype(np.int64),
+            category_codes=np.asarray([k for c in codes for k in c], dtype=np.int64),
+            missing_go_to_left=np.asarray([r[3] for r in records], dtype=bool),
+            improvement=np.asarray([r[4] for r in records], dtype=np.float64),
+            refined=np.asarray([r[5] for r in records], dtype=bool),
+            names=tuple(names),
+            vocabularies=tuple(vocabulary.get(name) for name in names),
         )
 
 
@@ -1113,6 +1382,7 @@ def grow_tree(
     samples: np.ndarray | None = None,
     *,
     sizes: Array | None = None,
+    observer: NodeObserver | None = None,
 ) -> tuple[RelationalTree, list[Expression]]:
     """Grow a tree on ``samples`` (default: every sample with positive weight).
 
@@ -1122,7 +1392,8 @@ def grow_tree(
     stands for (its sample weight, or its bootstrap count), without class
     weights; it defaults to the criterion weight. It weighs the samples where
     the search depends on their distribution, so that integer weights grow the
-    tree of repeated rows.
+    tree of repeated rows. ``observer``, when given, follows the growth node by
+    node and can stop it (see :class:`NodeObserver`).
     """
     weight = params.criterion.weight(stats)
     counts = (weight > 0).astype(np.float64)
@@ -1140,6 +1411,7 @@ def grow_tree(
         rng,
         data.entity,
         weight if sizes is None else np.asarray(sizes, dtype=np.float64),
+        observer=observer,
     )
     builder.grow(samples)
     tree = builder.tree()

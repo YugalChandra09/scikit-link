@@ -232,6 +232,21 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     its ``"estimators"``; a classifier predicts the class with the largest
     average.
 
+    When the trees were grown with ``record_candidates > 0``, every split node
+    also has ``"candidates"``: the best questions scored there, the one the
+    node asks first (with its exact threshold or categories, missing side and
+    improvement), then the others by decreasing ``"improvement"``, one entry
+    per distinct question. Each is a dictionary with ``"expression"`` (the
+    canonical name), ``"kind"`` (``"numeric"`` or ``"categorical"``),
+    ``"threshold"`` (a number, or ``None`` for a categorical question and for
+    a numeric one that only separates missing values), ``"categories"`` (the
+    labels that go left, ``None`` for numeric questions),
+    ``"missing_go_to_left"``, ``"improvement"`` (on the scale of the node's)
+    and ``"refined"`` (whether the gain comes from the exact refinement of an
+    aggregate's conditions and threshold rather than from the binned pass
+    alone). Leaves never have the key. Candidates are informative only;
+    predicting does not use them.
+
     Parameters
     ----------
     estimator : relational tree or forest
@@ -363,8 +378,35 @@ def _nodes(tree: Any, expressions: Any, columns: Any) -> list[dict[str, Any]]:
             entry.update(split="missing", threshold=None, left_categories=None)
         else:
             entry.update(split="numeric", threshold=threshold, left_categories=None)
+        if structure.candidates is not None:
+            entry["candidates"] = _candidates(structure.candidates, node)
         nodes.append(entry)
     return nodes
+
+
+def _candidates(candidates: Any, node: int) -> list[dict[str, Any]]:
+    """Describe the recorded candidates of a split node, its question first."""
+    out = []
+    for j in candidates.of_node(node):
+        expression = int(candidates.expression[j])
+        threshold = float(candidates.threshold[j])
+        categories = None
+        if candidates.is_categorical[j]:
+            vocabulary = candidates.vocabularies[expression]
+            codes = candidates.categories(j)
+            categories = [label(v) for v in vocabulary[codes].tolist()]
+        out.append(
+            {
+                "expression": candidates.names[expression],
+                "kind": "categorical" if categories is not None else "numeric",
+                "threshold": None if not math.isfinite(threshold) else threshold,
+                "categories": categories,
+                "missing_go_to_left": bool(candidates.missing_go_to_left[j]),
+                "improvement": float(candidates.improvement[j]),
+                "refined": bool(candidates.refined[j]),
+            }
+        )
+    return out
 
 
 def export_json(

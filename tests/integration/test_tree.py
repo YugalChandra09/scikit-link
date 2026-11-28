@@ -10,8 +10,15 @@ questions that are not columns of ``X`` goes to the key column. A-TREE-5
 (TREE-03): integer weights are repeated rows, and duplicating every child row
 does not change a tree that only asks scale-free questions. As in scikit-learn,
 a row of weight zero is as good as absent: it leaves no trace in bins,
-condition cuts, rounded thresholds or category vocabularies.
+condition cuts, rounded thresholds or category vocabularies. Recording split
+candidates (``record_candidates``) changes nothing else that is learned; the
+first candidate of a node is exactly its split, in any kind of fit, and the
+candidates add little to a pickled tree.
 """
+
+import dataclasses
+import json
+import pickle
 
 import numpy as np
 import pytest
@@ -19,9 +26,10 @@ import sklearn
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
 
+from sklink import detach
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
-from sklink.inspection import export_text
+from sklink.inspection import export_dict, export_text
 from sklink.tree import (
     RelationalDecisionTreeClassifier,
     RelationalDecisionTreeRegressor,
@@ -270,3 +278,155 @@ def test_zero_weight_rows_are_as_if_absent(kind):
     np.testing.assert_allclose(
         getattr(weighted, predict)(X), getattr(without, predict)(X)
     )
+
+
+# ------------------------------------------------------- split candidates
+def _without_candidates(description):
+    """An export with no candidates and no record_candidates parameter."""
+    out = json.loads(json.dumps(description))
+    out["params"].pop("record_candidates")
+    for nodes in [t["nodes"] for t in out.get("estimators", [])] or [out["nodes"]]:
+        for node in nodes:
+            node.pop("candidates", None)
+    return out
+
+
+@pytest.mark.parametrize(
+    "estimator", [RelationalDecisionTreeClassifier, RelationalRandomForestClassifier]
+)
+def test_record_candidates_changes_nothing_else(estimator):
+    """record_candidates only adds the candidates: the same model, export and
+    predictions for 0, 1 and 5; 0 records nothing and 1 only each node's
+    question. It is validated in fit like the other parameters."""
+    database, X, y = make_relational_classification(
+        200, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
+    )
+    params = {"entity": "customers", "key": 0, "max_conditions": 2, "random_state": 0}
+    if estimator is RelationalRandomForestClassifier:
+        params["n_estimators"] = 3
+    fitted = {k: estimator(database, record_candidates=k, **params) for k in (0, 1, 5)}
+    exports = {k: export_dict(model.fit(X, y)) for k, model in fitted.items()}
+    for k in (1, 5):
+        assert _without_candidates(exports[k]) == _without_candidates(exports[0])
+        np.testing.assert_array_equal(
+            fitted[k].predict_proba(X), fitted[0].predict_proba(X)
+        )
+    for k, model in fitted.items():
+        for tree in getattr(model, "estimators_", [model]):
+            table = tree.tree_.candidates
+            if k == 0:
+                assert table is None
+                continue
+            splits = tree.tree_.children_left != -1
+            counts = np.diff(table.offsets)
+            assert np.all(counts[~splits] == 0)
+            assert np.all((counts[splits] >= 1) & (counts[splits] <= k))
+            assert k == 1 or counts.max() > 1
+    for value in (-1, 1.5, True, "5", None):
+        with pytest.raises(ValueError, match="record_candidates must be an integer"):
+            estimator(database, record_candidates=value, **params).fit(X, y)
+
+
+def _random_case(seed):
+    """A random fit: flat or relational, classification or regression, with
+    random max_features, max_leaf_nodes, sample weights and record_candidates."""
+    rng = np.random.default_rng(seed)
+    classification = bool(seed % 2)
+    params = {
+        "max_depth": int(rng.integers(2, 7)),
+        "max_features": [None, 0.5, "sqrt", 2][seed % 4],
+        "max_leaf_nodes": [None, int(rng.integers(3, 12))][(seed // 2) % 2],
+        "record_candidates": int(rng.choice([1, 3, 5, 8])),
+        "random_state": seed,
+    }
+    if seed % 3:
+        database, X, y = make_relational_classification(
+            150, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=seed
+        )
+        params.update(
+            database=database,
+            entity="customers",
+            key=0,
+            max_conditions=int(rng.integers(0, 3)),
+        )
+        n = len(y)
+    else:
+        n = 200
+        X = np.empty((n, 4), dtype=object)
+        X[:, 0] = rng.normal(size=n)
+        X[:, 1] = np.where(rng.random(n) < 0.15, np.nan, rng.integers(0, 6, n))
+        X[:, 2] = rng.choice(["a", "b", "c", "d"], n)
+        X[:, 3] = rng.integers(0, 3, n).astype(float)
+        y = (X[:, 0].astype(float) > 0) ^ (X[:, 2] == "b") ^ (rng.random(n) < 0.1)
+    y = y.astype(np.int64) if classification else y + rng.normal(scale=0.3, size=n)
+    weight = [None, rng.integers(0, 4, n).astype(float), rng.uniform(0.1, 3, n)][
+        (seed // 4) % 3
+    ]
+    estimator = (
+        RelationalDecisionTreeClassifier
+        if classification
+        else RelationalDecisionTreeRegressor
+    )
+    return estimator(**params), X, y, weight
+
+
+def test_candidates_pickle_small_and_exact():
+    """Recorded candidates add little to a saved tree (they pickle as a
+    compressed table of names and numbers) and come back exactly."""
+    database, X, y = make_relational_classification(
+        400, signal="mixed", flip_y=0.1, missing_rate=0.1, random_state=0
+    )
+    params = {"entity": "customers", "key": 0, "random_state": 0}
+    sizes = {}
+    for k in (0, 5):
+        tree = RelationalDecisionTreeClassifier(database, record_candidates=k, **params)
+        sizes[k] = len(pickle.dumps(detach(tree.fit(X, y))))
+    assert sizes[5] < 1.2 * sizes[0]
+    # Categorical candidates, and the arrays with their dtypes, round trip.
+    model, X, y, weight = _random_case(9)
+    table = model.fit(X, y, sample_weight=weight).tree_.candidates
+    assert table.is_categorical.any()
+    restored = pickle.loads(pickle.dumps(model))
+    assert export_dict(restored) == export_dict(model)
+    again = restored.tree_.candidates
+    assert again.names == table.names
+    for field in dataclasses.fields(table):
+        mine, theirs = getattr(table, field.name), getattr(again, field.name)
+        if isinstance(mine, np.ndarray):
+            assert mine.dtype == theirs.dtype
+            assert theirs.flags.writeable
+            np.testing.assert_array_equal(mine, theirs)
+
+
+@pytest.mark.parametrize("seed", range(16))
+def test_first_candidate_is_the_split_of_the_node(seed):
+    """In random fits (flat and relational, classification and regression, with
+    max_features, max_leaf_nodes and sample weights), the first candidate of
+    every split node is exactly its split, no other candidate beats it, and
+    leaves have none."""
+    model, X, y, weight = _random_case(seed)
+    model.fit(X, y, sample_weight=weight)
+    k = model.record_candidates
+    nodes = export_dict(model)["nodes"]
+    n_split = 0
+    for node in nodes:
+        if node["leaf"]:
+            assert "candidates" not in node
+            continue
+        n_split += 1
+        first, *rest = node["candidates"]
+        assert len(rest) < k
+        assert first == {
+            "expression": node["expression_name"],
+            "kind": "categorical" if node["split"] == "categorical" else "numeric",
+            "threshold": node["threshold"],
+            "categories": node["left_categories"],
+            "missing_go_to_left": node["missing_go_to_left"],
+            "improvement": node["improvement"],
+            "refined": first["refined"],
+        }
+        improvements = [c["improvement"] for c in rest]
+        assert improvements == sorted(improvements, reverse=True)
+        tolerance = 1e-9 * max(1.0, first["improvement"])
+        assert all(i <= first["improvement"] + tolerance for i in improvements)
+    assert n_split == int(np.sum(model.tree_.children_left != -1)) >= 1

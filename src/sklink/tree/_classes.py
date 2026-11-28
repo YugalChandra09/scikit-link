@@ -18,6 +18,7 @@ from sklearn.utils.validation import (
 )
 
 from sklink._base import RelationalMixin, encode_labels
+from sklink._compat import CallbackSupportMixin, with_callbacks
 from sklink.database import Database
 from sklink.engine import ResolvedPopulation, Session, Visibility
 from sklink.expressions import Expression, SampleFeature
@@ -31,7 +32,7 @@ __all__ = ["RelationalDecisionTreeClassifier", "RelationalDecisionTreeRegressor"
 _MAX_CONDITIONS = 2
 
 
-class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
+class BaseRelationalTree(CallbackSupportMixin, RelationalMixin, BaseEstimator):  # type: ignore[misc]
     """Shared fit and predict logic of the relational trees.
 
     Not part of the public API; use the classifier or the regressor.
@@ -60,6 +61,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 5,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -82,6 +84,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
+        self.record_candidates = record_candidates
         self.allow_reverse_paths = allow_reverse_paths
         self.handle_unknown_entity = handle_unknown_entity
         self.random_state = random_state
@@ -136,6 +139,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         _check_int(self.max_bins, "max_bins", 2)
         _check_int(self.max_condition_bins, "max_condition_bins", 2)
         _check_int(self.max_categories, "max_categories", 1)
+        _check_int(self.record_candidates, "record_candidates", 0)
         mf: Any = self.max_features
         if mf is not None and not (
             mf in {"sqrt", "log2"}
@@ -258,6 +262,7 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
             min_impurity_decrease=float(self.min_impurity_decrease),
             total_weight=total if total > 0 else 1.0,
             max_conditions=int(self.max_conditions),
+            record_candidates=int(self.record_candidates),
         )
 
     def _n_groups(self, n: int) -> int | None:
@@ -284,13 +289,26 @@ class BaseRelationalTree(RelationalMixin, BaseEstimator):  # type: ignore[misc]
         labels: np.ndarray | None,
         weight: np.ndarray,
         sizes: np.ndarray,
+        context: Any,
     ) -> Self:
-        """Grow the tree on ``data``; arrays are aligned with its samples."""
+        """Grow the tree on ``data``; arrays are aligned with its samples.
+
+        ``context`` is the callback context of ``fit``: every node is one of
+        its subtasks.
+        """
         params = self._grow_params(
             validated.n_samples, weight, stats.shape[1], data.n_groups
         )
         rng = check_random_state(self.random_state)
-        tree, expressions = grow_tree(data, stats, labels, params, rng, sizes=sizes)
+        tree, expressions = grow_tree(
+            data,
+            stats,
+            labels,
+            params,
+            rng,
+            sizes=sizes,
+            observer=_NodeTasks(self, context),
+        )
         self.tree_ = tree
         self.expressions_ = tuple(expressions)
         self._set_fitted_state(validated, database, data)
@@ -484,6 +502,11 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=5
+        Number of best questions kept for each split node, the one it asks
+        first, in ``tree_.candidates``; :func:`sklink.inspection.export_dict`
+        lists them. ``0`` keeps none and leaves ``tree_.candidates`` at
+        ``None``.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -520,6 +543,24 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         Column names of ``X`` when it has them.
     n_outputs_ : int
         Always 1.
+
+    Notes
+    -----
+    With scikit-learn 1.9 or later the tree supports scikit-learn's
+    experimental callbacks: set them with ``set_callbacks``, for example
+    :class:`sklearn.callback.ProgressBar`. The ``"fit"`` task has one subtask
+    per node, named ``"node"``, whose ``task_id`` is the node id in ``tree_``
+    (where its split, size and improvement are once fitted); the number of
+    nodes is not known in advance. A node ends once it is split or is final as
+    a leaf; with ``max_leaf_nodes`` that can be after other nodes began. As
+    scikit-learn specifies, a true return of ``on_fit_task_end`` asks to stop
+    the iterations: for a node, it stops the growth. No other node is searched,
+    the nodes not yet split stay leaves (the nodes that began still end, the
+    others are not reported) and the tree is fitted as it stands. The ``"fit"``
+    task gets ``X``, ``y`` and, when given, ``metadata={"sample_weight": ...}``,
+    and its end the fitted tree. Callbacks that never ask to stop change
+    nothing that is learned. With scikit-learn 1.8 there is no
+    ``set_callbacks``.
 
     Examples
     --------
@@ -559,6 +600,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 5,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -582,6 +624,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
+            record_candidates=record_candidates,
             allow_reverse_paths=allow_reverse_paths,
             handle_unknown_entity=handle_unknown_entity,
             random_state=random_state,
@@ -593,8 +636,12 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         tags.classifier_tags.multi_class = True
         return tags
 
+    @with_callbacks
     def fit(self, X: Any, y: Any, sample_weight: Any = None) -> Self:
         """Grow the tree.
+
+        With scikit-learn 1.9 or later, callbacks set with ``set_callbacks``
+        follow the fit: see :class:`RelationalDecisionTreeClassifier`.
 
         Parameters
         ----------
@@ -614,6 +661,7 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
             Fitted estimator.
         """
         validated, database = self._validate_fit_X(X)
+        context = begin_fit_task(self, X, y, sample_weight, max_subtasks=None)
         y = _check_target(y, validated.n_samples)
         check_classification_targets(y)
         self.classes_, codes = np.unique(y, return_inverse=True)
@@ -627,9 +675,18 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         codes = codes.astype(np.int64)[rows]
         stats = np.zeros((rows.size, self.n_classes_))
         stats[np.arange(rows.size), codes] = weight[rows]
-        return self._fit_tree(
-            validated, database, data, stats, codes, weight[rows], sample_weight[rows]
+        self._fit_tree(
+            validated,
+            database,
+            data,
+            stats,
+            codes,
+            weight[rows],
+            sample_weight[rows],
+            context,
         )
+        end_fit_task(self, context, X, y, sample_weight)
+        return self
 
     def predict_proba(self, X: Any) -> np.ndarray:
         """Class probabilities: weighted class fractions of the leaf.
@@ -723,6 +780,9 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=5
+        Number of best questions kept for each split node, the one it asks
+        first, in ``tree_.candidates``. ``0`` keeps none.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -754,6 +814,11 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         Column names of ``X`` when it has them.
     n_outputs_ : int
         Always 1.
+
+    Notes
+    -----
+    With scikit-learn 1.9 or later, ``set_callbacks`` follows the fit node by
+    node, as described for :class:`RelationalDecisionTreeClassifier`.
     """
 
     _classification = False
@@ -779,6 +844,7 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 5,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         random_state: int | np.random.RandomState | None = None,
@@ -802,13 +868,18 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
+            record_candidates=record_candidates,
             allow_reverse_paths=allow_reverse_paths,
             handle_unknown_entity=handle_unknown_entity,
             random_state=random_state,
         )
 
+    @with_callbacks
     def fit(self, X: Any, y: Any, sample_weight: Any = None) -> Self:
         """Grow the tree.
+
+        With scikit-learn 1.9 or later, callbacks set with ``set_callbacks``
+        follow the fit: see :class:`RelationalDecisionTreeClassifier`.
 
         Parameters
         ----------
@@ -828,15 +899,17 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             Fitted estimator.
         """
         validated, database = self._validate_fit_X(X)
+        context = begin_fit_task(self, X, y, sample_weight, max_subtasks=None)
         y = _check_target(y, validated.n_samples, numeric=True)
         weight = self._check_sample_weight(sample_weight, validated.n_samples)
         rows = np.flatnonzero(weight > 0)
         data = self._training_data(validated, database, rows, weight[rows])
         stats, offset = regression_stats(y[rows], weight[rows])
         self._fit_tree(
-            validated, database, data, stats, None, weight[rows], weight[rows]
+            validated, database, data, stats, None, weight[rows], weight[rows], context
         )
         self.tree_.value += offset
+        end_fit_task(self, context, X, y, sample_weight)
         return self
 
     def predict(self, X: Any) -> np.ndarray:
@@ -853,6 +926,55 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
             Predicted values.
         """
         return self._leaf_values(X)[:, 0]
+
+
+class _NodeTasks:
+    """Report each node of a growing tree as a subtask of the ``fit`` task.
+
+    The subtask ids are given in creation order, so subtask ``i`` is node
+    ``i``. A callback whose ``on_fit_task_end`` returns true for a node stops
+    the growth (see :class:`sklink.tree._builder.NodeObserver`).
+    """
+
+    def __init__(self, estimator: Any, context: Any) -> None:
+        self.estimator = estimator
+        self.context = context
+        self.tasks: dict[int, Any] = {}  # by node id, from begin to end
+        self.begun = 0
+
+    def begin(self) -> None:
+        task = self.context.subcontext(task_name="node")
+        task.call_on_fit_task_begin(estimator=self.estimator)
+        self.tasks[self.begun] = task
+        self.begun += 1
+
+    def end(self, node: int) -> bool:
+        task = self.tasks.pop(node)
+        return bool(task.call_on_fit_task_end(estimator=self.estimator))
+
+
+def begin_fit_task(
+    estimator: Any, X: Any, y: Any, sample_weight: Any, *, max_subtasks: int | None
+) -> Any:
+    """Open the root ``fit`` task of the callbacks and return its context."""
+    context = estimator._init_callback_context(max_subtasks=max_subtasks)
+    metadata = None if sample_weight is None else {"sample_weight": sample_weight}
+    context.call_on_fit_task_begin(estimator=estimator, X=X, y=y, metadata=metadata)
+    return context
+
+
+def end_fit_task(
+    estimator: Any, context: Any, X: Any, y: Any, sample_weight: Any
+) -> None:
+    """Close the root ``fit`` task; the estimator is then fitted as it is."""
+    metadata = None if sample_weight is None else {"sample_weight": sample_weight}
+    context.call_on_fit_task_end(
+        estimator=estimator,
+        X=X,
+        y=y,
+        metadata=metadata,
+        reconstruction_attributes={},
+    )
 
 
 def evaluate_expressions(

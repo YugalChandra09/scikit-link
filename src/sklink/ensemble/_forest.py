@@ -7,6 +7,7 @@ never over rows of related tables: a tree sees every visible related row of
 the samples it draws.
 """
 
+import warnings
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, Self
 
@@ -21,6 +22,7 @@ from sklearn.utils.parallel import Parallel, delayed
 from sklearn.utils.validation import check_is_fitted
 
 from sklink._base import RelationalMixin
+from sklink._compat import CallbackSupportMixin, with_callbacks
 from sklink.database import Database
 from sklink.exceptions import _warn
 from sklink.expressions import Expression
@@ -28,12 +30,19 @@ from sklink.tree import (
     RelationalDecisionTreeClassifier,
     RelationalDecisionTreeRegressor,
 )
-from sklink.tree._builder import GrowParams, RelationalTree, grow_tree
+from sklink.tree._builder import (
+    GrowParams,
+    RelationalTree,
+    SplitCandidates,
+    grow_tree,
+)
 from sklink.tree._classes import (
     BaseRelationalTree,
     _check_target,
     _is_int,
     _is_real,
+    begin_fit_task,
+    end_fit_task,
     evaluate_expressions,
     regression_stats,
 )
@@ -62,12 +71,13 @@ _TREE_PARAMS = (
     "max_bins",
     "max_condition_bins",
     "max_categories",
+    "record_candidates",
     "allow_reverse_paths",
     "handle_unknown_entity",
 )
 
 
-class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc]
+class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator):  # type: ignore[misc]
     """Shared logic of the relational forests; not part of the public API."""
 
     _tree_class: type[BaseRelationalTree] = RelationalDecisionTreeRegressor
@@ -98,6 +108,7 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         n_jobs: int | None = None,
@@ -126,6 +137,7 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
+        self.record_candidates = record_candidates
         self.allow_reverse_paths = allow_reverse_paths
         self.handle_unknown_entity = handle_unknown_entity
         self.n_jobs = n_jobs
@@ -215,6 +227,9 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
             expanded = compute_sample_weight(preset, y_checked)
             draw_weight = expanded if draw_weight is None else draw_weight * expanded
         n_bootstrap = self._check_forest_params(n, draw_weight)
+        context = begin_fit_task(
+            self, X, y, sample_weight, max_subtasks=int(self.n_estimators)
+        )
         # Rows that can never weigh anything are left out of what is learned.
         # Bins are learned once, from the fit-level sample weights (not from
         # any bootstrap sample), and shared by every tree.
@@ -253,24 +268,46 @@ class BaseRelationalForest(RelationalMixin, BaseEstimator):  # type: ignore[misc
         # scale. Workers receive only the training data (large arrays are
         # memory-mapped by joblib), never the database, so sklink's resource
         # configuration (engine, cache, chunks) has nothing to act on there.
-        grown = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+        # Trees come back in order as they are grown, so that callbacks see each
+        # one end here, in the main process, whatever the number of workers.
+        grown = Parallel(
+            n_jobs=self.n_jobs, verbose=self.verbose, return_as="generator"
+        )(
             delayed(_grow_raw)(data, unit_stats, labels, w, sizes, params, seed)
             for seed, w, sizes, params in jobs
         )
         trees = []
-        for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
-            tree = self._template(seed)
-            _copy_state(self, tree)
-            structure.value += offset
-            tree.tree_ = structure
-            tree.expressions_ = tuple(expressions)
-            tree._set_fitted_state(validated, database, data)
-            trees.append(tree)
+        try:
+            for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
+                task = context.subcontext(task_name="tree")
+                task.call_on_fit_task_begin(estimator=self)
+                tree = self._template(seed)
+                _copy_state(self, tree)
+                structure.value += offset
+                if structure.candidates is not None:
+                    _share_vocabularies(structure.candidates, data)
+                tree.tree_ = structure
+                tree.expressions_ = tuple(expressions)
+                tree._set_fitted_state(validated, database, data)
+                trees.append(tree)
+                if task.call_on_fit_task_end(estimator=self):
+                    # A callback asks to stop: keep the trees grown so far.
+                    break
+        finally:
+            # Cancels the trees still being grown after a stop or an error,
+            # which is what is meant: joblib's warning about it is not shown.
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore", ".*adjusting the input task iterator", UserWarning
+                )
+                grown.close()
         self.estimators_ = trees
-        self.estimators_samples_ = drawn_per_tree
+        self.estimators_samples_ = drawn_per_tree[: len(trees)]
+        samples_per_tree = samples_per_tree[: len(trees)]
         self._finish_fit(validated, database, data)
         if self.oob_score:
             self._compute_oob(validated, database, y_checked, samples_per_tree)
+        end_fit_task(self, context, X, y, sample_weight)
         return self
 
     def _bootstrap_indices(
@@ -447,6 +484,18 @@ def _grow_raw(
     )
 
 
+def _share_vocabularies(candidates: SplitCandidates, data: TrainingData) -> None:
+    """Point the category labels of a worker's tree at the main process's.
+
+    A pickle of the forest then stores them once, not once per tree.
+    """
+    vocabularies = {f.expression.name: f.vocabulary for f in data.base}
+    candidates.vocabularies = tuple(
+        None if v is None else vocabularies[name]
+        for name, v in zip(candidates.names, candidates.vocabularies, strict=True)
+    )
+
+
 def _copy_state(forest: BaseRelationalForest, tree: BaseRelationalTree) -> None:
     """Give a forest tree the validation state and the classes of the forest."""
     tree.n_features_in_ = forest.n_features_in_
@@ -525,6 +574,9 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=0
+        Number of best questions each tree keeps for each split node, in
+        ``tree_.candidates`` of its estimator (see the tree). ``0`` keeps none.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -540,7 +592,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     Attributes
     ----------
     estimators_ : list of RelationalDecisionTreeClassifier
-        Fitted trees.
+        Fitted trees: ``n_estimators`` of them, unless a callback stopped
+        the fit (see Notes).
     estimators_samples_ : list of ndarray
         Indices of the rows of ``X`` drawn for each tree, with repetitions and
         in draw order, as in scikit-learn.
@@ -567,6 +620,25 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         Number of columns of ``X``.
     feature_names_in_ : ndarray of shape (n_features_in_,)
         Column names of ``X`` when it has them.
+
+    Notes
+    -----
+    With scikit-learn 1.9 or later the forest supports scikit-learn's
+    experimental callbacks: set them with ``set_callbacks``, for example
+    :class:`sklearn.callback.ProgressBar`. The ``"fit"`` task has
+    ``n_estimators`` subtasks named ``"tree"``, one per tree in the order of
+    ``estimators_``: subtask ``i`` is ``estimators_[i]``. They begin and end in
+    the main process as each tree comes back from the workers, whatever
+    ``n_jobs``. The workers get no callback, so the trees report no node
+    subtasks. As scikit-learn specifies, a true return of ``on_fit_task_end``
+    asks to stop the iterations: for a tree, no further tree is grown (those
+    already running are cancelled) and the forest is fitted with the trees
+    grown so far, which are those of the full forest. ``estimators_`` and
+    ``estimators_samples_`` then have fewer than ``n_estimators`` entries,
+    which the parameter keeps. The ``"fit"`` task gets ``X``, ``y`` and, when
+    given, ``metadata={"sample_weight": ...}``, and its end the fitted forest.
+    Callbacks that never ask to stop change nothing that is learned. With
+    scikit-learn 1.8 there is no ``set_callbacks``.
 
     Examples
     --------
@@ -614,6 +686,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         n_jobs: int | None = None,
@@ -643,6 +716,7 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
+            record_candidates=record_candidates,
             allow_reverse_paths=allow_reverse_paths,
             handle_unknown_entity=handle_unknown_entity,
             n_jobs=n_jobs,
@@ -663,8 +737,12 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         self.n_classes_ = len(self.classes_)
         return out
 
+    @with_callbacks
     def fit(self, X: Any, y: Any, sample_weight: Any = None) -> Self:
         """Grow the trees.
+
+        With scikit-learn 1.9 or later, callbacks set with ``set_callbacks``
+        follow the fit: see :class:`RelationalRandomForestClassifier`.
 
         Parameters
         ----------
@@ -823,6 +901,9 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         Candidate cuts per numeric condition column before refinement.
     max_categories : int, default=32
         Most frequent categories tried in conditions.
+    record_candidates : int, default=0
+        Number of best questions each tree keeps for each split node, in
+        ``tree_.candidates`` of its estimator (see the tree). ``0`` keeps none.
     allow_reverse_paths : bool, default=False
         Allow paths that read rows of other entities through shared tables.
     handle_unknown_entity : {"error", "empty"}, default="error"
@@ -838,7 +919,8 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     Attributes
     ----------
     estimators_ : list of RelationalDecisionTreeRegressor
-        Fitted trees.
+        Fitted trees: ``n_estimators`` of them, unless a callback stopped
+        the fit (see Notes).
     estimators_samples_ : list of ndarray
         Indices of the rows of ``X`` drawn for each tree, with repetitions and
         in draw order, as in scikit-learn.
@@ -861,6 +943,11 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         Number of columns of ``X``.
     feature_names_in_ : ndarray of shape (n_features_in_,)
         Column names of ``X`` when it has them.
+
+    Notes
+    -----
+    With scikit-learn 1.9 or later, ``set_callbacks`` follows the fit tree by
+    tree, as described for :class:`RelationalRandomForestClassifier`.
     """
 
     _tree_class = RelationalDecisionTreeRegressor
@@ -891,6 +978,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
+        record_candidates: int = 0,
         allow_reverse_paths: bool = False,
         handle_unknown_entity: Literal["error", "empty"] = "error",
         n_jobs: int | None = None,
@@ -920,6 +1008,7 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,
+            record_candidates=record_candidates,
             allow_reverse_paths=allow_reverse_paths,
             handle_unknown_entity=handle_unknown_entity,
             n_jobs=n_jobs,
@@ -927,8 +1016,12 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
             verbose=verbose,
         )
 
+    @with_callbacks
     def fit(self, X: Any, y: Any, sample_weight: Any = None) -> Self:
         """Grow the trees.
+
+        With scikit-learn 1.9 or later, callbacks set with ``set_callbacks``
+        follow the fit: see :class:`RelationalRandomForestClassifier`.
 
         Parameters
         ----------
