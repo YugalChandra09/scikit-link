@@ -1,7 +1,11 @@
 <script setup lang="ts">
 // Published results on RelBench, copied from the papers and cited. They are the
-// bar scikit-link has to clear. The scikit-link column stays empty until the
-// reproducible runner in benchmarks/ produces a number: nothing is estimated.
+// bar scikit-link has to clear. The scikit-link column is read from the result
+// files of the reproducible runner in benchmarks/ (official split, one fixed
+// method, RelationalFeaturizer + LightGBM, so that no column is picked by its
+// test score); without a run it says pending.
+import { data as benchmarks } from '../benchmarks.data'
+
 type Row = {
   dataset: string
   task: string
@@ -32,10 +36,34 @@ const regression: Row[] = [
   { dataset: 'rel-amazon', task: 'user-ltv', tables: 3, lightgbm: 16.783, rdl: 14.313 },
 ]
 
-const best = (r: Row, higher: boolean) => {
-  const v = [r.lightgbm, r.rdl, r.relgnn].filter((x): x is number => x != null)
+const METHOD = 'sklink_featurizer_lightgbm'
+
+// The scikit-link run on the official split of a task, in the units of the
+// table: ROC AUC in percent, MAE as is.
+function ours(r: Row, higher: boolean): number | undefined {
+  const metric = higher ? 'roc_auc' : 'mae'
+  const b = benchmarks.find(
+    (x) =>
+      x.dataset.name === r.dataset &&
+      x.dataset.task === r.task &&
+      x.protocol.split === 'official' &&
+      x.metric.name === metric,
+  )
+  const run = b?.results.find((x) => x.method === METHOD && x.source === 'run')
+  if (!run) return undefined
+  return higher ? run.score_mean * 100 : run.score_mean
+}
+
+// Compared at the precision shown, so that a tie on screen is a tie here.
+const shown = (v: number | undefined, digits: number) => (v == null ? undefined : +v.toFixed(digits))
+const best = (r: Row, higher: boolean, digits: number) => {
+  const v = [r.lightgbm, r.rdl, r.relgnn, ours(r, higher)]
+    .map((x) => shown(x, digits))
+    .filter((x): x is number => x != null)
   return higher ? Math.max(...v) : Math.min(...v)
 }
+const top = (v: number | undefined, r: Row, g: { higher: boolean; digits: number }) =>
+  v != null && shown(v, g.digits) === best(r, g.higher, g.digits)
 const groups = [
   { title: 'Classification', metric: 'ROC AUC (%)', note: 'higher is better', higher: true, rows: classification, digits: 2 },
   { title: 'Regression', metric: 'MAE', note: 'lower is better', higher: false, rows: regression, digits: 3 },
@@ -56,7 +84,7 @@ const groups = [
               <th class="n">LightGBM<small>entity table only</small></th>
               <th class="n">RDL<small>graph neural network</small></th>
               <th v-if="g.higher" class="n">RelGNN<small>graph neural network</small></th>
-              <th class="n ours">scikit-link<small>featurizer + GBDT</small></th>
+              <th class="n ours">scikit-link<small>featurizer + LightGBM</small></th>
             </tr>
           </thead>
           <tbody>
@@ -64,21 +92,23 @@ const groups = [
               <td><code>{{ r.dataset }}</code></td>
               <td>{{ r.task }}</td>
               <td class="n">{{ r.tables }}</td>
-              <td class="n" :class="{ top: r.lightgbm === best(r, g.higher) }">{{ r.lightgbm.toFixed(g.digits) }}</td>
-              <td class="n" :class="{ top: r.rdl === best(r, g.higher) }">{{ r.rdl.toFixed(g.digits) }}</td>
-              <td v-if="g.higher" class="n" :class="{ top: r.relgnn === best(r, g.higher) }">{{ r.relgnn?.toFixed(g.digits) ?? 'n/a' }}</td>
-              <td class="n ours"><span class="pending">pending</span></td>
+              <td class="n" :class="{ top: top(r.lightgbm, r, g) }">{{ r.lightgbm.toFixed(g.digits) }}</td>
+              <td class="n" :class="{ top: top(r.rdl, r, g) }">{{ r.rdl.toFixed(g.digits) }}</td>
+              <td v-if="g.higher" class="n" :class="{ top: top(r.relgnn, r, g) }">{{ r.relgnn?.toFixed(g.digits) ?? 'n/a' }}</td>
+              <td v-if="ours(r, g.higher) != null" class="n ours" :class="{ top: top(ours(r, g.higher), r, g) }">{{ ours(r, g.higher)!.toFixed(g.digits) }}</td>
+              <td v-else class="n ours"><span class="pending">pending</span></td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
     <figcaption>
-      Published numbers, not run by us: LightGBM and RDL from
+      Published numbers, except the scikit-link column: LightGBM and RDL from
       <a :href="sources.relbench">RelBench (Robinson et al., 2024)</a>, tables 3 and 4;
       RelGNN from <a :href="sources.relgnn">Chen et al., 2025</a>, table 1.
-      The best published score in each row is highlighted. The scikit-link column comes from the
-      reproducible runner on the same official splits; a pending cell has no published run yet.
+      The best score in each row is highlighted. The scikit-link column is
+      <code>RelationalFeaturizer</code> with tuned LightGBM, from the runs above on the same official
+      splits; a pending cell has no run yet.
     </figcaption>
   </figure>
 </template>

@@ -35,7 +35,12 @@ function bestBaseline(b: Benchmark) {
 const tone = (b: Benchmark, r: BenchmarkResult) =>
   r.family === 'sklink' ? 'ours' : r.method === bestBaseline(b) ? 'best' : 'other'
 
-const fmt = (v: number) => v.toFixed(Math.abs(v) < 10 ? 4 : 2)
+// Labels from the harness start with "sklink"; the color already says it.
+const name = (r: BenchmarkResult) =>
+  (r.label ?? r.method).replace(/^sklink[\s_]+/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+// ROC AUC and average precision in percent, as in the reference table below.
+const percent = (b: Benchmark) => ['roc_auc', 'average_precision'].includes(b.metric.name)
+const fmt = (b: Benchmark, v: number) => (percent(b) ? (v * 100).toFixed(2) : v.toFixed(Math.abs(v) < 10 ? 4 : 2))
 const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
 </script>
 
@@ -55,21 +60,22 @@ const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 60 ? `${s.toFixe
           <li>{{ b.protocol.split }} split</li>
         </ul>
       </header>
+      <div class="legend-row" aria-hidden="true"><span>Method</span><span></span><span>{{ metricLabel[b.metric.name] ?? b.metric.name }}{{ percent(b) ? ' (%)' : '' }}</span><span>Fit time</span></div>
       <ol class="bars">
         <li v-for="r in sorted(b)" :key="r.method" :class="tone(b, r)">
           <span class="name">
-            {{ r.label ?? r.method }}
-            <small v-if="r.source === 'reported'" title="Reported in the reference, not run by us">reported</small>
+            {{ name(r) }}
+            <small v-if="r.source === 'reported'" :title="r.reference ?? 'Reported in the reference, not run by us'">reported</small>
           </span>
           <span class="track"><span class="fill" :style="{ width: scale(b)(r.score_mean) }"></span></span>
-          <span class="score">{{ fmt(r.score_mean) }}<small v-if="r.score_std"> ± {{ fmt(r.score_std) }}</small></span>
-          <span class="time">{{ fmtTime(r.fit_seconds) }}</span>
+          <span class="score">{{ fmt(b, r.score_mean) }}<small v-if="r.score_std"> ± {{ fmt(b, r.score_std) }}</small></span>
+          <span class="time">{{ r.source === 'reported' ? '' : fmtTime(r.fit_seconds) }}</span>
         </li>
       </ol>
       <footer>
         <span><i class="sw ours"></i>scikit-link</span>
-        <span><i class="sw best"></i>best baseline</span>
-        <span v-if="b.environment.date">Run {{ b.environment.date }}<template v-if="b.environment.sklink_version"> · scikit-link {{ b.environment.sklink_version }}</template></span>
+        <span><i class="sw best"></i>best other method</span>
+        <span v-if="b.environment.date">Our runs: {{ b.environment.date.slice(0, 10) }}<template v-if="b.environment.sklink_version"> · scikit-link {{ b.environment.sklink_version }}</template></span>
       </footer>
     </section>
   </div>
@@ -93,7 +99,7 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
 .facts li::before { display: none; }
 .facts b { color: var(--sl-ink); }
 .bars { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; }
-.bars li {
+.legend-row, .bars li {
   display: grid;
   grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) 7.5rem 4.5rem;
   gap: .9rem;
@@ -102,6 +108,8 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
   font-size: .84rem;
 }
 .bars li::before { display: none; }
+.legend-row { margin-bottom: .5rem; color: var(--vp-c-text-3); font: 600 .66rem/1 var(--vp-font-family-mono); letter-spacing: .05em; text-transform: uppercase; }
+.legend-row span:nth-child(n + 3) { text-align: right; }
 .name { color: var(--vp-c-text-1); line-height: 1.3; }
 .name small { margin-left: .3rem; padding: .05rem .35rem; border: 1px solid var(--vp-c-divider); border-radius: 4px; color: var(--vp-c-text-3); font: 500 .62rem/1.4 var(--vp-font-family-mono); text-transform: uppercase; }
 .track { height: .8rem; border-radius: 999px; background: var(--vp-c-bg-soft); overflow: hidden; }
@@ -122,6 +130,7 @@ footer { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.1rem; padding-
 .pulse { flex: none; width: .7rem; height: .7rem; margin-top: .4rem; border-radius: 50%; background: var(--sl-sample); }
 @media (max-width: 640px) {
   .bars li { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .8rem; }
+  .legend-row { display: none; }
   .name { grid-column: 1 / -1; }
   .time { display: none; }
 }

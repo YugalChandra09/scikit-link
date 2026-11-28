@@ -113,9 +113,11 @@ each extra hop or condition multiplies the number of candidates.
 
 ## Predict on large tables with bounded memory {#memory}
 
-`predict` and `transform` evaluate the samples of `X` in chunks of
-`chunk_rows` rows, and keep evaluated expressions in a cache of `cache_bytes`.
-Lower both when a batch job runs out of memory:
+Forests and gradient boosting evaluate the rows of `X` in chunks of at most
+`chunk_rows` rows in `predict`, `predict_proba`, `decision_function` and
+`apply`, and make each chunk smaller so that the values of all their
+expressions take about 256 MB. Evaluated expressions are kept in a cache of
+`cache_bytes`. If a batch job still runs out of memory, lower both options:
 
 ```python
 with sklink.config_context(chunk_rows=10_000, cache_bytes=0):

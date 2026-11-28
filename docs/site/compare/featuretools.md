@@ -1,6 +1,6 @@
 ---
 title: "A Featuretools alternative for scikit-learn pipelines"
-description: "scikit-link as a Featuretools alternative: relational features fitted inside each cross-validation fold, learned conditions, and models that read related tables."
+description: "scikit-link as a Featuretools alternative: relational features fitted in each cross-validation fold, learned conditions, and models that read related tables."
 date: 2026-11-28
 ---
 

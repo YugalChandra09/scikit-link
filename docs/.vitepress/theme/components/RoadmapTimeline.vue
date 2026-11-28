@@ -22,7 +22,7 @@ const milestones = [
     phase: 'Next',
     status: 'Planned',
     title: 'Benchmarks',
-    items: ['Loaders for RelBench tasks', 'Public, reproducible benchmarks'],
+    items: ['Runs on every supported RelBench task', 'Submissions to the RelBench leaderboard'],
   },
 ]
 </script>
