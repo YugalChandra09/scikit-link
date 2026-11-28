@@ -266,7 +266,7 @@ class NumpySession:
         if data.semantic_type in {"categorical", "id", "text"}:
             if data.semantic_type == "categorical":
                 assert data.categories is not None
-                codes = [_category_code(data.categories, v) for v in values]
+                codes = _category_codes(data.categories, values)
                 present = np.asarray([c for c in codes if c >= 0], dtype=np.int64)
                 hit = np.isin(data.values[rows], present)
             else:
@@ -697,6 +697,44 @@ def _numeric_view(data: ColumnData, rows: np.ndarray) -> npt.NDArray[np.float64]
         )
     out[data.missing[rows]] = np.nan
     return out
+
+
+def _category_codes(categories: np.ndarray, values: Sequence[object]) -> list[int]:
+    """Position of each of ``values`` in the sorted ``categories``, ``-1`` if absent.
+
+    A condition may name thousands of labels of a column with as many
+    categories, so a binary search finds each label. In an array of one
+    NumPy type a label it does not find is absent; in an object array, or
+    for labels that do not compare with the categories, it is looked for by
+    a scan. A string never matches a number (``"1"`` is not ``1``); equal
+    labels of other types (``True`` and ``1``) match, at the first position,
+    as ``==``.
+    """
+    kind = categories.dtype.kind
+    final = kind in "biufU"
+    needles: list[object] = list(values)
+    if kind == "U":
+        # Only strings can match, searched as strings to keep the array as is.
+        is_str = [isinstance(v, str) for v in needles]
+        found = [v for v, ok in zip(needles, is_str, strict=True) if ok]
+        hits = iter(np.searchsorted(categories, np.asarray(found, dtype=str)).tolist())
+        positions = [next(hits) if ok else len(categories) for ok in is_str]
+    else:
+        try:
+            positions = np.searchsorted(
+                categories, np.asarray(needles, dtype=object)
+            ).tolist()
+        except TypeError:
+            positions, final = [len(categories)] * len(needles), False
+    codes = []
+    for value, position in zip(needles, positions, strict=True):
+        if position < len(categories):
+            label = categories[position]
+            if isinstance(label, str) == isinstance(value, str) and label == value:
+                codes.append(position)
+                continue
+        codes.append(-1 if final else _category_code(categories, value))
+    return codes
 
 
 def _category_code(categories: np.ndarray, value: object) -> int:
