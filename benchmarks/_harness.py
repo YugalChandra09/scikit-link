@@ -13,6 +13,7 @@ import numpy as np
 
 from benchmarks._measure import MemoryMeter, memory_tool
 from benchmarks._tuning import search, tool_name
+from benchmarks.datasets._base import table_shape
 from benchmarks.methods import Method, TabularEncoder, default_learners, sample_features
 from benchmarks.schema import METRICS, environment
 
@@ -755,8 +756,14 @@ def build_document(
             "n_entities": int(keys.nunique()),
             "n_samples": len(data.X),
             "tables": [
-                {"name": name, "rows": len(frame), "columns": frame.shape[1]}
-                for name, frame in data.tables.items()
+                dict(
+                    zip(
+                        ("name", "rows", "columns"),
+                        (name, *table_shape(data.tables, name)),
+                        strict=True,
+                    )
+                )
+                for name in data.tables
             ],
         },
         "metric": {"name": spec.metric, "higher_is_better": METRICS[spec.metric]},

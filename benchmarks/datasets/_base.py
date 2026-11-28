@@ -20,10 +20,12 @@ __all__ = [
     "DatasetUnavailableError",
     "FeatureBuilder",
     "LoadOptions",
+    "ParquetTables",
     "TaskData",
     "TaskSpec",
     "kaggle_download",
     "read_table",
+    "table_shape",
 ]
 
 TaskType = Literal["binary", "regression"]
@@ -66,6 +68,48 @@ class LoadOptions:
     extra: Mapping[str, Any] = field(default_factory=dict)
 
 
+class ParquetTables(Mapping[str, "pd.DataFrame"]):
+    """Tables kept as Parquet files and read into pandas only when asked for.
+
+    Methods that work on pandas frames (the entity table of ``entity_only``,
+    Featuretools) read the tables they use; :meth:`TaskData.get_database`
+    hands the paths to :class:`sklink.Database`, which reads them column by
+    column without a pandas copy.
+    """
+
+    def __init__(self, paths: Mapping[str, Path]) -> None:
+        self.paths = dict(paths)
+        self._frames: dict[str, pd.DataFrame] = {}
+
+    def __getitem__(self, name: str) -> pd.DataFrame:
+        if name not in self._frames:
+            import pandas as pd
+
+            self._frames[name] = pd.read_parquet(self.paths[name])
+        return self._frames[name]
+
+    def __iter__(self) -> Any:
+        return iter(self.paths)
+
+    def __len__(self) -> int:
+        return len(self.paths)
+
+    def shape(self, name: str) -> tuple[int, int]:
+        """Rows and columns of a table, from the Parquet metadata."""
+        import pyarrow.parquet as pq
+
+        meta = pq.ParquetFile(self.paths[name]).metadata
+        return meta.num_rows, meta.num_columns
+
+
+def table_shape(tables: Mapping[str, Any], name: str) -> tuple[int, int]:
+    """Rows and columns of one table, without reading a Parquet table."""
+    if isinstance(tables, ParquetTables):
+        return tables.shape(name)
+    frame = tables[name]
+    return len(frame), frame.shape[1]
+
+
 @dataclass
 class TaskData:
     """Everything a benchmark run needs for one (dataset, task).
@@ -77,8 +121,9 @@ class TaskData:
 
     Parameters
     ----------
-    tables : dict of str to DataFrame
-        Raw (cleaned) tables, without the label.
+    tables : dict of str to DataFrame, or ParquetTables
+        Raw (cleaned) tables, without the label. With :class:`ParquetTables`
+        the database is built from the files.
     primary_keys : dict of str to str or None
         Primary key of every table.
     relationships : list of (child, child_column, parent, parent_column)
@@ -108,7 +153,7 @@ class TaskData:
         (RelBench leaderboard format); ``None`` when the task has none.
     """
 
-    tables: dict[str, pd.DataFrame]
+    tables: Mapping[str, pd.DataFrame]
     primary_keys: dict[str, str | None]
     relationships: list[tuple[str, str, str, str]]
     time_columns: dict[str, str]
@@ -131,8 +176,11 @@ class TaskData:
         if self.database is None:
             from sklink import Database
 
+            tables: Mapping[str, Any] = self.tables
+            if isinstance(tables, ParquetTables):
+                tables = {name: str(path) for name, path in tables.paths.items()}
             self.database = Database(
-                self.tables,
+                tables,
                 primary_keys=self.primary_keys,
                 relationships=[
                     (f"{child}.{child_col}", f"{parent}.{parent_col}")

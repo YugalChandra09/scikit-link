@@ -16,6 +16,7 @@ registered, not recommendation (link prediction) tasks.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -23,6 +24,7 @@ import numpy as np
 from benchmarks.datasets._base import (
     DatasetUnavailableError,
     LoadOptions,
+    ParquetTables,
     TaskData,
     TaskSpec,
 )
@@ -108,39 +110,99 @@ FREE_TEXT: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-def _read_db(loaded: Any, dataset: str) -> Any:
-    """Read a RelBench 3 database without its free-text columns.
+def _write_db(loaded: Any, dataset: str, cache_dir: Path) -> Any:
+    """Write a RelBench 3 database as Parquet files ready for the harness.
 
-    Same result as ``loaded.get_db()`` minus :data:`FREE_TEXT`, reading only
-    the kept columns of each Parquet file, so the text is never in memory.
+    The files hold what ``loaded.get_db()`` gives minus :data:`FREE_TEXT`:
+    rows up to the test timestamp (inclusive, as RelBench's ``upto``) and
+    foreign keys to rows removed by that cut set to null (as RelBench's
+    ``validate_and_correct_db``). DuckDB streams them from the hosted files,
+    so no table, and no text, is ever held in memory; later loads only check
+    the marker file, which records the source files' sizes and modification
+    times so a refreshed download is prepared again. Returns RelBench-shaped
+    table metadata whose entries carry ``path`` instead of ``df``.
     """
-    import pandas as pd
+    import json
+    from types import SimpleNamespace
+
+    import duckdb
     import pyarrow.parquet as pq
-    from relbench.base import Database, Table
 
     dropped = FREE_TEXT.get(dataset, {})
-    tables = {}
-    for name, spec in loaded.manifest.tables.items():
-        path = loaded.db_dir / f"{name}.parquet"
-        names = pq.ParquetFile(path).schema_arrow.names
-        keep = [c for c in names if c not in dropped.get(name, ())]
-        frame = pd.read_parquet(path, columns=keep)
-        for column in frame.columns:
-            if isinstance(frame[column].dtype, pd.StringDtype):
-                # As relbench does: its DuckDB-based steps need object strings.
-                frame[column] = frame[column].astype(object)
-        tables[name] = Table(
-            df=frame,
-            fkey_col_to_pkey_table=dict(spec.fkeys),
-            pkey_col=spec.pkey,
-            time_col=spec.time_col,
-        )
-    db = Database(tables).upto(loaded.test_timestamp)
-    loaded.validate_and_correct_db(db)
-    return db
+    test = loaded.test_timestamp
+    specs = loaded.manifest.tables
+    stats = {name: (loaded.db_dir / f"{name}.parquet").stat() for name in sorted(specs)}
+    tag = {
+        "source": str(loaded.db_dir.resolve()),
+        "files": {name: [st.st_size, st.st_mtime_ns] for name, st in stats.items()},
+        "test_timestamp": str(test),
+        "dropped": {k: list(v) for k, v in sorted(dropped.items())},
+    }
+    folder = Path(cache_dir) / "relbench" / dataset
+    marker = folder / "prepared.json"
+    paths = {name: folder / f"{name}.parquet" for name in specs}
+    # Each file is written under a name of this process and moved into place,
+    # the marker last: a concurrent run never reads a half-written file, and
+    # two runs that prepare at once only write the same content twice.
+    partial = f".tmp-{os.getpid()}"
+    if not (marker.exists() and json.loads(marker.read_text()) == tag):
+        folder.mkdir(parents=True, exist_ok=True)
+        marker.unlink(missing_ok=True)
+        con = duckdb.connect()
+
+        def source(name: str) -> str:
+            path = str(loaded.db_dir / f"{name}.parquet").replace("'", "''")
+            where = ""
+            if specs[name].time_col is not None:
+                where = f" WHERE \"{specs[name].time_col}\" <= TIMESTAMP '{test}'"
+            return f"FROM read_parquet('{path}'){where}"
+
+        kept_rows = {}
+        for name in specs:
+            row = con.execute(f"SELECT count(*) {source(name)}").fetchone()
+            assert row is not None
+            kept_rows[name] = int(row[0])
+        for name, spec in specs.items():
+            names = pq.ParquetFile(loaded.db_dir / f"{name}.parquet").schema_arrow.names
+            columns = []
+            for column in names:
+                if column in dropped.get(name, ()):
+                    continue
+                parent = spec.fkeys.get(column)
+                if parent is None:
+                    columns.append(f'"{column}"')
+                else:
+                    columns.append(
+                        f'CASE WHEN "{column}" >= {kept_rows[parent]} THEN NULL '
+                        f'ELSE "{column}" END AS "{column}"'
+                    )
+            tmp = paths[name].with_name(paths[name].name + partial)
+            target = str(tmp).replace("'", "''")
+            con.execute(
+                f"COPY (SELECT {', '.join(columns)} {source(name)}) "
+                f"TO '{target}' (FORMAT parquet)"
+            )
+            os.replace(tmp, paths[name])
+        con.close()
+        tmp = marker.with_name(marker.name + partial)
+        tmp.write_text(json.dumps(tag))
+        os.replace(tmp, marker)
+    return SimpleNamespace(
+        table_dict={
+            name: SimpleNamespace(
+                path=paths[name],
+                pkey_col=spec.pkey,
+                time_col=spec.time_col,
+                fkey_col_to_pkey_table=dict(spec.fkeys),
+            )
+            for name, spec in specs.items()
+        }
+    )
 
 
-def _open(dataset: str, task_name: str, download: bool) -> tuple[Any, Any]:
+def _open(
+    dataset: str, task_name: str, download: bool, cache_dir: Path
+) -> tuple[Any, Any]:
     """Return the RelBench database (up to the test timestamp) and task."""
     import importlib.util
 
@@ -156,7 +218,7 @@ def _open(dataset: str, task_name: str, download: bool) -> tuple[Any, Any]:
             os.environ.setdefault("HF_HUB_OFFLINE", "1")
         try:
             loaded = relbench.load_dataset(dataset)
-            return _read_db(loaded, dataset), loaded.load_task(task_name)
+            return _write_db(loaded, dataset, cache_dir), loaded.load_task(task_name)
         except FileNotFoundError as error:
             raise DatasetUnavailableError(
                 f"{dataset} is not in the Hugging Face cache; rerun with --download."
@@ -171,7 +233,7 @@ def _open(dataset: str, task_name: str, download: bool) -> tuple[Any, Any]:
 def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
     import pandas as pd
 
-    db, task = _open(dataset, task_name, options.download)
+    db, task = _open(dataset, task_name, options.download, options.cache_dir)
     splits = [
         task.get_table("train").df,
         task.get_table("val").df,
@@ -188,14 +250,18 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
     )
 
     tables: dict[str, Any] = {}
+    paths: dict[str, Path] = {}
     primary_keys: dict[str, str | None] = {}
     relationships: list[tuple[str, str, str, str]] = []
     time_columns: dict[str, str] = {}
     dropped = FREE_TEXT.get(dataset, {})
     for name, table in db.table_dict.items():
-        # Already left out by _read_db; RelBench 1 databases still hold them.
-        text = [c for c in dropped.get(name, ()) if c in table.df.columns]
-        tables[name] = table.df.drop(columns=text) if text else table.df
+        if getattr(table, "path", None) is not None:
+            paths[name] = table.path  # Prepared by _write_db, text already out.
+        else:
+            # RelBench 1 databases are pandas frames that still hold the text.
+            text = [c for c in dropped.get(name, ()) if c in table.df.columns]
+            tables[name] = table.df.drop(columns=text) if text else table.df
         primary_keys[name] = table.pkey_col
         if table.time_col is not None:
             time_columns[name] = table.time_col
@@ -204,7 +270,7 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
             parent_key = db.table_dict[parent].pkey_col
             relationships.append((name, column, parent, parent_key))
     return TaskData(
-        tables=tables,
+        tables=ParquetTables(paths) if paths else tables,
         primary_keys=primary_keys,
         relationships=relationships,
         time_columns=time_columns,
