@@ -1,1 +1,0 @@
-The `UnknownEntityError` raised when the key is given by position now says that a meta-estimator that selects columns of `X`, such as `BaggingClassifier` with `max_features` below 1.0 or `bootstrap_features=True`, can move the key column or leave it out.

@@ -1,1 +1,0 @@
-`RelationalRandomForestClassifier` and `RelationalRandomForestRegressor` with `n_jobs` now fit under `joblib.parallel_backend("multiprocessing")`; they raised `ValueError` because that backend cannot return results as a generator.

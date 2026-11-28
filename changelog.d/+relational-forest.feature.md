@@ -1,1 +1,0 @@
-Added `RelationalRandomForestClassifier` and `RelationalRandomForestRegressor`. Candidate expressions are evaluated once and shared by all trees, trees are grown in worker processes with `n_jobs`, and results do not depend on `n_jobs`. Bootstrapping with `sample_weight` follows scikit-learn 1.9 (rows drawn in proportion to their weight) whatever scikit-learn version is installed.

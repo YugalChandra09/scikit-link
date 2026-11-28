@@ -1,1 +1,0 @@
-Added `RelationalIsolationForest` to `sklink.ensemble`: anomaly detection that describes each entity by the aggregates of its related rows and isolates the unusual ones with scikit-learn's `IsolationForest`, with `score_samples`, `decision_function`, `predict` and `fit_predict`.

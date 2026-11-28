@@ -1,1 +1,0 @@
-Added the `record_candidates` parameter to the relational trees (default 5) and forests (default 0): each split node keeps its best scored questions, its own first, in `tree_.candidates`, and `export_dict` and `export_json` list them under `"candidates"`.

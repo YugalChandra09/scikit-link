@@ -1,1 +1,0 @@
-Added `sklink.Database`, an immutable database of tables linked by primary and foreign keys, declared with `Schema` and `Relationship` and passed to estimators as the `database` hyperparameter. Time columns are optional. `sklink.detach` and `sklink.rebind` separate a fitted model from its data for persistence.

@@ -1,0 +1,1 @@
+**Time.** With a cutoff column in `X` named by `time=`, features and splits see only rows dated before each sample's cutoff. `sklink.model_selection.TemporalCutoffSplit` keeps every training cutoff before the test cutoffs, with an optional gap and label horizon.

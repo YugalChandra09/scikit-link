@@ -1,1 +1,0 @@
-Added `sklink.inspection` with `export_text`, `export_dict`, `export_json`, `explain`, `aggregate_importances` and `describe_expressions`, which describe fitted relational trees and forests with canonical expression names.

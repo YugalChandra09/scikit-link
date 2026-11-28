@@ -1,1 +1,0 @@
-Added a benchmark harness under `benchmarks/` that compares scikit-link with flattened-table baselines (manual features and DFS with tuned gradient boosting) on public relational datasets under shared folds and tuning budgets.

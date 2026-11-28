@@ -1,0 +1,1 @@
+**Inspection.** `sklink.inspection` has `export_text`, `export_dict`, `export_json`, `explain`, `aggregate_importances` and `describe_expressions`, which describe fitted trees, forests and boosting models with canonical expression names. With `record_candidates`, each split node keeps its best scored questions in `tree_.candidates`.

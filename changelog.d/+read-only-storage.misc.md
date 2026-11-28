@@ -1,1 +1,0 @@
-The arrays a `Database` stores are now read-only views, so no model, backend or cache entry can change the data the others read; the arrays you pass in and the tables returned by `Database.table` stay writable.

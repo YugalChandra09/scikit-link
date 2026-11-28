@@ -1,0 +1,1 @@
+The website explains relational machine learning, compares scikit-link with Featuretools, getML, skrub and relational deep learning, and has a FAQ, a glossary, the roadmap, the benchmark protocol and blog tutorials. The documentation of each release stays online, with a version selector.

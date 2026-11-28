@@ -1,1 +1,0 @@
-Fitted models can now be saved with skops, the format that MLflow's scikit-learn flavor writes by default; saving failed with a `TypeError` about `__slots__` in `Schema`. The sklink types have to be passed as trusted types when loading, as skops requires for any type it does not know.
