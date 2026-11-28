@@ -12,7 +12,7 @@ together in a first model.
 
 <LinkGrid :links="[
   { icon: 'install', tag: 'Data', title: 'Load your tables', text: 'Start with CSV, SQL, Parquet, NumPy arrays or Polars DataFrames.', href: '/cookbook/loading-data' },
-  { icon: 'api', tag: 'Pipelines', title: 'Build a scikit-learn model', text: 'Handle categories or missing values, calibrate probabilities, or combine models.', href: '/cookbook/pipelines' },
+  { icon: 'api', tag: 'Pipelines', title: 'Build a scikit-learn model', text: 'Handle categories or missing values, calibrate probabilities, combine models or find lookalikes.', href: '/cookbook/pipelines' },
   { icon: 'benchmarks', tag: 'Evaluation', title: 'Check what related data adds', text: 'Compare models on the same folds, keep customers together or tune a forest.', href: '/cookbook/evaluation' },
   { icon: 'concepts', tag: 'Interpretation', title: 'Inspect a fitted model', text: 'Rank features, see which columns a model reads, explain predictions or export rules.', href: '/cookbook/interpretation' },
   { icon: 'changes', tag: 'Ecosystem', title: 'Use other libraries', text: 'skrub encoders, SHAP values, skops and MLflow files, joblib workers.', href: '/cookbook/ecosystem' },

@@ -1,6 +1,6 @@
 ---
 title: "Cookbook: pipelines and meta-estimators with related tables"
-description: "Recipes for scikit-link in scikit-learn pipelines: native categorical features, missing values, calibration, bagging, stacking and imbalanced classes."
+description: "Recipes for scikit-link in scikit-learn pipelines: native categorical features, missing values, calibration, bagging, stacking, imbalanced classes and lookalike customers."
 ---
 
 # Pipelines and meta-estimators
@@ -220,4 +220,49 @@ print(f"{scores.mean():.3f}")
 <!-- output -->
 ```text
 0.671
+```
+
+## Customers similar to a given one
+
+To find lookalikes of a customer, describe every customer by aggregates of
+their orders and search the nearest ones with scikit-learn's
+`NearestNeighbors`. Scale the features first so that a count and an amount
+weigh the same, and fill the missing values, such as the mean amount of a
+customer without orders or the deviation of a single order. The
+`include` patterns keep the order counts and amounts, which are the features
+a person would compare. The pipeline cannot call `kneighbors`, so transform
+with every step but the last and then ask the last step. The first neighbor
+is the customer itself.
+
+```python
+from sklearn.impute import SimpleImputer
+from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
+
+lookalikes = make_pipeline(
+    RelationalFeaturizer(
+        db,
+        entity="customers",
+        key="customer_id",
+        max_relationship_depth=1,
+        include=["count(orders)", "count(orders[type ==*", "*(orders.amount)"],
+    ).set_output(transform="pandas"),
+    SimpleImputer(),
+    StandardScaler(),
+    NearestNeighbors(n_neighbors=4),
+).fit(X)
+_, neighbors = lookalikes[-1].kneighbors(lookalikes[:-1].transform(X.head(1)))
+similar = X.iloc[neighbors[0]]
+features = lookalikes[0].transform(similar).set_index(similar["customer_id"])
+print(features[["count(orders)", "mean(orders.amount)"]].round(1))
+```
+
+<!-- output -->
+```text
+             count(orders)  mean(orders.amount)
+customer_id
+0                     18.0                 97.7
+119                   18.0                103.3
+231                   17.0                 99.1
+570                   17.0                 98.4
 ```
