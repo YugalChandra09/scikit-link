@@ -52,6 +52,7 @@ LONG_LABELS = [
 HAS_CALLBACKS = importlib.util.find_spec("sklearn.callback") is not None
 #: Figures without cards, whose texts must not run into each other.
 FLAT = [
+    "explanation-forest",
     "forest",
     "forest-bare",
     "forest-many",
@@ -181,6 +182,7 @@ def pages(tmp_path_factory):
         "tree-multiclass": TreeDisplay.from_estimator(multiclass, X3),
         "regressor": TreeDisplay.from_estimator(regressor, X, max_depth=None),
         "explanation": ExplanationDisplay.from_estimator(tree, X, sample=1),
+        "explanation-forest": ExplanationDisplay.from_estimator(forest, X),
         "importance": ImportanceDisplay.from_estimator(forest),
         "forest": ForestDisplay.from_estimator(forest, X, y, X_test=X, y_test=y),
         "forest-bare": ForestDisplay.from_estimator(forest),
