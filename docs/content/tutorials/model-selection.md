@@ -8,8 +8,7 @@ description: Tune relational models with GridSearchCV and cross_validate, choose
 **scikit-link estimators are ordinary scikit-learn estimators: `X` has one row
 per sample and the database is a hyperparameter. `cross_val_score`,
 `cross_validate`, `GridSearchCV` and the other model selection tools work
-without wrappers.** This tutorial tunes a pipeline and a tree, and explains
-why it is safe.
+without wrappers.** Each fold fits its own estimator on the training samples.
 
 ## Why it is safe
 

@@ -16,8 +16,7 @@ const IS_PREVIEW = process.argv.includes('preview')
 const SITE = (process.env.DOCS_SITE_URL ?? 'https://scikit-link.rodrigo-arenas.com').replace(/\/$/, '')
 const BASE = IS_ROOT ? '/' : `/${VERSION}/`
 const REPOSITORY = 'https://github.com/rodrigo-arenas/scikit-link'
-const DESCRIPTION =
-  'Machine learning on multiple related tables in Python: scikit-learn estimators, readable relational features and leakage-safe cross-validation.'
+const DESCRIPTION = 'Machine learning on multiple related tables, with the scikit-learn API.'
 const GA_TAG = process.env.GOOGLE_ANALYTICS_TAG
 const DOCS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 

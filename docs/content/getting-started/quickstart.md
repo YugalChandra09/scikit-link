@@ -1,14 +1,13 @@
 ---
-title: "Quickstart: machine learning on related tables in 5 minutes"
-description: Train your first scikit-learn model on several related tables with scikit-link in five minutes, from loading the data to reading the learned rules.
+title: "Quickstart: fit two models on related tables"
+description: Fit a pipeline and a relational decision tree on the shop dataset, then inspect the tree's first split.
 ---
 
 # Quickstart
 
-**This page trains two models on a small shop database with four related
-tables: a scikit-learn pipeline fed with relational features, and a decision
-tree that reads the related tables itself.** It takes about five minutes and
-needs pandas: see [installation](./installation).
+**Fit two classifiers on the same shop data: a pipeline that aggregates each
+customer's orders and a relational tree that learns a split from those orders.**
+The example requires [pandas](./installation).
 
 To run a similar example in the browser without installing anything, open the
 [quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb).

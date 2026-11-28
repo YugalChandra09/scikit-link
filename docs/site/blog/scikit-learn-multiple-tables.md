@@ -10,7 +10,6 @@ date: 2026-11-27
 has to become one table first. You can write the `groupby` and `merge` code by
 hand, or let scikit-link compute aggregates of the related tables inside a
 scikit-learn `Pipeline`, where cross-validation refits them on every fold.**
-This post does both on the same data and compares the results.
 
 ## The problem: customers and their orders
 
@@ -90,9 +89,8 @@ print(f"hand-written features, ROC AUC: {score:.3f}")
 hand-written features, ROC AUC: 0.797
 ```
 
-It works, but every feature had to be imagined and written, and the one that
-matters, whether the customer has an express order above 100, is missing. You
-would need to guess both the category and the threshold.
+The maximum order amount and the number of express orders describe different
+things. Neither tells us whether the order above 100 was an express order.
 
 ## The scikit-link way: describe the tables once
 
@@ -176,10 +174,10 @@ of your tables and columns.
 
 | | Hand-written `groupby` | scikit-link |
 | --- | --- | --- |
-| Features | The ones you think of | A catalog from the schema, or searched by the tree |
-| Conditions such as `amount > 100 & type == 'express'` | Guessed by hand | Learned during `fit` |
+| Features | Aggregates specified in code | A catalog from the schema, or searched by the tree |
+| Conditions such as `amount > 100 & type == 'express'` | Specified in code | Learned during `fit` |
 | Cross-validation | Leaks if aggregates use test rows | Refitted on each fold |
-| Names | Whatever you called the columns | Canonical names, such as `count(orders[...])` |
+| Names | Column names supplied by the author | Canonical names, such as `count(orders[...])` |
 | Works with `Pipeline`, `GridSearchCV` | After flattening | Directly, `X` has one row per sample |
 
 ## Try it
@@ -189,7 +187,7 @@ pip install "scikit-link[pandas] @ git+https://github.com/rodrigo-arenas/scikit-
 ```
 
 The [quickstart](https://scikit-link.rodrigo-arenas.com/dev/getting-started/quickstart)
-takes five minutes, and the
-[tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/) cover every
-option. scikit-link has no release yet: tell us about your tables in
+uses a shop dataset. For model selection and deployment, see the
+[tutorials](https://scikit-link.rodrigo-arenas.com/dev/tutorials/).
+Questions about your own schema are welcome in
 [GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).

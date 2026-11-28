@@ -8,10 +8,9 @@ aside: false
 
 # scikit-link compared with other tools
 
-**Use scikit-link when your data is in several related tables and you want
-scikit-learn estimators, readable features and rules, and leakage-safe
-evaluation, on a CPU.** Other tools are a better fit in some cases; this page
-says which.
+**Use scikit-link to compute relational features inside a scikit-learn
+pipeline or fit a decision tree that splits directly on related rows.
+Both run on CPU.**
 
 ::: info Status
 scikit-link has no release yet. Its column describes the design for the first
@@ -25,9 +24,8 @@ release.
 ## Featuretools
 
 Featuretools popularized Deep Feature Synthesis: aggregations and
-transformations stacked along relationships. It is the reference for automated
-relational features in Python, and its ideas are part of scikit-link's
-`RelationalFeaturizer`.
+transformations stacked along relationships. scikit-link's
+`RelationalFeaturizer` also follows relationships to generate features.
 
 Choose Featuretools if you need its large catalog of primitives today.
 
@@ -40,12 +38,11 @@ maps each Featuretools step to its scikit-link equivalent.
 
 ## getML
 
-getML is a fast C++ engine for relational feature learning. Its community
+getML is a C++ engine for relational feature learning. Its community
 edition includes FastProp; the algorithms that learn conditions (Multirel,
 Relboost) are in paid editions. On Windows and macOS it runs through Docker.
 
-Choose getML if you need its speed on very large data and can use its own API
-and runtime.
+Choose getML if you want its feature learners and can use its API and runtime.
 
 ## skrub
 
@@ -60,15 +57,11 @@ skrub pipeline.
 
 ## Relational deep learning
 
-Graph neural networks (RelGNN, RelGT) and relational foundation models
-(KumoRFM) reach the highest scores on the RelBench benchmark. They need
-PyTorch, usually a GPU or a hosted service, and their predictions are hard to
-explain.
-
-Choose them when accuracy on large data matters more than interpretability and
-infrastructure. Recent evidence (RelArena, 2026) shows that well-flattened
-features with a tabular model are competitive, which is the space scikit-link
-targets.
+Graph neural networks such as RelGNN and RelGT learn representations of
+related rows. KumoRFM is a relational foundation model. If you are considering
+these approaches, compare predictive performance on your task alongside
+hardware requirements and the explanations you need for individual predictions.
+The [benchmarks page](../benchmarks) lists published RelBench scores by task.
 
 ## Related reading
 

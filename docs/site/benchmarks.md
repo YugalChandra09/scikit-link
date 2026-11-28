@@ -1,6 +1,6 @@
 ---
-title: Benchmarks against the best flattened pipelines
-description: How scikit-link compares with the best flattened-table pipelines on Home Credit, Elo and RelBench, with the dataset, models and protocol of every result.
+title: Benchmarks against flattened-table pipelines
+description: Datasets, baselines, splits and tuning budgets for scikit-link benchmarks on Home Credit, Elo, PKDD'99 and RelBench.
 kicker: Benchmarks
 pageClass: wide-page
 aside: false
@@ -8,20 +8,17 @@ aside: false
 
 # Benchmarks
 
-**scikit-link is measured against the way multi-table datasets are solved
-today: merge everything into one table with hand-crafted aggregations and
-train the best tabular model available.** The baselines reproduce the
-feature engineering of top public solutions and get the same tuning budget
-as scikit-link. Results where scikit-link loses are published too.
+**The benchmark compares relational estimators with gradient boosting on two
+inputs: the entity table alone and the entity table with features aggregated
+from related rows.** Each comparison uses the same splits and tuning budget.
 
 <BenchmarkBoard />
 
 ## Current published results on RelBench
 
-The strongest published numbers on the RelBench tasks scikit-link will be run
-on. LightGBM sees only the entity table, so the gap to the graph neural
-networks shows how much the related tables are worth. scikit-link has to close
-that gap on CPU, with readable features.
+The reference scores below come from published RelBench experiments. LightGBM
+uses the entity table alone. The graph models also use relationships between
+rows, so the comparison changes both the input and the model.
 
 <ReferenceResults />
 
@@ -35,9 +32,9 @@ baselines are the public top solutions, rerun under the protocol below.
 |---|---|
 | Entity table + GBDT | Only the main table, with a tuned gradient boosting model. Shows how much the related tables add |
 | Manual features + GBDT | The aggregations of top public solutions, with tuned LightGBM, CatBoost and XGBoost |
-| Deep Feature Synthesis + GBDT | Featuretools features at depth 2, with the best gradient boosting model |
-| AutoML | AutoGluon Tabular on the manual features, and TabPFN on small datasets |
-| scikit-link | `RelationalFeaturizer` with the best gradient boosting model, and the relational random forest and decision tree |
+| Deep Feature Synthesis + GBDT | Featuretools features at depth 2, with tuned gradient boosting |
+| AutoML (planned) | AutoGluon Tabular on the manual features, and TabPFN on small datasets |
+| scikit-link | `RelationalFeaturizer` with tuned gradient boosting, and the relational random forest and decision tree |
 | Published results | Graph neural networks, relational foundation models and competition leaderboards, marked as *reported* and only shown when the protocol matches |
 
 ## Datasets
@@ -68,7 +65,7 @@ redistributed.
 ## Reproduce
 
 ```bash
-uv run python -m benchmarks.run home-credit
+uv run --group benchmarks python -m benchmarks.run home_credit
 ```
 
 Results are written to `benchmarks/results/` as JSON and this page is built

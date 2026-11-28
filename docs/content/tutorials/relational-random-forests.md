@@ -6,9 +6,8 @@ description: "Relational random forests for classification and regression: out-o
 # Relational random forests
 
 **A relational random forest averages many relational decision trees, each
-grown on a bootstrap sample of `X`. It is usually more accurate and more
-stable than one tree, and it keeps the readable questions: importances and
-explanations still use canonical names.** Candidate expressions are computed
+grown on a bootstrap sample of `X` by default. Feature importances and
+prediction explanations use the same expression names as a single tree.** Candidate expressions are computed
 once and shared by all the trees.
 
 ## A harder problem

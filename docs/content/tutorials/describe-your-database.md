@@ -7,8 +7,7 @@ description: "Build a scikit-link Database from pandas, Polars, PyArrow or Parqu
 
 **A `Database` needs three things: the tables, the primary key of each table
 and the foreign keys that link them. Everything else, such as column types and
-excluded columns, is optional.** This tutorial builds one step by step and
-covers every parameter.
+excluded columns, is optional.**
 
 ## Tables, primary keys and relationships
 

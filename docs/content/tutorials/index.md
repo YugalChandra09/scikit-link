@@ -5,9 +5,8 @@ description: "A learning path for scikit-link: describe your tables, then relati
 
 # Tutorials
 
-**The tutorials go from your first database to the most advanced options, in
-the order you will need them. Each one runs as written, shows its real output
-and most end with a table of the parameters they cover.** Start with the
+**Start with your table keys and relationships. Then choose a featurizer for
+an existing pipeline or fit a relational tree or forest directly.** Start with the
 [quickstart](../getting-started/quickstart) if you have not run scikit-link yet.
 
 ## The basics

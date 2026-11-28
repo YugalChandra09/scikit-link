@@ -6,24 +6,19 @@ date: 2026-11-27
 
 # Introducing scikit-link
 
-**scikit-link is a new open source Python library for machine learning on
-several related tables, with the scikit-learn API.** It is in early
-development. This post explains why it exists and what comes first.
+**scikit-link is an open source Python library for training scikit-learn
+models on related tables.** The examples use the development version.
 
 ## The gap
 
-Most business data is relational: customers, orders, products, payments. Yet
-the usual workflow still starts by flattening it by hand into one row per
-sample. The tools that automated this step have slowed down. Featuretools, the
-best known Python library for Deep Feature Synthesis, has not had a release
-since May 2024. getML keeps its condition-learning algorithms in paid editions.
-Relational deep learning needs PyTorch and a GPU, and its predictions are hard
-to explain.
+Suppose the customer table is the input to a churn model. A customer's order
+count and average order amount both belong in that customer's feature row,
+but the amounts live in a separate table. For a new question, such as how
+many express orders exceeded a threshold, the aggregation changes again.
 
-At the same time, 2026 benchmarks keep showing that good relational features
-and a tabular model are close to the best results on RelBench. The missing
-piece is a maintained, leakage-safe library that fits the scikit-learn
-workflow.
+We built scikit-link to do that work inside a scikit-learn estimator. A
+pipeline can compute the aggregates during each training fold, and a
+relational tree can learn which orders to count.
 
 ## What scikit-link does
 

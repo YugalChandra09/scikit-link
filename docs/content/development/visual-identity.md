@@ -16,7 +16,8 @@ estimators can use different representations.
 
 | Use | Artwork |
 | --- | --- |
-| README, website hero, large illustrations | [Full illustration](/brand/atlas-latente.svg) with both tables, the sample trace and the contour map |
+| README header | [Full illustration](/brand/atlas-latente.svg) on the left and the lowercase [scikit-link wordmark](/brand/scikit-link-wordmark.svg) on the right |
+| Website hero, large illustrations | [Full illustration](/brand/atlas-latente.svg) with both tables, the sample trace and the contour map |
 | Navigation, favicon, small figures that need a project mark | [Compact mark](/brand/atlas-mark.svg) with three stepped sheets, one contour and one point |
 
 The editable SVGs live in `docs/content/public/brand/`. Each includes light

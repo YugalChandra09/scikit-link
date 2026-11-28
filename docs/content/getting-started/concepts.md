@@ -8,8 +8,7 @@ description: "The ideas behind scikit-link: the Database, the entity table, X wi
 **scikit-link keeps your tables apart and links them by keys. A `Database`
 holds the tables, `X` holds one row per sample with the key of its entity, and
 every feature or split is an expression over the related rows with a readable
-name.** This page explains those pieces once, so the tutorials can use them
-freely.
+name.**
 
 ## The database
 
@@ -67,7 +66,8 @@ print(db.describe()["tables"]["orders"]["columns"])
 The **entity** is the table whose rows you predict for, here `customers`.
 `X` is the **population table**: one row per sample, with the key of the entity
 in a column. It is what you pass to `fit`, `predict` and `cross_val_score`, so
-every scikit-learn splitter, search and meta-estimator works unchanged.
+cross-validation splits the samples in `X` while the estimator keeps its
+reference to the database.
 
 ```python
 X = pd.DataFrame({"customer_id": [1, 2, 3]})

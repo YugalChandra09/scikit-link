@@ -1,0 +1,1 @@
+Added a four-figure gallery to the README showing a shop schema, a relational tree, forest importances and one customer’s prediction. Clarified how training folds use related records and which benchmark results are available.

@@ -1,17 +1,14 @@
-# scikit-link
-
-<picture>
-  <source srcset="docs/content/public/brand/atlas-latente.svg">
-  <img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/atlas-latente.svg" width="400" alt="Atlas latente: a sample traced through related tables into a learned neighborhood.">
-</picture>
+<h1 align="center">
+  <picture><source srcset="docs/content/public/brand/atlas-latente.svg"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/atlas-latente.svg" width="36%" align="middle" alt=""></picture>
+  <picture><source srcset="docs/content/public/brand/scikit-link-wordmark.svg"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-wordmark.svg" width="45%" align="middle" alt="scikit-link"></picture>
+</h1>
 
 **Machine learning on multiple related tables, with the scikit-learn API.**
 
-Fit a model on customers *and* their orders, products and payments without
-writing the joins and aggregations by hand. scikit-link searches aggregations
-across the relationships between your tables (counts, means, shares, with
-conditions), gives every feature and rule a readable name, and keeps
-cross-validation free of leakage between folds.
+For a customer-level prediction, put one customer ID per row in `X`.
+Pass the customers, orders, order items and products tables in a `Database`
+with their keys and relationships. The estimator follows those keys to compute
+features for each customer.
 
 [Website](https://scikit-link.rodrigo-arenas.com/) ·
 [What is relational machine learning?](https://scikit-link.rodrigo-arenas.com/relational-machine-learning) ·
@@ -20,20 +17,44 @@ cross-validation free of leakage between folds.
 [Documentation](https://scikit-link.rodrigo-arenas.com/dev/) ·
 [Roadmap](https://scikit-link.rodrigo-arenas.com/roadmap)
 
-> [!NOTE]
-> scikit-link is in early development and has no release yet. The example below
-> runs on the development version, and its output was produced by running it. The API can still change before the first release; watch the
-> repository for releases.
+## What you can do
 
-## The problem
+| Task | How it works |
+|---|---|
+| Add order history to a scikit-learn pipeline | `RelationalFeaturizer` turns related rows into features such as order count and mean purchase amount, one row per customer. |
+| Fit a classifier or regressor on related tables | Relational trees and random forests learn which rows to count. A split can ask whether a customer placed any express order over a learned amount. |
+| Validate on held-out customers or later dates | Each fold learns its categories and thresholds from records linked to training customers. For dated records, set a cutoff per sample and use `TemporalCutoffSplit` to test on later dates. |
+| Explain a prediction | `sklink.inspection` traces a customer's decision path, groups feature importances by table or column, and exports fitted rules as text or JSON. |
 
-Most business data lives in several tables linked by keys. A customer is one row
-in `customers` and many rows in `orders`. scikit-learn expects one row per
-sample, so today you write the `groupby` and `merge` code yourself, guess which
-aggregations matter, and hope none of them leaked information from the test
-set.
+## Plot gallery
 
-scikit-link does that step for you, inside a normal scikit-learn workflow.
+These four `sklink.plotting` displays use the customers and orders from
+`sklink.datasets.load_shop()`. The target marks customers who placed at least
+three orders. Select a figure for the full-size view or see how to create it
+in the [plotting reference](https://scikit-link.rodrigo-arenas.com/dev/api/sklink.plotting).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png"><picture><source srcset="docs/assets/readme/schema.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/schema.png" width="100%" alt="The customer primary key links 24 customers to 56 orders."></picture></a><br>
+      <strong>Database schema</strong>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png"><picture><source srcset="docs/assets/readme/tree.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/tree.png" width="100%" alt="The selected customer follows the branch for more than 2.5 orders."></picture></a><br>
+      <strong>Decision tree</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png"><picture><source srcset="docs/assets/readme/importance.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/importance.png" width="100%" alt="A flow diagram breaks down forest importance by table, column and aggregation."></picture></a><br>
+      <strong>Feature importance</strong>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png"><picture><source srcset="docs/assets/readme/explanation.png"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/explanation.png" width="100%" alt="Order count occurs on 10 of the 16 decision paths for this customer."></picture></a><br>
+      <strong>One prediction</strong>
+    </td>
+  </tr>
+</table>
 
 ## Example
 
@@ -76,16 +97,6 @@ accuracy 0.962
 |   |--- class: 1
 ```
 
-## Why scikit-link
-
-| You need | scikit-link |
-|---|---|
-| Use the tables you already have | `X` has one row per sample; the related tables live in a `Database`. No denormalizing. |
-| The scikit-learn tools you know | Designed for `Pipeline`, `GridSearchCV`, `cross_validate`, `BaggingClassifier`, `CalibratedClassifierCV` and `permutation_importance`, without wrappers. |
-| A score you can trust | During `fit`, aggregations are learned only from rows reachable from the training samples. Dates are optional; when you declare a cutoff, nothing after it is used. |
-| A model you can explain | Every feature and every split has a readable name, like `count(orders[type == 'express'])`. |
-| Run it anywhere | CPU only, pure Python wheel, NumPy under the hood. No GPU, PyTorch, Docker or server. |
-
 ## How it compares
 
 | | scikit-link (in development) | Featuretools | getML community | skrub |
@@ -98,16 +109,6 @@ accuracy 0.962
 skrub and scikit-link are meant to work together. The
 [comparison page](https://scikit-link.rodrigo-arenas.com/compare/) explains when
 to use each one.
-
-## Roadmap
-
-- **First release**: `Database`, `RelationalFeaturizer`, relational decision tree and
-  random forest (classification and regression), leakage-safe cross-validation,
-  readable export of features and rules, synthetic datasets.
-- **Next**: relational gradient boosting, loaders for RelBench tasks, public
-  benchmarks.
-
-Details: [roadmap](https://scikit-link.rodrigo-arenas.com/roadmap).
 
 ## Installation
 
@@ -128,10 +129,8 @@ sklink.show_versions()
 
 ## Get involved
 
-- Do you work with multi-table data, or did you use Featuretools? Tell us about
-  your use case in
-  [Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
-  It shapes what the first release covers.
+- Discuss your table schema or a migration from Featuretools in
+  [GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
 - Bugs and ideas go to
   [Issues](https://github.com/rodrigo-arenas/scikit-link/issues).
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, the checks

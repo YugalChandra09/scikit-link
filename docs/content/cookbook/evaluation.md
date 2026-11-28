@@ -5,8 +5,8 @@ description: "Recipes to evaluate relational models: cross-validation, grouped a
 
 # Evaluation and tuning
 
-**Measure before you tune: first check how much the related tables add over
-the entity table alone, then search the parameters that matter.** The
+**Compare a model trained on the entity table with one that also uses related
+rows. Score both on the same folds before tuning their parameters.** The
 [model selection tutorial](../tutorials/model-selection) explains the
 reasoning.
 

@@ -76,8 +76,8 @@ const fmtTime = (s?: number | null) => (s == null ? '—' : s < 60 ? `${s.toFixe
   <div v-else class="empty">
     <span class="pulse" aria-hidden="true"></span>
     <div>
-      <strong>Results are being prepared.</strong>
-      <p>No numbers are published until they come from the reproducible runner in <code>benchmarks/</code>. The datasets and the protocol are below.</p>
+      <strong>No benchmark runs published yet.</strong>
+      <p>This board reads the result files from <code>benchmarks/results/</code>.</p>
     </div>
   </div>
 </template>

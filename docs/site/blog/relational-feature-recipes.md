@@ -6,10 +6,10 @@ date: 2026-11-27
 
 # 8 relational feature recipes for Python
 
-**Each recipe below answers one common question about features from related
-tables, in a few lines you can copy. They all use the same small shop
-database: customers, orders, order items and products.** The full
-[cookbook](https://scikit-link.rodrigo-arenas.com/dev/cookbook/) has more.
+**Use `RelationalFeaturizer` to count orders per customer, aggregate amounts
+by order type and follow order items to products.** The
+[cookbook](https://scikit-link.rodrigo-arenas.com/dev/cookbook/) also covers
+loading tables and using these features in pipelines.
 
 ```python
 from sklink.datasets import load_shop
@@ -37,8 +37,8 @@ print(names(max_relationship_depth=1, primitives=["count"])[2:5])
 ['count(orders)', "count(orders[type == 'express'])", "count(orders[type == 'pickup'])"]
 ```
 
-Counts per category come for free: the featurizer counts the rows of each
-frequent value of every categorical column.
+For a categorical column such as `orders.type`, the featurizer also counts
+rows for each frequent value.
 
 ## 2. Aggregate a numeric column per category
 

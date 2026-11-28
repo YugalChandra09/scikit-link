@@ -5,9 +5,9 @@ description: "Recipes for scikit-link in scikit-learn pipelines: native categori
 
 # Pipelines and meta-estimators
 
-**scikit-link estimators follow the scikit-learn API, so they combine with
-the rest of scikit-learn like any other estimator.** All recipes on this page
-use the same data:
+**Place `RelationalFeaturizer` before a tabular estimator in a pipeline, or
+pass a relational classifier directly to a calibration or bagging estimator.**
+The examples share this dataset:
 
 ```python
 from sklearn.model_selection import cross_val_score

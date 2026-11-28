@@ -9,14 +9,11 @@ import RelationalExample from '../.vitepress/theme/components/RelationalExample.
 
 # scikit-link documentation
 
-scikit-link is a Python library for machine learning on relational data: several
-tables linked by keys, such as customers, their orders and the products in those
-orders. Its estimators follow the scikit-learn API.
+**Use scikit-link to fit a model on tables linked by keys. Pass the sample
+rows in `X` and the related tables in a `Database`.**
 
 ::: info Development version
-There is no release on PyPI yet. These pages document the development version,
-which already includes the featurizer, relational trees and forests, temporal
-validation and the inspection tools.
+These pages describe the development version. The first PyPI release is pending.
 :::
 
 ## From tables to features
@@ -26,10 +23,10 @@ validation and the inspection tools.
 ## Where to start
 
 <LinkGrid :links="[
-  { icon: 'install', tag: 'Start', title: 'Quickstart', text: 'Two models on a small shop database in five minutes.', href: '/getting-started/quickstart' },
+  { icon: 'install', tag: 'Start', title: 'Quickstart', text: 'Fit a pipeline and a relational tree on customer orders.', href: '/getting-started/quickstart' },
   { icon: 'concepts', tag: 'Concepts', title: 'Core concepts', text: 'Database, entity, key, expressions and leakage in one page.', href: '/getting-started/concepts' },
   { icon: 'roadmap', tag: 'Learn', title: 'Tutorials', text: 'From your tables to trees, forests, time and deployment.', href: '/tutorials/' },
-  { icon: 'changes', tag: 'Recipes', title: 'Cookbook', text: 'Short, runnable answers to common tasks.', href: '/cookbook/' },
+  { icon: 'changes', tag: 'Recipes', title: 'Cookbook', text: 'Load tables, build pipelines and export fitted rules.', href: '/cookbook/' },
   { icon: 'api', tag: 'Reference', title: 'API reference', text: 'Every public class and function, grouped by task.', href: '/api/' },
   { icon: 'contribute', tag: 'Contribute', title: 'Contributing', text: 'Set up a development environment and run the checks.', href: '/development/contributing' },
 ]" />

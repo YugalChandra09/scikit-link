@@ -6,18 +6,16 @@ date: 2026-11-27
 
 # What is relational machine learning?
 
-**Relational machine learning is training a model on several tables linked by
-keys, instead of on one flat table.** A customer is one row in `customers` and
-many rows in `orders`; a relational model learns from both. In practice, it
-means turning the one-to-many relationships of a database into information a
-model can use, without hand-writing every join and aggregation.
+**Relational machine learning uses records from tables linked by keys to make
+a prediction for each sample.** For a customer, the model can use the
+customer's country together with the amounts and types of their orders.
 
 ## Why one table is not enough
 
 <RelationalExample />
 
-scikit-learn and most tabular models expect one row per sample. Real data rarely
-looks like that:
+A tabular estimator expects one row per customer. The same customer's records
+can have different granularities in the source tables:
 
 | Table | Rows per customer | Example columns |
 |---|---|---|
@@ -40,11 +38,10 @@ table 3, 2026).
 
 1. **Propositionalization (flattening).** Compute aggregations along each
    relationship, such as `count`, `mean`, `mode` or `nunique`, and join them
-   into one row per sample. Then train any tabular model. Deep Feature
-   Synthesis, implemented in Featuretools, is the best known example. It is
-   simple and strong, but the number of candidate features grows quickly and
-   conditions inside aggregations ("orders of type express above 100") have to
-   be listed by hand.
+   into one row per sample. Then train any tabular model. Featuretools implements this
+   approach with Deep Feature Synthesis. Additional relationship paths and
+   aggregations increase the number of candidate features. A condition such
+   as "express orders above 100" must be specified to generate that feature.
 2. **Relational learners.** Models whose splits or rules are themselves
    relational, like first-order decision trees (TILDE), multi-relational
    decision trees and first-order random forests. They can learn the condition

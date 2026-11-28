@@ -6,12 +6,9 @@ date: 2026-11-27
 
 # Data leakage in multi-table feature engineering, and how to avoid it
 
-**When you aggregate a child table, such as orders, without asking when each
-row happened, the features of a sample can include rows created after the
-moment you predict. The model then learns from the future and its validation
-score is too optimistic. The fix is a cutoff per sample: only rows before it
-count, in training and in validation.** This post shows the effect on data
-where we control the truth.
+**If a feature includes orders placed after the prediction date, validation
+uses information the model would never see at prediction time. Give each
+sample a cutoff and aggregate only earlier orders, in training and validation.**
 
 ## Where the leak hides
 
@@ -86,10 +83,10 @@ ignores the cutoff:  0.664
 respects the cutoff: 0.998
 ```
 
-In this dataset the future contradicts the past, so the leaky model fails on
-validation. In real data the future usually agrees with the past, and the same
-leak makes the validation score **too good** instead. Then the model looks
-great until it meets data that really is available at prediction time.
+Ignoring the cutoff lowers accuracy here because the generator adds later
+orders with the opposite class pattern. On another dataset, later orders
+might reveal the target and inflate accuracy. In both cases the score uses
+information unavailable when the prediction is made.
 
 ## Three rules that prevent it
 

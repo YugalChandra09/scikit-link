@@ -5,10 +5,9 @@ description: "Read fitted relational trees and forests: export rules as text or 
 
 # Inspect and explain relational models
 
-**`sklink.inspection` answers three questions about a fitted model: which
-tables and columns does it read, which of them matter, and why did it predict
-this for that sample.** Every answer uses canonical names, so it can be checked
-by the people who own the data.
+**Use `sklink.inspection` to list the tables a fitted model reads, group
+feature importances by table and trace a prediction through a tree.** The
+exported rules name the columns and conditions used at each split.
 
 ```python
 from sklink.datasets import make_relational_classification

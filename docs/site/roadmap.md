@@ -8,8 +8,7 @@ date: 2026-11-27
 
 **The first release of scikit-link will include a `Database` object, a relational featurizer,
 and relational decision trees and random forests for classification and
-regression, all with the scikit-learn API.** There is no release yet. This page
-is updated as the work moves.
+regression, all with the scikit-learn API.** The development version is available from the repository.
 
 <RoadmapTimeline />
 

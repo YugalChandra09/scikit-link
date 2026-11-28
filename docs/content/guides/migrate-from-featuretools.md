@@ -7,8 +7,7 @@ description: "Move Featuretools code to scikit-link: EntitySet to Database, dfs 
 
 **Most Featuretools code maps to two scikit-link objects: an `EntitySet`
 becomes a `Database`, and `ft.dfs` becomes a `RelationalFeaturizer`, a
-scikit-learn transformer that you fit inside a pipeline.** This page shows each
-step side by side on the same data, then the differences that change results.
+scikit-learn transformer that you fit inside a pipeline.**
 
 The Featuretools snippets were run with featuretools 1.31.0, pandas 2.3 and
 setuptools 80. In that test, featuretools 1.31.0 did not import with setuptools

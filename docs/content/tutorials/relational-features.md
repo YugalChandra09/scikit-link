@@ -8,8 +8,7 @@ description: "Turn related tables into features for any scikit-learn model with 
 **`RelationalFeaturizer` is a scikit-learn transformer that computes
 aggregates of the related tables for every row of `X`, such as
 `mean(orders.amount)` or `count(orders[type == 'express'])`. Put it in a
-`Pipeline` in front of any estimator.** This tutorial uses a synthetic problem
-with a known answer and walks through every parameter.
+`Pipeline` before the estimator that will use those features.**
 
 ## A problem with a known rule
 
