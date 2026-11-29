@@ -33,7 +33,7 @@ cv = StratifiedKFold(3, shuffle=True, random_state=0)
 
 def curve(model, name, values):
     train, test = validation_curve(
-        model, X, y, param_name=name, param_range=values, cv=cv
+        model, X, y, param_name=name, param_range=values, cv=cv, n_jobs=-1
     )
     for value, a, b in zip(values, train.mean(1), test.mean(1)):
         print(f"{name}={value!s:<6} train {a:.3f}  test {b:.3f}")

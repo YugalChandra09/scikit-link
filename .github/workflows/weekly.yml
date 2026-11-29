@@ -1,0 +1,135 @@
+name: Weekly
+
+# What is too slow or too rarely broken for every push (see ci.yml):
+# - the test suite on the platforms ci.yml leaves out, Intel macOS (no Numba)
+#   among them, and the tests marked slow;
+# - free-threaded Python 3.14t, where duckdb has no wheel and is built from
+#   source (about 40 minutes the first time; the uv cache keeps the wheel);
+# - the contract suite against the development version of scikit-learn, and
+#   the interoperability tests against the latest skops, skrub and SHAP.
+# A failure opens an issue (or comments on the open one); it never blocks pull
+# requests. Run it by hand before a release.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly
+  cancel-in-progress: true
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  platforms:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, python: "3.15" }
+          - { os: macos-latest, python: "3.12" }
+          - { os: macos-15-intel, python: "3.12" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the package version is derived from git tags
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: tests-${{ matrix.python }}
+      - name: Test
+        shell: bash
+        env:
+          PYTHON: ${{ matrix.python }}
+        run: uv run --locked nox -s "tests-$PYTHON" -- -n auto --no-cov
+
+  slow:
+    name: Slow tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: tests-3.12
+      - run: uv run --locked nox -s tests-3.12 -- -n auto --no-cov -m slow
+
+  free-threaded:
+    name: Free-threaded Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A cache of its own, so that the duckdb wheel built from source is kept.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: free-threaded
+      - run: uv run --locked nox -s tests_free_threaded -- -n auto
+
+  sklearn-dev:
+    name: Contract suite on scikit-learn nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false # the point is to pick up new versions
+      - run: uv run --locked nox -s tests_nightly -- -n auto
+
+  ecosystem:
+    name: Interoperability with skops, skrub and SHAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false # the point is to pick up new versions
+      - run: uv run --locked nox -s tests_ecosystem
+
+  report:
+    name: Report the failure
+    needs: [platforms, slow, free-threaded, sklearn-dev, ecosystem]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or comment on the tracking issue
+    steps:
+      - name: Open or update the tracking issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Weekly compatibility run fails"
+          number="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')"
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --title "$title" --body "The weekly run failed: $RUN_URL"
+          fi

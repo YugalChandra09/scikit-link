@@ -12,6 +12,14 @@ name: Docs
 on:
   push:
     branches: [main]
+    paths:
+      - "docs/**"
+      - "src/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/docs.yml"
   workflow_call:
     inputs:
       tag:
@@ -26,6 +34,7 @@ on:
     paths:
       - "docs/**"
       - "src/**"
+      - "README.md"
       - "CONTRIBUTING.md"
       - "pyproject.toml"
       - "uv.lock"
@@ -103,12 +112,6 @@ jobs:
       - name: Generate the API reference
         run: uv run --locked --no-default-groups --group docs python docs/scripts/build_api.py
 
-      # The examples print what the pages show. Release builds keep the output
-      # of their release, so only the development docs are checked.
-      - name: Check the documentation examples
-        if: steps.meta.outputs.release == ''
-        run: uv run --locked --no-default-groups --group docs --all-extras python docs/scripts/check_examples.py
-
       - name: Install site dependencies
         working-directory: docs
         run: npm ci
@@ -127,6 +130,63 @@ jobs:
           path: docs/.vitepress/dist
           include-hidden-files: true
           retention-days: 7
+
+  # The examples print what the pages show. Release builds keep the output of
+  # their release, so only the development docs are checked. The check runs
+  # next to the build and does not hold back publishing: a failure marks the
+  # run red, and the next push publishes the fixed pages.
+  examples:
+    name: Check the documentation examples
+    if: inputs.tag == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the package version is derived from git tags
+          persist-credentials: false
+
+      # When neither the code nor its dependencies changed, only the pages that
+      # changed can print something else.
+      - name: Choose the pages to check
+        id: pages
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "Comparing with nothing: checking every page."
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE" HEAD)"
+          if grep -qE '^(src/|pyproject\.toml|uv\.lock|docs/scripts/check_examples\.py|\.github/workflows/docs\.yml)|/figures/' <<< "$changed"; then
+            echo "The code or its dependencies changed: checking every page."
+            exit 0
+          fi
+          pages="$(grep -E '^(README\.md|docs/(content|site)/.*\.md)$' <<< "$changed" | grep -v '^docs/content/api/' || true)"
+          existing=""
+          for page in $pages; do
+            [[ -f "$page" ]] && existing+="$page "
+          done
+          if [[ -z "$existing" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "No page with examples changed."
+          else
+            echo "pages=$existing" >> "$GITHUB_OUTPUT"
+            echo "Checking $existing"
+          fi
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: steps.pages.outputs.skip != 'true'
+        with:
+          enable-cache: true
+          cache-suffix: docs-examples
+
+      - name: Run the examples
+        if: steps.pages.outputs.skip != 'true'
+        env:
+          PAGES: ${{ steps.pages.outputs.pages }}
+        run: uv run --locked --no-default-groups --group docs --all-extras python docs/scripts/check_examples.py $PAGES
 
   deploy:
     name: Publish to GitHub Pages

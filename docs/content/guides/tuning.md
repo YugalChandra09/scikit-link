@@ -98,6 +98,7 @@ search = RandomizedSearchCV(
     },
     n_iter=6,
     cv=cv,
+    n_jobs=-1,
     random_state=0,
 ).fit(X, y)
 best = {

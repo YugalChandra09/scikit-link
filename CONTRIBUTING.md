@@ -37,12 +37,21 @@ session you need.
 | `uv run nox -s tests-3.12` | Test suite on one Python version, with all optional dependencies |
 | `uv run nox -s tests_no_extras` | Test suite with only the required dependencies |
 | `uv run nox -s tests_min` | Test suite against the lowest dependency versions allowed, optional ones included |
-| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t, informative in CI (the first run builds duckdb from source, about 40 minutes) |
+| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t (run weekly in CI; the first run builds duckdb from source, about 40 minutes) |
 | `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s tests_ecosystem` | Interoperability tests with the latest skops, skrub and SHAP, which are not in the lock file (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
-| `uv run nox -s docs_examples` | Run the examples of the README and the docs and compare what they print with the page (`-- --update` rewrites the output blocks) |
+| `uv run nox -s docs_examples` | Run the examples of the README and the docs, one page per core, and compare what they print with the page (`-- --update` rewrites the output blocks; pass pages to check only those) |
+
+Every push and pull request runs lint and types, the tests on each supported
+Python on Linux and on one Python on Windows and macOS, `tests_min`,
+`tests_no_extras` and `build`, with the tests spread over all cores
+(`-- -n auto`). Changes to documentation only skip the tests; the browser tests
+run when `sklink.plotting` or the dependencies change; the documentation
+examples run for the pages that changed, or for all of them when the code
+changed. The other platforms, the free-threaded build, the tests marked `slow`
+and the development scikit-learn run weekly, or by hand from the Actions tab.
 
 While iterating, point pytest to the affected test file. For example, these
 commands check the package version and run Ruff:

@@ -12,13 +12,18 @@ the saved figure differs from that file, ignoring the random element ids, and
 ``--update`` rewrites it. A figure whose file contains ``<!-- Exported from``
 was adjusted by hand after export and is left alone.
 
+Pages run in parallel, one process each, on as many processes as there are
+cores (``--jobs`` sets another number).
+
 Usage:
     python docs/scripts/check_examples.py              # check every page
     python docs/scripts/check_examples.py PAGE...      # check some pages
     python docs/scripts/check_examples.py --update     # rewrite outputs and figures
+    python docs/scripts/check_examples.py --jobs 1     # one page at a time
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import io
 import os
@@ -147,6 +152,13 @@ def run_page(page: Path, update: bool) -> list[str]:
     return failures
 
 
+def timed_run(page: Path, update: bool) -> tuple[list[str], float]:
+    """Run one page; return its failures and how long it took."""
+    start = time.perf_counter()
+    failures = run_page(page, update)
+    return failures, time.perf_counter() - start
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -159,6 +171,12 @@ def main() -> int:
         action="store_true",
         help="rewrite output blocks with what the code prints",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="pages run at the same time (default: the number of cores)",
+    )
     arguments = parser.parse_args()
     # Hash randomization is fixed at startup: restart once with a fixed seed so
     # that outputs depending on set or dict order of strings are reproducible.
@@ -166,16 +184,30 @@ def main() -> int:
         environment = {**os.environ, "PYTHONHASHSEED": "0"}
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)
     failures: list[str] = []
-    for page in pages(arguments.pages):
-        start = time.perf_counter()
-        page_failures = run_page(page, arguments.update)
-        failures += page_failures
-        status = "FAIL" if page_failures else "ok"
-        elapsed = time.perf_counter() - start
-        shown = (
-            page.relative_to(DOCS.parent) if page.is_relative_to(DOCS.parent) else page
-        )
-        print(f"{status:4} {elapsed:6.1f}s  {shown}")
+    found = pages(arguments.pages)
+    jobs = max(1, min(arguments.jobs, len(found)))
+    if jobs > 1:
+        # Pages running side by side would each start one OpenMP thread per
+        # core, and the threads would fight over the cores (many times slower).
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
+    # Each page runs in a fresh process, so that no page depends on state that
+    # another left behind. Results are printed in page order.
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=jobs, max_tasks_per_child=1
+    ) as executor:
+        runs = [
+            (page, executor.submit(timed_run, page, arguments.update)) for page in found
+        ]
+        for page, run in runs:
+            page_failures, elapsed = run.result()
+            failures += page_failures
+            status = "FAIL" if page_failures else "ok"
+            shown = (
+                page.relative_to(DOCS.parent)
+                if page.is_relative_to(DOCS.parent)
+                else page
+            )
+            print(f"{status:4} {elapsed:6.1f}s  {shown}", flush=True)
     for failure in failures:
         print(f"\n{failure}", file=sys.stderr)
     return 1 if failures else 0
