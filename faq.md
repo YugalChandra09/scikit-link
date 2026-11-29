@@ -1,8 +1,8 @@
 ---
 url: /faq.md
 description: >-
-  Answers about machine learning on several related tables in Python:
-  scikit-learn, Featuretools, relational decision trees, leakage, GPUs and
+  Answers about machine learning on related tables in Python: scikit-learn,
+  Featuretools, leakage, explanations, clustering, text columns and
   installation.
 ---
 
@@ -98,17 +98,42 @@ boosting, and the classifiers handle any number of classes, as in
 scikit-learn. Gradient boosting also offers quantile regression, to predict a
 range: see [relational gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/relational-gradient-boosting).
 
-## Can it group customers without a label?
+## Can it cluster or find anomalies without labels?
 
-Yes. `RelationalKMeans` runs k-means on aggregates of each customer's related
-rows, and `RelationalClusteringTree` finds clusters that each have a short
-definition on the related tables, such as `count(orders) > 2.5`, which you
-can turn into a SQL filter. See
-[cluster entities](https://scikit-link.rodrigo-arenas.com/stable/tutorials/clustering).
-To find unusual customers instead, such as those whose orders are much
+Yes. `RelationalKMeans` runs k-means on aggregates of each entity's related
+rows, such as the transactions of an account or the readings of a machine.
+`RelationalClusteringTree` finds clusters that each have a short definition
+on the related tables, such as `count(orders) > 2.5`, which you can turn into
+a SQL filter. See [cluster entities](https://scikit-link.rodrigo-arenas.com/stable/tutorials/clustering).
+To find unusual entities instead, such as accounts whose payments are much
 larger than everyone else's, `RelationalIsolationForest` runs an isolation
 forest on the same aggregates. See
 [find unusual entities](https://scikit-link.rodrigo-arenas.com/stable/tutorials/anomaly-detection).
+
+## How do I explain a prediction?
+
+`sklink.inspection.aggregate_importances` groups a model's importances by
+table or by expression, such as `mean(orders.amount)`. For one sample,
+`explain` gives a relational tree's decision path, or the expressions a
+forest or gradient boosting model used, with their values at that sample's
+cutoff; for gradient boosting, it also gives each expression's signed effect
+on the prediction. `export_text` prints a relational tree as rules. See [inspect and explain](https://scikit-link.rodrigo-arenas.com/stable/tutorials/inspect-and-explain).
+
+## Can it use text columns or scikit-learn transformers on the tables?
+
+Yes. `sklink.compose.TransformedTablesEstimator` fits scikit-learn
+transformers, such as a `TfidfVectorizer` on a review column or a
+`StandardScaler`, on the columns of a related table, using only the rows that
+the training samples reach. The relational model then learns from the new
+columns. See
+[use scikit-link with scikit-learn](https://scikit-link.rodrigo-arenas.com/stable/guides/scikit-learn#transform-the-tables-with-scikit-learn).
+
+## Is there a complete example from raw tables to a deployed model?
+
+Yes. The [case studies](https://scikit-link.rodrigo-arenas.com/stable/case-studies/) combine several features on one
+problem each: churn prediction with temporal validation and deployment,
+ensembles and cost-based thresholds with scikit-learn, forecasts with
+calibrated prediction intervals, and segments and anomalies without labels.
 
 ## How do I install it?
 
