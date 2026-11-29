@@ -547,3 +547,30 @@ def test_extreme_times_distinguish_one_nanosecond():
     np.testing.assert_array_equal(
         values[:, names.index("last(events.debit)")], [-10, -2]
     )
+
+
+def test_sample_std_is_invariant_to_a_representable_offset():
+    from statistics import stdev
+
+    shift = 1e16
+    levels = np.array([0.0, 2.0, 8.0, 8.0, 8.0, 8.0, 4.0])
+    owners = np.array([0, 0, 1, 1, 1, 1, 2])
+    X = np.array([[0], [1], [2], [3], [0]])
+    expected = [stdev([0.0, 2.0]), 0.0, np.nan, np.nan, stdev([0.0, 2.0])]
+    for offset in (0.0, shift):
+        db = Database(
+            {
+                "owners": {"id": np.arange(4)},
+                "events": {
+                    "id": np.arange(7),
+                    "owner": owners,
+                    "value": levels + offset,
+                },
+            },
+            primary_keys={"owners": "id", "events": "id"},
+            relationships=[("events.owner", "owners.id")],
+        )
+        feature = RelationalFeaturizer(
+            db, entity="owners", key=0, primitives=["std"], conditional=False
+        )
+        np.testing.assert_allclose(feature.fit_transform(X)[:, 0], expected, rtol=1e-14)

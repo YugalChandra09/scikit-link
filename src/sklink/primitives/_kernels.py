@@ -132,10 +132,19 @@ def _std(
     ctx: KernelContext,
 ) -> Result:
     count = _counts(group, n)
-    total = np.bincount(group, weights=values, minlength=n)
-    mean = np.divide(total, count, out=np.zeros(n), where=count > 0)
-    centered = values - mean[group]
-    squares = np.bincount(group, weights=centered * centered, minlength=n)
+    # Work in local coordinates so summing a large common offset cannot
+    # erase small, representable differences within the group.
+    starts, _ = _segments(group, n)
+    lengths = np.diff(np.append(starts, group.size))
+    centered = np.repeat(values[starts], lengths)
+    np.subtract(values, centered, out=centered)
+    mean = np.bincount(group, weights=centered, minlength=n).astype(
+        np.float64, copy=False
+    )
+    np.divide(mean, count, out=mean, where=count > 0)
+    centered -= mean[group]
+    np.square(centered, out=centered)
+    squares = np.bincount(group, weights=centered, minlength=n)
     missing = count < 2
     out = np.full(n, np.nan)
     out[~missing] = np.sqrt(squares[~missing] / (count[~missing] - 1))
