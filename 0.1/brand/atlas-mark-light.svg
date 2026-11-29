@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Atlas latente compact mark</title>
+  <desc id="desc">Two tables with header rows and column dividers lead to a contour map with one highlighted sample.</desc>
+  <style>
+    svg { color: #36203d; --paper: #ffffff; --pattern: #35877b; --sample: #e8704f; }
+  </style>
+  <defs>
+    <g id="table">
+      <rect width="30" height="29" fill="var(--paper)" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+      <path fill="currentColor" d="M0 0h30v5H0z"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.8" d="M8 5v24M0 13h30M0 21h30"/>
+    </g>
+  </defs>
+  <use href="#table" transform="translate(3 13) skewY(-17)"/>
+  <use href="#table" transform="translate(17 21) skewY(-17)"/>
+  <g fill="var(--paper)" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round">
+    <path d="m29 30 32-10v30L29 60Z"/>
+    <path fill="none" stroke="var(--pattern)" stroke-width="2.3" d="M34 45c1-3 4-5 7-5 4 0 5-7 9-8 4-2 7 0 7 4 0 5-4 9-8 10-4 1-6-1-9 2-4 3-7 2-6-3Z"/>
+  </g>
+  <circle cx="51" cy="38" r="2.7" fill="var(--sample)"/>
+</svg>
