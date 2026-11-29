@@ -61,5 +61,6 @@ thead .ours { color: var(--vp-c-brand-1); box-shadow: inset 0 3px var(--sl-patte
 .mark svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mark .half { fill: currentColor; stroke: none; }
 .mark .dot { fill: currentColor; stroke: none; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.matrix td, .matrix th { position: relative; }
+.visually-hidden { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
