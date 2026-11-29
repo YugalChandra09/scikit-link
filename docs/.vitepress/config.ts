@@ -427,7 +427,10 @@ export default defineConfig({
     sidebar: IS_ROOT ? undefined : docsSidebar,
     socialLinks: [{ icon: 'github', link: REPOSITORY }],
     search: { provider: 'local' },
-    outline: { level: [2, 3] },
+    outline: { level: [2, 3], label: 'On this page' },
+    // The outline lives in the collapsible "On this page" bar under the nav at
+    // every width, so the text gets the room of the right column.
+    aside: false,
     editLink: {
       pattern: `${REPOSITORY}/edit/main/docs/${IS_ROOT ? 'site' : 'content'}/:path`,
       text: 'Edit this page on GitHub',

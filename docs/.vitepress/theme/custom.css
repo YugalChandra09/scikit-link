@@ -167,10 +167,30 @@ html.has-version-banner {
 .vp-doc dt { margin-top: 1.1rem; font-weight: 600; color: var(--sl-ink); }
 .vp-doc dd { margin: .25rem 0 0; color: var(--vp-c-text-2); line-height: 1.65; }
 
+/* Layout: no right column. The outline is the collapsible "On this page"
+   bar under the nav at every width, and the text takes the room. */
+@media (min-width: 1280px) {
+  .VPLocalNav:not(.empty) { display: block; }
+  .VPLocalNav .container { max-width: 944px; margin: 0 auto; }
+}
+@media (min-width: 1440px) {
+  .VPLocalNav.has-sidebar .container { margin-left: calc((var(--vp-layout-max-width) - var(--vp-sidebar-width) - 944px) / 2); }
+}
+/* Line the "On this page" button up with the text column. */
+@media (min-width: 960px) {
+  .VPLocalNav:not(.has-sidebar) .container { max-width: 944px; margin: 0 auto; }
+}
+.VPDoc .content-container { max-width: 880px; }
+@media (min-width: 960px) {
+  .VPDoc.VPDoc:not(.has-sidebar) .container { max-width: 944px; }
+  .VPDoc.VPDoc:not(.has-sidebar) .content { max-width: 944px; }
+}
+
 /* Wide pages (comparisons): more room for the table. */
 @media (min-width: 1280px) {
-  .wide-page .VPDoc:not(.has-sidebar) .container { max-width: 1040px; }
-  .wide-page .VPDoc:not(.has-sidebar) .content { max-width: 1040px; }
+  .wide-page .VPDoc.VPDoc:not(.has-sidebar) .container { max-width: 1104px; }
+  .wide-page .VPDoc .content-container { max-width: 1040px; }
+  .wide-page .VPDoc.VPDoc:not(.has-sidebar) .content { max-width: 1104px; }
 }
 
 /* Sidebar: brand marker on the active item. */
