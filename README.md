@@ -224,6 +224,18 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
 }
 ```
 
+## Related projects
+
+Other open-source projects by the same author:
+
+- [Sklearn-genetic-opt](https://github.com/rodrigo-arenas/Sklearn-genetic-opt):
+  hyperparameter tuning and feature selection for scikit-learn, an
+  alternative to `GridSearchCV` and `RandomizedSearchCV`.
+- [Ciaren](https://github.com/ciaren-labs/Ciaren): a local-first visual ETL
+  and data preparation tool that exports pandas or Polars code.
+- [pyworkforce](https://github.com/rodrigo-arenas/pyworkforce): queuing,
+  scheduling, rostering and optimization tools for workforce management.
+
 ## License
 
 [MIT](LICENSE)
