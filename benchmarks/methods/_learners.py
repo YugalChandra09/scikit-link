@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -196,7 +197,9 @@ class Learner:
         if X_val is None:
             model.fit(X, y)
             return model, rounds
-        stop = [lightgbm.early_stopping(_PATIENCE, verbose=False)]
+        stop: list[Callable[..., Any]] = [
+            lightgbm.early_stopping(_PATIENCE, verbose=False)
+        ]
         if "eval_X" in inspect.signature(model.fit).parameters:
             model.fit(X, y, eval_X=(X_val,), eval_y=(y_val,), callbacks=stop)
         else:
