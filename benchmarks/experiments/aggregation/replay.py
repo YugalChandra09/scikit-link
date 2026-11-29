@@ -37,7 +37,9 @@ def main() -> None:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
-        "--part", choices=["real", "native", "phases", "traversal"], required=True
+        "--part",
+        choices=["real", "native", "phases", "traversal", "matched"],
+        required=True,
     )
     args = parser.parse_args()
     base, csr, final = (p.resolve() for p in (args.baseline, args.csr, args.candidate))
@@ -79,6 +81,31 @@ def main() -> None:
         variants = variants[:2]
     for variant, source in variants:
         for data, task in tasks:
+            # RelBench accepts its dataset name as a local directory. Run from
+            # the cache when an explicitly downloaded snapshot is available.
+            cache = args.cache.resolve()
+            cwd = cache if (cache / data / "manifest.yaml").is_file() else source
+            if args.part == "matched":
+                command = [
+                    sys.executable,
+                    str(HERE / "matched.py"),
+                    data,
+                    task,
+                    "--cache",
+                    str(args.cache.resolve()),
+                ]
+                if variant == "window":
+                    command.append("--window")
+                path = out / f"matched-{data}-{task}-{variant}.jsonl"
+                with path.open("x", encoding="utf-8") as stream:
+                    subprocess.run(
+                        command,
+                        cwd=cwd,
+                        env=environment(source),
+                        stdout=stream,
+                        check=True,
+                    )
+                continue
             methods = ["sklink_featurizer_lightgbm"]
             extra = []
             if args.part == "native":
@@ -119,7 +146,7 @@ def main() -> None:
                     str(out / variant),
                     *extra,
                 ],
-                cwd=source,
+                cwd=cwd,
                 env=environment(source),
                 check=True,
             )

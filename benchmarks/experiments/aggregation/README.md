@@ -1,5 +1,13 @@
 # Relational aggregation experiments
 
+The optimized default produced **byte-identical predictions in all 40 held-out
+refits** using the published validation-selected parameters. On F1 DNF,
+feature construction fell from 6.01 to 4.31 s and prediction from 0.687 to
+0.475 s. In a separate high-fanout experiment, peak absolute RSS fell by
+79.4 MiB. Small workloads and end-to-end RSS showed mixed results. The
+optional 90-day history improved classification and hurt position regression.
+[Defaults and ablations](#measured-results) · [Published configurations](#refit-with-the-published-configurations)
+
 ## Protocol fixed before evaluation
 
 The reference revision is aa3109eb23cee09ff7a2df4bc78cd36e10bb7590.
@@ -52,16 +60,16 @@ git clone https://github.com/jlacko/berka-dataset ../data/pkdd99
 git -C ../data/pkdd99 checkout 77e9972a1ead107e5f42a91dd989d587bff055a4
 ```
 
-Use the same Hugging Face cache for download and replay. The measured rel-f1
+The measured rel-f1
 snapshot of `stanford-star/relbench-v1` was
-`21d7284df2a9621c71f21bc4a1a30b7e8effb8dd`. Prepare this snapshot with
-the RelBench loader if missing and check the split digests in the measurements.
+`21d7284df2a9621c71f21bc4a1a30b7e8effb8dd`. Download this exact snapshot into the experiment cache. The replay driver uses
+the local manifest and the matched refit verifies the recorded split digests.
 The raw event and loan tables stay outside the repository.
 [PKDD data mirror](https://github.com/jlacko/berka-dataset/tree/77e9972a1ead107e5f42a91dd989d587bff055a4)
 and [RelBench data](https://huggingface.co/datasets/stanford-star/relbench-v1/tree/21d7284df2a9621c71f21bc4a1a30b7e8effb8dd).
 
 ```sh
-uv run --no-sync python -c "import relbench; relbench.load_dataset('rel-f1')"
+uv run --no-sync python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='stanford-star/relbench-v1', repo_type='dataset', revision='21d7284df2a9621c71f21bc4a1a30b7e8effb8dd', allow_patterns='rel-f1/*', local_dir='../data')"
 uv run --no-sync python benchmarks/experiments/aggregation/replay.py --baseline ../sklink-base --csr ../sklink-csr --candidate ../sklink-final --cache ../data --out ../measurements --part real
 ```
 
@@ -120,9 +128,9 @@ Each score is mean ± population standard deviation over the harness splits. The
 | F1 did not finish | ROC AUC ↑ | 0.4771 ± 0.0000 | 0.7094 ± 0.0000 | 0.7094 ± 0.0000 | 0.7114 ± 0.0000 |
 | F1 position | MAE ↓ | 4.2280 ± 0.0000 | 3.8958 ± 0.0000 | 3.8958 ± 0.0000 | 3.9598 ± 0.0000 |
 
-The measured reference is manual LightGBM on PKDD and entity-only LightGBM on F1. Default scores matched the baseline on every individual split. The extra 90-day window helped all three classification tasks and hurt position regression. It increases feature construction and model costs. The branch keeps the original window default.
+The measured reference is manual LightGBM on PKDD and entity-only LightGBM on F1. Default scores matched the baseline on every individual split. The existing optional 90-day window helped all three classification tasks and hurt position regression. It increases feature construction and model costs. The branch keeps the original window default.
 
-RelGNN reports 0.8569 ROC AUC on top 3, 0.7529 on DNF and 3.798 MAE on position. Our CPU runs fall short on all three, including the window experiment. The committed benchmark records also quote stronger leaderboard submissions with 0.9379, 0.8459 and 2.416852 respectively. Those submissions and the original five-seed, up-to-30-trial project runs used different training budgets. For example, the project’s tuned LightGBM featurizer already records 0.8743 on top 3. None of those external or tuned scores are before/after measurements here. [RelGNN, Tables 1 and 2](https://arxiv.org/html/2502.06784v2) and [project benchmark records](../../results/).
+RelGNN reports 0.8569 ROC AUC on top 3, 0.7529 on DNF and 3.798 MAE on position. The defaults-only CPU runs fall short on all three, including the window experiment. The committed benchmark records also quote stronger leaderboard submissions with 0.9379, 0.8459 and 2.416852 respectively. Those submissions and the original five-seed, up-to-30-trial project runs used different training budgets. For example, the project’s tuned LightGBM featurizer already records 0.8743 on top 3. The separate refit experiment below holds the project’s validation-selected configurations fixed. [RelGNN, Tables 1 and 2](https://arxiv.org/html/2502.06784v2) and [project benchmark records](../../results/).
 
 The following entries give mean final-fit time, mean prediction time and largest sampled RSS increase in MiB. Each triple is ordered **base / final / final with the 90-day window**. The harness clears the feature cache before the final fit and excludes the nested search from both timings. Its memory meter starts after the search and spans fit and prediction. Allocator reuse can yield a zero increase even with a large resident process.
 
@@ -161,3 +169,62 @@ Fresh count-only transforms gave the following means ± population SD. Timing wa
 Almost all of the measured memory saving on this workload comes from expanding a single displacement per parent. In the broader history pipeline, training-feature construction took 232 ± 30 ms on base, 207 ± 3 ms with the CSR change alone, and 138 ± 7 ms with all changes. Absolute RSS on that pipeline varied by less than 1 MiB. [Traversal observations](traversal.jsonl).
 
 Home Credit and Elo require Kaggle competition data. The other RelBench datasets, the full leaderboard families, alternative GBDT search spaces, AutoML and GPU competitors were outside this measured run. No paid compute, private leaderboard or submission was used.
+
+## Refit with the published configurations
+
+This supplemental check replays **every** stored LightGBM featurizer configuration
+and fitted tree count, with five seeds. Each task must match its published
+SHA-256 digest of the splits and labels before any model can run. These were
+the original validation-selected configurations from up to 30 trials per fold,
+with 60 s per search for PKDD and 120 s for F1. Each replay uses a single CPU
+thread and skips the search. The same parameters apply to all three variants,
+including the larger window catalog. No method or configuration was selected
+from replay scores. Use the replay command above with `--part matched`.
+
+| Task | Base | Final | Final + 90 days |
+| --- | --- | --- | --- |
+| PKDD default | 0.9279 ± 0.0441 | 0.9279 ± 0.0441 | 0.9346 ± 0.0392 |
+| F1 top 3 | 0.8743 ± 0.0146 | 0.8743 ± 0.0146 | 0.8786 ± 0.0137 |
+| F1 DNF | 0.7103 ± 0.0143 | 0.7103 ± 0.0143 | 0.7317 ± 0.0043 |
+| F1 position | 3.9148 ± 0.0384 | 3.9148 ± 0.0384 | 3.9836 ± 0.0461 |
+
+The base replay reproduced every published split score at its recorded precision.
+All 40 held-out prediction vectors (25 PKDD folds and 15 F1 seed/task fits)
+were byte-identical between base and final. The top-3 replay also illustrates
+why the learner budget matters: the five frozen configurations score higher
+than RelGNN’s 0.8569, while the two-seed defaults score lower. The stronger
+top-3 submission quoted in the project record scores 0.9379.
+
+The table below gives base → final, mean ± population SD across the same folds.
+Feature time includes the training transform and categorical encoding. Prediction
+includes transform, encoding and learner prediction. The RSS peak is absolute
+and covers the refit and prediction. One fresh process handles each task and
+variant. The first fold can include lazy database construction and later folds
+can reuse the allocator, as in a multi-fold application.
+
+| Task | Features (s) | Learner fit (s) | Predict (s) | RSS (MiB) |
+| --- | --- | --- | --- | --- |
+| PKDD default | 0.42 ± 1.22 → 0.26 ± 0.69 | 0.29 ± 0.27 → 0.26 ± 0.27 | 0.080 ± 0.017 → 0.062 ± 0.006 | 523.2 ± 14.6 → 524.7 ± 13.4 |
+| F1 top 3 | 1.09 ± 0.11 → 1.09 ± 0.18 | 0.57 ± 0.25 → 0.74 ± 0.40 | 0.633 ± 0.044 → 0.607 ± 0.094 | 397.7 ± 86.4 → 398.7 ± 86.6 |
+| F1 DNF | 6.01 ± 1.41 → 4.31 ± 0.42 | 4.81 ± 3.57 → 3.63 ± 2.07 | 0.687 ± 0.120 → 0.475 ± 0.007 | 735.6 ± 46.5 → 729.9 ± 50.1 |
+| F1 position | 5.70 ± 0.39 → 4.38 ± 0.32 | 17.34 ± 7.37 → 17.09 ± 7.51 | 0.977 ± 0.029 → 0.832 ± 0.079 | 559.9 ± 22.1 → 558.6 ± 21.0 |
+
+The per-fold file includes the 90-day costs and prediction fingerprints.
+[All 120 refits](matched.csv).
+
+## Verification
+
+Codex implemented the engine changes, tests and measurements and ran the
+checks on the cloud VM. The Python 3.12 nox suite reported 1,663 passes,
+eight skips and eight expected failures. The four affected oracle, leakage,
+invariance and end-to-end featurizer test files passed under minimum direct
+dependencies (44 tests) and without optional table libraries or Numba
+(38 passes, six optional-table skips). Lint, types, the distribution build
+and wheel smoke test, and the VitePress build passed. All 16 generated CLI
+result documents validated against the benchmark schema. The added tests
+use the public estimator and integration oracle. No unit tests were added.
+
+The initial remote main was `aa3109e`. During evaluation main advanced to
+`3c64d95` with documentation and contribution-template changes. Source,
+dependencies, tests and benchmarks were identical between those two main
+revisions. A Git merge-tree check found no branch conflict.

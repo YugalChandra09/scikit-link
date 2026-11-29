@@ -29,7 +29,7 @@ def memory_tool() -> str | None:
 
 
 class MemoryMeter:
-    """Context manager measuring the peak memory of its block, in MB.
+    """Context manager measuring peak resident memory of its block, in MiB.
 
     ``peak_rss_mb`` is the absolute peak and ``peak_mb`` the rise since entry.
     Both stay ``None`` when psutil is not installed.
