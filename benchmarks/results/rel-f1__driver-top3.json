@@ -73,7 +73,6 @@
     "notes": [
       "Rule 2: every learned statistic (category vocabularies, DFS interesting values, sklink catalogs and thresholds, GBDT encoders) is fitted on the training rows of each split only.",
       "GBDT tuning: optuna-tpe, 30 trials per split, budget 120.0s, first trial = defaults. The search is nested in each outer split on an inner validation split (20% of the training rows, or the official validation table), which also early-stops boosting; the best configuration is refitted on the whole training split with the number of rounds found.",
-      "sklink_forest, sklink_gb and sklink_tree get the same search (same trials, budget and inner validation split, defaults first) over their own space, then are refitted on the whole training split.",
       "Times are means per split of the whole pipeline (features + model), n_jobs=-1; fit_seconds excludes the search. peak_memory_mb: psutil-rss peak over fit and predict above the start of the split (a lower bound), the maximum over splits.",
       "Every method uses the same splits; params.splits_digest fingerprints their rows and labels.",
       "RelBench: official train/val/test tables; models are fitted on train, tuned and early stopped on val, scored on test.",
@@ -581,6 +580,169 @@
         "budget_seconds": 120.0,
         "n_trials": 30,
         "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 52.483,
+      "label": "sklink relational gradient boosting",
+      "method": "sklink_gb",
+      "n_features": 156,
+      "params": {
+        "fixed_params": {},
+        "model": "gb",
+        "n_jobs": -1,
+        "search_seconds": 50.862,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          }
+        ]
+      },
+      "peak_memory_mb": 81.4,
+      "predict_seconds": 0.165,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.837615,
+      "score_std": 0.028109,
+      "scores": [
+        0.817412,
+        0.868272,
+        0.8413,
+        0.795268,
+        0.865822
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": null,
+        "n_trials": 0,
+        "tool": null
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 6.589,
+      "label": "sklink relational decision tree",
+      "method": "sklink_tree",
+      "n_features": 22,
+      "params": {
+        "fixed_params": {},
+        "model": "tree",
+        "n_jobs": -1,
+        "search_seconds": 6.679,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          }
+        ]
+      },
+      "peak_memory_mb": 116.6,
+      "predict_seconds": 0.02,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.817033,
+      "score_std": 0.0,
+      "scores": [
+        0.817033,
+        0.817033,
+        0.817033,
+        0.817033,
+        0.817033
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": null,
+        "n_trials": 0,
+        "tool": null
       }
     },
     {

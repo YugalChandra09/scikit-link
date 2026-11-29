@@ -73,7 +73,6 @@
     "notes": [
       "Rule 2: every learned statistic (category vocabularies, DFS interesting values, sklink catalogs and thresholds, GBDT encoders) is fitted on the training rows of each split only.",
       "GBDT tuning: optuna-tpe, 30 trials per split, budget 120.0s, first trial = defaults. The search is nested in each outer split on an inner validation split (20% of the training rows, or the official validation table), which also early-stops boosting; the best configuration is refitted on the whole training split with the number of rounds found.",
-      "sklink_forest, sklink_gb and sklink_tree get the same search (same trials, budget and inner validation split, defaults first) over their own space, then are refitted on the whole training split.",
       "Times are means per split of the whole pipeline (features + model), n_jobs=-1; fit_seconds excludes the search. peak_memory_mb: psutil-rss peak over fit and predict above the start of the split (a lower bound), the maximum over splits.",
       "Every method uses the same splits; params.splits_digest fingerprints their rows and labels.",
       "RelBench: official train/val/test tables; models are fitted on train, tuned and early stopped on val, scored on test.",
@@ -81,7 +80,7 @@
       "RelBench: names of the entity (spellings of its key) left out for every method: drivers.driverRef, drivers.code, drivers.forename, drivers.surname.",
       "Code versions: the GBDT pipelines ran at scikit-link main ea583ef and the native sklink models at main b4a9809 (rare categories left out of categorical splits); the featurizer did not change between them. environment.sklink_version is the installed package metadata, not the commit.",
       "RelBench: sklink_gb, sklink_tree and sklink_forest use their default parameters (no search: one search does not fit the time budget on this machine), fitted on train and scored on test; the GBDT pipelines are tuned on the official val table (30 trials, 120 s). This favours the baselines.",
-      "The train median baseline shows the drift of this task: test races (2010s) have lower finishing positions than train (1950-2004), and a constant can beat a model that learns the old level.",
+      "The train median baseline shows the drift of this task: test races (2010s) have lower finishing positions than train (1950-2004), which penalizes models that learn the old level; sklink_gb, early stopped on a random part of train, is hit hardest.",
       "Reported results are copied from their references, not rerun; classification scores converted from percent, leaderboard nMAE converted to MAE with RelBench's train-target standard deviation. Leaderboard figures come from submission previews and are not independently verified."
     ],
     "seeds": 5,
@@ -585,6 +584,169 @@
       }
     },
     {
+      "family": "sklink",
+      "fit_seconds": 251.788,
+      "label": "sklink relational gradient boosting",
+      "method": "sklink_gb",
+      "n_features": 160,
+      "params": {
+        "fixed_params": {},
+        "model": "gb",
+        "n_jobs": -1,
+        "search_seconds": 248.641,
+        "splits_digest": "0904fb7ab258f96be896c1d931ccb15a1411e019a9f867587e0a3593328f0c0a",
+        "tuned": [
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          }
+        ]
+      },
+      "peak_memory_mb": 187.6,
+      "predict_seconds": 0.153,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 4.376575,
+      "score_std": 0.063728,
+      "scores": [
+        4.453526,
+        4.416916,
+        4.392316,
+        4.352844,
+        4.267275
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": null,
+        "n_trials": 0,
+        "tool": null
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 54.653,
+      "label": "sklink relational decision tree",
+      "method": "sklink_tree",
+      "n_features": 165,
+      "params": {
+        "fixed_params": {},
+        "model": "tree",
+        "n_jobs": -1,
+        "search_seconds": 54.713,
+        "splits_digest": "0904fb7ab258f96be896c1d931ccb15a1411e019a9f867587e0a3593328f0c0a",
+        "tuned": [
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          },
+          {
+            "max_conditions": 2,
+            "max_depth": 10,
+            "max_features": 1.0,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20
+          }
+        ]
+      },
+      "peak_memory_mb": 224.4,
+      "predict_seconds": 0.093,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 3.913527,
+      "score_std": 0.0,
+      "scores": [
+        3.913527,
+        3.913527,
+        3.913527,
+        3.913527,
+        3.913527
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": null,
+        "n_trials": 0,
+        "tool": null
+      }
+    },
+    {
       "family": "flatten+gbdt",
       "fit_seconds": null,
       "label": "LightGBM, entity table (RelBench paper)",
@@ -625,7 +787,7 @@
       "params": {},
       "peak_memory_mb": null,
       "predict_seconds": null,
-      "reference": "Chen et al. (2025), RelGNN: Composite Message Passing for Relational Deep Learning, arXiv:2502.06784",
+      "reference": "Chen et al. (2025), RelGNN: Composite Message Passing for Relational Deep Learning, arXiv:2502.06784, Table 2",
       "score_mean": 3.798,
       "score_std": null,
       "scores": [],
