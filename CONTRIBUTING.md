@@ -5,6 +5,41 @@ environment. Then run the checks that cover your change.** The project rules
 for every contribution are in
 [AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
 
+## Ways to contribute
+
+- **Report a bug** with a small example that reproduces it, preferably on a
+  synthetic database from `sklink.datasets`.
+- **Suggest a feature or an improvement to the documentation** with the
+  problem it solves.
+- **Pick an issue** labelled
+  [good first issue](https://github.com/rodrigo-arenas/scikit-link/labels/good%20first%20issue)
+  or [help wanted](https://github.com/rodrigo-arenas/scikit-link/labels/help%20wanted).
+  Comment on it before you start so that two people do not work on the same
+  thing.
+
+For a first pull request: fork the repository, create a branch, make one
+change, run the tests that cover it, add a changelog fragment and open the pull
+request with the template filled in. Small pull requests are reviewed faster.
+
+## AI-assisted contributions
+
+AI tools are welcome, as long as you say how you used them and you review what
+they produce. In every issue and pull request:
+
+- **Declare the use.** Say whether you used an AI tool and for which parts: code,
+  tests, documentation, or the text of the issue or pull request. "None" is a
+  valid answer. The issue and pull request templates ask for this.
+- **Say how you reviewed it.** Say what you read, ran or changed. You are
+  responsible for the whole contribution, so submit only changes that you
+  understand and can explain in review.
+- **Never paste invented results.** Outputs, test results and benchmark numbers
+  must come from running the code yourself.
+
+Maintainers may close a contribution that looks generated without review, for
+example a large change unrelated to its issue or a description that does not
+match the diff. AI agents that work in the repository follow
+[AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
+
 ## Development setup
 
 Install Git and [uv](https://docs.astral.sh/uv/). uv can install the Python
