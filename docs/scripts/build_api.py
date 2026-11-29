@@ -335,14 +335,6 @@ def overview(modules: dict[str, griffe.Module]) -> str:
         "If you already have a fitted model, [inspect its rules](#inspection) or",
         "[plot a prediction](#plotting).",
         "",
-        "## Stability {#stability}",
-        "",
-        "Before 1.0, the estimators, `Database`, `sklink.inspection`,",
-        "`sklink.plotting` and `sklink.model_selection` change only after a",
-        "deprecation warning that lasts two minor versions. The extension modules",
-        "`sklink.expressions`, `sklink.primitives` and `sklink.engine` may change",
-        "in any minor version; the [release notes](../release-notes) list each change.",
-        "",
     ]
     for title, sentence, paths in TOPICS:
         lines += [
