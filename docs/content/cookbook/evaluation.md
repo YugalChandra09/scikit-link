@@ -1,9 +1,9 @@
 ---
-title: "Cookbook: evaluation and tuning"
-description: "Recipes to evaluate relational models: cross-validation, grouped and temporal splits, hyperparameter search and fair comparisons with flattened features."
+title: "How to evaluate and tune relational models with scikit-learn"
+description: "Choose grouped or temporal splits for relational data, prevent label leakage, and compare feature aggregations on the same folds with scikit-learn."
 ---
 
-# Evaluation and tuning
+# How to evaluate and tune relational models
 
 **Compare a model trained on the entity table with one that also uses related
 rows. Score both on the same folds before tuning their parameters.** Use a
@@ -101,6 +101,34 @@ print(f"{scores.mean():.3f}")
 ```text
 0.999
 ```
+
+## Does a new aggregation improve predictions?
+
+Fit two copies of the same pipeline. Give the second featurizer the additional
+aggregation and keep the learner, split indices, search budget and metric the
+same. Choose the metric and a meaningful improvement on development data.
+Reserve a final set of entities or dates before comparing alternatives. Record
+the score difference for each paired split so a large gain on one population
+does not hide a loss elsewhere.
+
+Choose the split from the prediction you intend to make:
+
+| Prediction | Evaluation split | Leakage check |
+| --- | --- | --- |
+| Activity of a person absent from training | Group by person, including all overlapping signal windows | Train and test have disjoint participant IDs |
+| Tomorrow’s consumption for a known household | Hold out later calendar dates | Every training target is observable by the first evaluation forecast, and every feature uses only events before its own cutoff |
+
+A next-day label takes a day to become available. Compare each training
+label’s **end time** with the evaluation forecast origin when building the
+split. Ordering samples by feature cutoff alone can leave training labels
+that extend into the evaluation period. As a feature-level check, physically
+remove events at or after one query’s cutoff and confirm its transformed row
+stays the same.
+
+Measure feature construction, learner fit and prediction separately. Include
+a simple reference that uses only information available at prediction time,
+such as forecasting tomorrow’s consumption with today’s observed mean.
+Report the benefit alongside the time and memory cost of the new aggregation.
 
 ## Randomized search over a relational forest
 
