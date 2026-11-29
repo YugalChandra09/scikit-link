@@ -188,8 +188,10 @@ tree, a forest or a boosting model depends on.
 
 * **expressions** (list of dict): One dictionary per entry of `expressions_`, in order, with keys
   `"name"` (canonical name), `"kind"` (`"sample_feature"`,
-  `"attribute"` or `"aggregate"`), `"primitive"` (`None` unless
-  an aggregate), `"table"` (last table of the path; `None` for
+  `"attribute"`, `"aggregate"` or `"leaf_sum"`), `"primitive"`
+  (`None` unless an aggregate; `"sum_weights"` or `"mean_weights"`
+  for a leaf sum, whose `"conditions"` are those of all its terms),
+  `"table"` (last table of the path; `None` for
   columns of `X`), `"path"` (relationship names, in order),
   `"column"`, `"conditions"` (dictionaries with `"table"` and
   `"column"` of the column the condition reads, `"op"`, `"value"`

@@ -22,7 +22,7 @@ Ensembles of relational models: forests, gradient boosting, isolation forests.
 ## `sklink.ensemble.RelationalGradientBoostingClassifier` {#sklink.ensemble.RelationalGradientBoostingClassifier}
 
 ```python
-RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, leaf_weights: int = 0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [ClassifierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassifierMixin.html), BaseRelationalGradientBoosting
@@ -115,6 +115,18 @@ classifier on the columns of `X`.
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. Lower values fit faster on large data;
   `None` searches on all samples.
+* **leaf_weights** ([int](https://docs.python.org/3/library/functions.html#int)): Depth, from 0 (none) to 4, of a small tree over the rows of each path
+  whose leaf weights are candidates, as in getML's Relboost. Each
+  boosting tree fits one such tree per path, at the first node that
+  searches the path (the root, unless `max_features` leaves the path
+  out there) and on a random half of the node's samples: the rows carry
+  the working response of their sample, and the sum and the mean of the
+  leaf weights of each sample's rows are then candidate questions at
+  every node, each split paying
+  `condition_penalty` like a learned condition. Such a question is a
+  [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum), as
+  `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+  ('economy', 'express', 'standard')])`.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -315,6 +327,12 @@ key = key
 
 ```python
 l2_regularization = l2_regularization
+```
+
+### `sklink.ensemble.RelationalGradientBoostingClassifier.leaf_weights` {#sklink.ensemble.RelationalGradientBoostingClassifier.leaf_weights}
+
+```python
+leaf_weights = leaf_weights
 ```
 
 ### `sklink.ensemble.RelationalGradientBoostingClassifier.learning_rate` {#sklink.ensemble.RelationalGradientBoostingClassifier.learning_rate}
@@ -578,7 +596,7 @@ verbose = verbose
 ## `sklink.ensemble.RelationalGradientBoostingRegressor` {#sklink.ensemble.RelationalGradientBoostingRegressor}
 
 ```python
-RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, leaf_weights: int = 0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [RegressorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.RegressorMixin.html), BaseRelationalGradientBoosting
@@ -667,6 +685,18 @@ columns of `X`.
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. Lower values fit faster on large data;
   `None` searches on all samples.
+* **leaf_weights** ([int](https://docs.python.org/3/library/functions.html#int)): Depth, from 0 (none) to 4, of a small tree over the rows of each path
+  whose leaf weights are candidates, as in getML's Relboost. Each
+  boosting tree fits one such tree per path, at the first node that
+  searches the path (the root, unless `max_features` leaves the path
+  out there) and on a random half of the node's samples: the rows carry
+  the working response of their sample, and the sum and the mean of the
+  leaf weights of each sample's rows are then candidate questions at
+  every node, each split paying
+  `condition_penalty` like a learned condition. Such a question is a
+  [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum), as
+  `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+  ('economy', 'express', 'standard')])`.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -823,6 +853,12 @@ key = key
 
 ```python
 l2_regularization = l2_regularization
+```
+
+### `sklink.ensemble.RelationalGradientBoostingRegressor.leaf_weights` {#sklink.ensemble.RelationalGradientBoostingRegressor.leaf_weights}
+
+```python
+leaf_weights = leaf_weights
 ```
 
 ### `sklink.ensemble.RelationalGradientBoostingRegressor.learning_rate` {#sklink.ensemble.RelationalGradientBoostingRegressor.learning_rate}

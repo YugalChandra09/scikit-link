@@ -57,8 +57,7 @@ Intel Macs and Python versions that Numba does not support yet install the
 package without it and use the NumPy loops, as do free-threaded Python builds.
 On free-threaded Python 3.13, where Numba has no wheels, pip tries to build it
 from source; install Numba's build requirements first, or install with
-`pip install --no-deps scikit-link` and then its other dependencies. The
-`[numba]` extra still works and adds nothing. See
+`pip install --no-deps scikit-link` and then its other dependencies. See
 [fit faster](../cookbook/performance) for the other ways to save time.
 
 ---
@@ -6833,6 +6832,21 @@ max_conditions=0      train 0.999  test 0.718
 max_conditions=2      train 1.000  test 0.967
 ```
 
+## Leaf weights of related rows {#leaf-weights}
+
+`leaf_weights=2` adds a Relboost-style question, as in getML: each tree fits
+a small tree of that depth over the rows each path reaches, on the
+working responses of a random half of its samples, and asks about the sum or
+the mean of the leaf weights of each sample's rows, such as
+`mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in ('economy', 'express', 'standard')])`. One
+question then combines several filters of the same rows, where a learned
+condition holds at most two. Each split of the small tree pays
+`condition_penalty` like a learned condition. It is off by default: over
+three seeds it raised the AUC on PKDD'99 loans from 0.921 to 0.924 and on a
+synthetic ratio task from 0.936 to 0.945, left seven other synthetic tasks
+unchanged, and moved RelBench F1 driver DNF by one seed up and one down.
+Compare it with your own validation split; it fits about 10% slower.
+
 ## Newton or gradient trees {#criterion}
 
 With the default `criterion="newton"`, each tree uses the gradient and the
@@ -6863,6 +6877,7 @@ criterion=squared_error train 1.000  test 0.965
 | `l2_regularization` | `0.0` | 1e-8 to 10, log scale | Needs `criterion="newton"`, and the squared error loss for the regressor |
 | `condition_penalty` | `2.0` | 0 to 6 | Higher on small or noisy data |
 | `max_conditions` | `2` | 0 to 2 | |
+| `leaf_weights` | `0` | 0 or 2 | Off by default; compare it on your own validation split |
 | `max_features` | `None` | 0.3 to 1.0 | Mostly a speed setting: faster, usually a little less accurate |
 | `max_search_samples` | `2000` | 1000 to 5000, or `None` | A speed setting that only acts on nodes with more samples; `None` searches on all of them |
 
@@ -7618,6 +7633,7 @@ Primitives, expressions and the evaluation engine.
 | [`Condition`](./sklink.expressions#sklink.expressions.Condition) | `sklink.expressions` | Filter on the rows of the last table of a path. Conditions are and-ed. |
 | [`Expression`](./sklink.expressions#sklink.expressions.Expression) | `sklink.expressions` | Base class of every expression. |
 | [`Hop`](./sklink.expressions#sklink.expressions.Hop) | `sklink.expressions` | One step along a relationship. |
+| [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum) | `sklink.expressions` | Learned weights of the rows reached through a `to_many` path, summed. |
 | [`Path`](./sklink.expressions#sklink.expressions.Path) | `sklink.expressions` | Sequence of hops starting at the entity table. Empty means the entity itself. |
 | [`SampleFeature`](./sklink.expressions#sklink.expressions.SampleFeature) | `sklink.expressions` | A column of the population table `X` itself. |
 | [`Window`](./sklink.expressions#sklink.expressions.Window) | `sklink.expressions` | Time window ending at the cutoff: `cutoff - duration <= time < cutoff`. |
@@ -10593,7 +10609,7 @@ Ensembles of relational models: forests, gradient boosting, isolation forests.
 ## `sklink.ensemble.RelationalGradientBoostingClassifier` {#sklink.ensemble.RelationalGradientBoostingClassifier}
 
 ```python
-RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, leaf_weights: int = 0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [ClassifierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassifierMixin.html), BaseRelationalGradientBoosting
@@ -10686,6 +10702,18 @@ classifier on the columns of `X`.
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. Lower values fit faster on large data;
   `None` searches on all samples.
+* **leaf_weights** ([int](https://docs.python.org/3/library/functions.html#int)): Depth, from 0 (none) to 4, of a small tree over the rows of each path
+  whose leaf weights are candidates, as in getML's Relboost. Each
+  boosting tree fits one such tree per path, at the first node that
+  searches the path (the root, unless `max_features` leaves the path
+  out there) and on a random half of the node's samples: the rows carry
+  the working response of their sample, and the sum and the mean of the
+  leaf weights of each sample's rows are then candidate questions at
+  every node, each split paying
+  `condition_penalty` like a learned condition. Such a question is a
+  [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum), as
+  `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+  ('economy', 'express', 'standard')])`.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -10886,6 +10914,12 @@ key = key
 
 ```python
 l2_regularization = l2_regularization
+```
+
+### `sklink.ensemble.RelationalGradientBoostingClassifier.leaf_weights` {#sklink.ensemble.RelationalGradientBoostingClassifier.leaf_weights}
+
+```python
+leaf_weights = leaf_weights
 ```
 
 ### `sklink.ensemble.RelationalGradientBoostingClassifier.learning_rate` {#sklink.ensemble.RelationalGradientBoostingClassifier.learning_rate}
@@ -11149,7 +11183,7 @@ verbose = verbose
 ## `sklink.ensemble.RelationalGradientBoostingRegressor` {#sklink.ensemble.RelationalGradientBoostingRegressor}
 
 ```python
-RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, leaf_weights: int = 0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [RegressorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.RegressorMixin.html), BaseRelationalGradientBoosting
@@ -11238,6 +11272,18 @@ columns of `X`.
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. Lower values fit faster on large data;
   `None` searches on all samples.
+* **leaf_weights** ([int](https://docs.python.org/3/library/functions.html#int)): Depth, from 0 (none) to 4, of a small tree over the rows of each path
+  whose leaf weights are candidates, as in getML's Relboost. Each
+  boosting tree fits one such tree per path, at the first node that
+  searches the path (the root, unless `max_features` leaves the path
+  out there) and on a random half of the node's samples: the rows carry
+  the working response of their sample, and the sum and the mean of the
+  leaf weights of each sample's rows are then candidate questions at
+  every node, each split paying
+  `condition_penalty` like a learned condition. Such a question is a
+  [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum), as
+  `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+  ('economy', 'express', 'standard')])`.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -11394,6 +11440,12 @@ key = key
 
 ```python
 l2_regularization = l2_regularization
+```
+
+### `sklink.ensemble.RelationalGradientBoostingRegressor.leaf_weights` {#sklink.ensemble.RelationalGradientBoostingRegressor.leaf_weights}
+
+```python
+leaf_weights = leaf_weights
 ```
 
 ### `sklink.ensemble.RelationalGradientBoostingRegressor.learning_rate` {#sklink.ensemble.RelationalGradientBoostingRegressor.learning_rate}
@@ -12940,6 +12992,7 @@ persistence all speak in expressions; the engine evaluates them.
 * [**Condition**](#sklink.expressions.Condition): Filter on the rows of the last table of a path. Conditions are and-ed.
 * [**Expression**](#sklink.expressions.Expression): Base class of every expression.
 * [**Hop**](#sklink.expressions.Hop): One step along a relationship.
+* [**LeafSum**](#sklink.expressions.LeafSum): Learned weights of the rows reached through a `to_many` path, summed.
 * [**Path**](#sklink.expressions.Path): Sequence of hops starting at the entity table. Empty means the entity itself.
 * [**SampleFeature**](#sklink.expressions.SampleFeature): A column of the population table `X` itself.
 * [**Window**](#sklink.expressions.Window): Time window ending at the cutoff: `cutoff - duration <= time < cutoff`.
@@ -13348,6 +13401,98 @@ self_link: bool = field(default=False, compare=False)
 ```python
 target: str = field(compare=False)
 ```
+
+## `sklink.expressions.LeafSum` {#sklink.expressions.LeafSum}
+
+```python
+LeafSum(primitive: str, path: Path, terms: tuple[tuple[Aggregate, float], ...]) -> None
+```
+
+Bases: [Expression](#sklink.expressions.Expression)
+
+Learned weights of the rows reached through a `to_many` path, summed.
+
+The value of an entity is `sum_l weight_l * count(path[where_l])` over
+the `terms` (an `Aggregate` of primitive `"count"` on `path` and
+its weight), divided by `count(path)` for the primitive `"mean"` (and
+missing without rows). The terms of a fitted model are the leaves of a
+small tree over the rows of the path, as in getML's Relboost: each row
+gets the weight of its leaf, and the entity the sum or mean of them.
+Its name, such as `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in ('economy', 'express', 'standard')])`, is written to be read:
+[`parse`](#sklink.expressions.parse) does not read it back, and
+`expression_from_dict` rebuilds it from `to_dict`.
+
+**Functions:**
+
+* [**columns**](#sklink.expressions.LeafSum.columns): Return the condition columns of the terms.
+* [**relationships**](#sklink.expressions.LeafSum.relationships): Relationships of the path and of the condition lookups.
+* [**tables**](#sklink.expressions.LeafSum.tables): Tables of the path and of the condition lookups.
+* [**to_dict**](#sklink.expressions.LeafSum.to_dict): JSON-serializable form.
+
+**Attributes:**
+
+* [**name**](#sklink.expressions.LeafSum.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**path**](#sklink.expressions.LeafSum.path) ([Path](#sklink.expressions.Path)):
+* [**primitive**](#sklink.expressions.LeafSum.primitive) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**terms**](#sklink.expressions.LeafSum.terms) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Aggregate](#sklink.expressions.Aggregate), [float](https://docs.python.org/3/library/functions.html#float)], ...]):
+
+### `sklink.expressions.LeafSum.columns` {#sklink.expressions.LeafSum.columns}
+
+```python
+columns(entity: str) -> frozenset[tuple[str, str]]
+```
+
+Return the condition columns of the terms.
+
+### `sklink.expressions.LeafSum.name` {#sklink.expressions.LeafSum.name}
+
+```python
+name: str
+```
+
+Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+
+### `sklink.expressions.LeafSum.path` {#sklink.expressions.LeafSum.path}
+
+```python
+path: Path
+```
+
+### `sklink.expressions.LeafSum.primitive` {#sklink.expressions.LeafSum.primitive}
+
+```python
+primitive: str
+```
+
+### `sklink.expressions.LeafSum.relationships` {#sklink.expressions.LeafSum.relationships}
+
+```python
+relationships() -> frozenset[str]
+```
+
+Relationships of the path and of the condition lookups.
+
+### `sklink.expressions.LeafSum.tables` {#sklink.expressions.LeafSum.tables}
+
+```python
+tables(entity: str) -> frozenset[str]
+```
+
+Tables of the path and of the condition lookups.
+
+### `sklink.expressions.LeafSum.terms` {#sklink.expressions.LeafSum.terms}
+
+```python
+terms: tuple[tuple[Aggregate, float], ...]
+```
+
+### `sklink.expressions.LeafSum.to_dict` {#sklink.expressions.LeafSum.to_dict}
+
+```python
+to_dict() -> dict[str, Any]
+```
+
+JSON-serializable form.
 
 ## `sklink.expressions.Path` {#sklink.expressions.Path}
 
@@ -14215,8 +14360,10 @@ tree, a forest or a boosting model depends on.
 
 * **expressions** (list of dict): One dictionary per entry of `expressions_`, in order, with keys
   `"name"` (canonical name), `"kind"` (`"sample_feature"`,
-  `"attribute"` or `"aggregate"`), `"primitive"` (`None` unless
-  an aggregate), `"table"` (last table of the path; `None` for
+  `"attribute"`, `"aggregate"` or `"leaf_sum"`), `"primitive"`
+  (`None` unless an aggregate; `"sum_weights"` or `"mean_weights"`
+  for a leaf sum, whose `"conditions"` are those of all its terms),
+  `"table"` (last table of the path; `None` for
   columns of `X`), `"path"` (relationship names, in order),
   `"column"`, `"conditions"` (dictionaries with `"table"` and
   `"column"` of the column the condition reads, `"op"`, `"value"`
@@ -19880,12 +20027,12 @@ walks through a first model.
 * **Clustering.** `sklink.cluster` has `RelationalKMeans`, k-means on standardized relational features (optionally on their principal components with `n_components`), and `RelationalClusteringTree`, whose `n_clusters` leaves are each defined by questions about the related tables, such as `count(orders) > 2.5`. `export_text`, `export_dict`, `explain`, `TreeDisplay` and `ExplanationDisplay` name the cluster of each leaf and sample.
 * **Data.** `sklink.Database` is an immutable database of tables linked by primary and foreign keys, declared with `Schema` and `Relationship` and passed to estimators as the `database` hyperparameter. It reads pandas, Polars and PyArrow tables, Parquet files and dictionaries of NumPy arrays, keeps datetime units and nullable integers, and refuses values it would silently change, such as datetimes outside 1678 to 2261 or integers beyond 2\*\*53 inferred as numeric. Free text (strings that average 30 characters or more and are nearly all distinct, at least 100 of them, such as reviews) is inferred as `text` and feeds no feature, unless declared `categorical`. Time columns are optional. `Database.table` returns a table as pandas, Polars, PyArrow or NumPy; `Database.describe(statistics=True)` adds the children per parent row and the orphans of each relationship. Stored arrays are read-only views, so no model or cache can change the data. `sklink.detach` and `sklink.rebind` separate a fitted model from its data for persistence; when a column of the new database got another inferred type, the `SchemaError` of `rebind` names the `column_types` declaration that settles it. Parquet files and data frames are read and encoded one column at a time (Parquet in small groups of columns, with the rows of every group in the file's order), and tables are sorted one column at a time, which lowers the peak while building a database (RelBench H\&M: 1.9 GB for 0.75 GB of tables).
 * **Datasets.** `sklink.datasets` has `make_relational_classification` and `make_relational_regression`, synthetic databases with a known rule, and the small `load_shop` database.
-* **Extending.** `sklink.expressions` gives every relational feature a canonical, parseable name, `sklink.primitives` is a registry of aggregation primitives you can add to (kernels of primitives with `requires_time=True` receive each aggregated row's time in `KernelContext.row_seconds`), and `sklink.engine` a pluggable evaluation engine with an in-memory NumPy backend. `sklink.utils.estimator_checks` (`check_relational_estimator`, `parametrize_with_relational_checks`) tests a relational estimator for leakage, batch independence, row order invariance and persistence, and `sklink.utils.validation` has `check_relational_X` and `check_temporal_setup`, which warns when a temporal split is combined with a static model or another cutoff column.
+* **Extending.** `sklink.expressions` gives every relational feature a canonical, parseable name (the leaf sums of `leaf_weights` have a canonical name that is not parsed back), `sklink.primitives` is a registry of aggregation primitives you can add to (kernels of primitives with `requires_time=True` receive each aggregated row's time in `KernelContext.row_seconds`), and `sklink.engine` a pluggable evaluation engine with an in-memory NumPy backend. `sklink.utils.estimator_checks` (`check_relational_estimator`, `parametrize_with_relational_checks`) tests a relational estimator for leakage, batch independence, row order invariance and persistence, and `sklink.utils.validation` has `check_relational_X` and `check_temporal_setup`, which warns when a temporal split is combined with a static model or another cutoff column.
 * **Features for any estimator.** `sklink.feature_extraction.RelationalFeaturizer` turns the population table into one column per relational expression, such as `mean(orders.amount)` or `count(orders[type == 'express'])`, in front of any scikit-learn estimator. It learns its frequent categories in `fit`, from the related rows of the training samples only. By default it also builds conditional aggregates, the `mean` and `sum` of each numeric column over the rows of each category of columns with at most `max_categories` categories, such as `sum(orders.amount[type == 'express'])` (`conditional=False` gives a smaller catalog; with an explicit `primitives=[...]` only the `mean` and `sum` the list names are used), and it aggregates the columns of the tables that the rows of the longest paths look up, such as `mean(orders.order_items.products.price)`, without counting a hop (`max_lookup_depth`). With `set_output(transform="pandas")` or `"polars"`, categorical features come out with a native categorical dtype and booleans as nullable booleans, so `HistGradientBoosting*(categorical_features="from_dtype")` works without extra setup. Time windows take duration strings such as `"30D"` or `"1D12h"`.
 * **Figures.** `sklink.plotting` draws `SchemaDisplay` (tables, relationships and the columns a model reads), `TreeDisplay`, `ExplanationDisplay`, `ImportanceDisplay`, `ForestDisplay` (score as trees or boosting iterations are added), `SearchDisplay` (the questions scored at a node, from `record_candidates`), `CutoffSplitDisplay` and `LiveFit`, a callback for `set_callbacks` (scikit-learn 1.9 or later) that draws the progress of `fit` while it runs. They need no plotting library: interactive HTML in notebooks, SVG where scripts do not run, text in terminals, and `save` writes HTML, SVG or JSON. In a notebook, a `Database` shows its tables and relationships.
-* **Gradient boosting.** `RelationalGradientBoostingClassifier` and `RelationalGradientBoostingRegressor` in `sklink.ensemble` boost relational regression trees with the main parameters and losses of scikit-learn's `GradientBoosting*` (`log_loss`; `squared_error`, `absolute_error`, `huber` and `quantile`), `subsample`, early stopping with `n_iter_no_change`, `staged_predict`, `staged_predict_proba` and `train_score_`. For the squared error and the log loss the trees are Newton trees by default, as in XGBoost and LightGBM: they split on the second-order gain of gradients and Hessians and set each leaf to the Newton step, which `l2_regularization` can shrink (a node then splits only when its penalized gain is positive; the Numba kernels score the penalized splits too, with the same models as the NumPy loops: RelBench F1 driver DNF with a penalty of 1 fits in 580 s instead of 661 s). The default penalty is 0: on RelBench F1 and synthetic data no value won consistently over three seeds. Their trees take up to two learned conditions per aggregate (`max_conditions=2`), each paying `condition_penalty=2` times its chance gain (see the trees), and rank high-cardinality categories by the residuals (negative gradients) of each iteration, in every task. Boosting searches the second condition of an aggregate after the best first condition only, where trees and forests extend their best four: it fits in about a third less time, and its scores stay within the spread over seeds (PKDD'99 loans, 5-fold AUC over three seeds: 0.921 ± 0.002 with one first condition, 0.919 ± 0.004 with four). With `criterion="squared_error"`, without related tables and with `max_bins` at least the number of distinct values of each column, the squared error and log loss models give scikit-learn's predictions. `explain` gives each expression a signed effect, and the baseline plus the effects equal the raw prediction.
+* **Gradient boosting.** `RelationalGradientBoostingClassifier` and `RelationalGradientBoostingRegressor` in `sklink.ensemble` boost relational regression trees with the main parameters and losses of scikit-learn's `GradientBoosting*` (`log_loss`; `squared_error`, `absolute_error`, `huber` and `quantile`), `subsample`, early stopping with `n_iter_no_change`, `staged_predict`, `staged_predict_proba` and `train_score_`. For the squared error and the log loss the trees are Newton trees by default, as in XGBoost and LightGBM: they split on the second-order gain of gradients and Hessians and set each leaf to the Newton step, which `l2_regularization` can shrink (a node then splits only when its penalized gain is positive; the Numba kernels score the penalized splits too, with the same models as the NumPy loops: RelBench F1 driver DNF with a penalty of 1 fits in 580 s instead of 661 s). The default penalty is 0: on RelBench F1 and synthetic data no value won consistently over three seeds. Their trees take up to two learned conditions per aggregate (`max_conditions=2`), each paying `condition_penalty=2` times its chance gain (see the trees), and rank high-cardinality categories by the residuals (negative gradients) of each iteration, in every task. Boosting searches the second condition of an aggregate after the best first condition only, where trees and forests extend their best four: it fits in about a third less time, and its scores stay within the spread over seeds (PKDD'99 loans, 5-fold AUC over three seeds: 0.921 ± 0.002 with one first condition, 0.919 ± 0.004 with four). With `leaf_weights` (0, off, by default), each tree also fits a small tree over the rows of each path, as getML's Relboost does, and asks about the sum or mean of the leaf weights of each sample's rows: a `LeafSum` expression in `sklink.expressions` (PKDD'99 loans, 5-fold AUC over three seeds: 0.924 ± 0.003 with `leaf_weights=2`, 0.921 ± 0.002 without). With `criterion="squared_error"`, without related tables and with `max_bins` at least the number of distinct values of each column, the squared error and log loss models give scikit-learn's predictions. `explain` gives each expression a signed effect, and the baseline plus the effects equal the raw prediction.
 * **Inspection.** `sklink.inspection` has `export_text`, `export_dict`, `export_json`, `explain`, `aggregate_importances` and `describe_expressions`, which describe fitted trees, forests and boosting models with canonical expression names. With `record_candidates`, each split node keeps its best scored questions in `tree_.candidates`. `aggregate_importances` and `ImportanceDisplay` accept a pipeline that puts a `RelationalFeaturizer` in front of any scikit-learn model, nested pipelines and searches included. They group the model's `feature_importances_`, or the importances passed with the new `importances` parameter (such as the absolute coefficients of a linear model or permutation importances of the featurizer's output), by expression, table, column, relationship or primitive. `describe_expressions` and `SchemaDisplay` describe the featurizer of such a pipeline.
-* **Performance.** Numba installs with the package, and the inner loops of relational trees, forests and boosting are compiled with it, with exactly the same models and predictions. Intel macOS and Python versions that Numba does not support yet install the package without it; the `numba` extra still works and adds nothing. Without Numba, the split search sums many targets at once, so a clustering tree fits about three times faster. The `tree_kernels` option of `sklink.set_config` (`"auto"`, `"numpy"` or `"numba"`) chooses the implementation; the first fit in a new environment compiles for a few seconds, and each process loads Numba once (about 1 s and 100 MB), so a small forest with `n_jobs` can be faster with `"numpy"`. Free-threaded Python builds use the NumPy loops. `set_config`, `get_config` and `config_context` also bound memory with `chunk_rows` and `cache_bytes`, and the errors of `sklink.exceptions` derive from the standard `ValueError` and `RuntimeError`. Relational forests and gradient boosting predict (`predict`, `predict_proba`, `decision_function`, `apply`, the OOB score) a chunk of rows at a time, with about 256 MB of expression values per chunk and exactly the same results, so that thousands of expressions over many rows fit in memory. On large data, `max_search_samples` bounds the cost of the condition search: a node with more samples searches its aggregates with learned conditions on that many, drawn at random once per tree and with the leaf limits scaled to that share, and scores the best few on all its samples. It is `2000` for gradient boosting, which fits several times faster on large data with the same accuracy within the spread over seeds (RelBench H\&M user churn, 50 000 samples and 10 trees, three seeds: 6 times faster, AUC 0.572 ± 0.003 against 0.574 ± 0.005), and `None` (all samples) for trees and forests. The training data of trees, forests and boosting keeps a column with few distinct values, such as one of a parent table that many rows reach, as those values and an index of one or two bytes per row, and the (sample, category) pairs of ranked categories in 32-bit integers, with the same models (RelBench H\&M, 200 000 samples: 1.0 GB to 0.59 GB). The Numba kernels of the condition scan bin counts through a table and other values by comparisons, fill the condition matrices without temporaries, skip empty bins when scoring and, for classification, give the bin of the samples without rows (a count or sum of 0, a mean of NaN) the node's totals minus the other bins, with the same models (RelBench H\&M user churn: a decision tree on 8000 samples and a 3-tree boosting on 20 000 samples fit about a quarter faster, and a decision tree on RelBench F1 driver DNF, 11 411 samples, about 15 % faster). Evaluating expressions finds the codes of a category condition once and takes the rows selected by the same conditions and window once for all the expressions that share them, which makes predictions and featurizer transforms faster and lighter with the same values (RelBench H\&M, a 10-tree forest predicting 74 575 customers: 154 s and 2.8 GB to 110 s and 2.4 GB).
+* **Performance.** Numba installs with the package, and the inner loops of relational trees, forests and boosting are compiled with it, with exactly the same models and predictions. Intel macOS and Python versions that Numba does not support yet install the package without it. Without Numba, the split search sums many targets at once, so a clustering tree fits about three times faster. The `tree_kernels` option of `sklink.set_config` (`"auto"`, `"numpy"` or `"numba"`) chooses the implementation; the first fit in a new environment compiles for a few seconds, and each process loads Numba once (about 1 s and 100 MB), so a small forest with `n_jobs` can be faster with `"numpy"`. Free-threaded Python builds use the NumPy loops. `set_config`, `get_config` and `config_context` also bound memory with `chunk_rows` and `cache_bytes`, and the errors of `sklink.exceptions` derive from the standard `ValueError` and `RuntimeError`. Relational forests and gradient boosting predict (`predict`, `predict_proba`, `decision_function`, `apply`, the OOB score) a chunk of rows at a time, with about 256 MB of expression values per chunk and exactly the same results, so that thousands of expressions over many rows fit in memory. On large data, `max_search_samples` bounds the cost of the condition search: a node with more samples searches its aggregates with learned conditions on that many, drawn at random once per tree and with the leaf limits scaled to that share, and scores the best few on all its samples. It is `2000` for gradient boosting, which fits several times faster on large data with the same accuracy within the spread over seeds (RelBench H\&M user churn, 50 000 samples and 10 trees, three seeds: 6 times faster, AUC 0.572 ± 0.003 against 0.574 ± 0.005), and `None` (all samples) for trees and forests. The training data of trees, forests and boosting keeps a column with few distinct values, such as one of a parent table that many rows reach, as those values and an index of one or two bytes per row, and the (sample, category) pairs of ranked categories in 32-bit integers, with the same models (RelBench H\&M, 200 000 samples: 1.0 GB to 0.59 GB), and reads the rows of a relationship one column at a time while building it (RelBench H\&M user churn, gradient boosting on 800 000 samples: peak memory 9.5 GB to 6.7 GB, in the same time). The Numba kernels of the condition scan bin counts through a table and other values by comparisons, fill the condition matrices without temporaries, skip empty bins when scoring and, for classification, give the bin of the samples without rows (a count or sum of 0, a mean of NaN) the node's totals minus the other bins, with the same models (RelBench H\&M user churn: a decision tree on 8000 samples and a 3-tree boosting on 20 000 samples fit about a quarter faster, and a decision tree on RelBench F1 driver DNF, 11 411 samples, about 15 % faster). Evaluating expressions finds the codes of a category condition once and takes the rows selected by the same conditions and window once for all the expressions that share them, which makes predictions and featurizer transforms faster and lighter with the same values (RelBench H\&M, a 10-tree forest predicting 74 575 customers: 154 s and 2.8 GB to 110 s and 2.4 GB).
 * **Random forests.** `RelationalRandomForestClassifier` and `RelationalRandomForestRegressor` evaluate candidate expressions once and share them between all trees, grow trees in worker processes with `n_jobs`, and give the same results for any `n_jobs`. Each tree ranks high-cardinality categories on its own bootstrap sample, so out-of-bag scores stay unbiased. Bootstrapping with `sample_weight` follows scikit-learn 1.9 whatever scikit-learn version is installed. `estimators_samples_` is drawn again from the seed of each tree when read, as in scikit-learn, so a fitted or saved forest does not hold one index per training row and tree.
 * **Time.** With a cutoff column in `X` named by `time=`, features and splits see only rows dated before each sample's cutoff. The `last`, `first` and `trend` primitives give the latest or earliest non-missing value among those rows (the smallest one when several share that time) and the least-squares slope over time, per day; `last` and `trend` are default primitives of the numeric columns of tables with a time column. `sklink.model_selection.TemporalCutoffSplit` keeps every training cutoff before the test cutoffs, with an optional gap and label horizon.
 * **Trees.** `RelationalDecisionTreeClassifier` and `RelationalDecisionTreeRegressor` ask questions about aggregates of related tables with up to two conditions learned during fit (`max_conditions`, default 2; `1` fits about twice as fast), such as `exists(orders[amount > 99.98 & type == 'express'])`. The best of many candidate conditions gains by chance alone, so each learned condition must pay `condition_penalty` times the gain one condition makes by chance at the node (its impurity for the Gini index and the squared error, a constant for the entropy, times the mean sample weight per row) and the log of the number of conditions its path offers, a Bonferroni-style correction as in CHAID; a question whose conditions do not pay for themselves is not asked, and improvements and importances stay the impurity decrease itself (default 0, off, for trees and forests). A condition can read a column of the row each aggregated row points to, such as `proportion(orders.order_items[products.category == 'toys'])`, without counting as a hop (`max_lookup_depth` of the featurizer and every relational model, default 1; `0` turns it off). In regression and binary classification, the categories of a column with more than `max_categories` of them are ranked by the mean target of the training samples whose rows have them, so a condition can keep a set of them, such as `proportion(orders[merchant in ('m017', 'm203')])`; categories that fewer than 5 training entities reach are not ranked (an entity counts once at any number of cutoffs), so that a column of identifiers does not sort the samples by their own target. A split on a categorical feature, such as `mode(orders.merchant)`, orders only the categories that at least 10 samples of the node have, as scikit-learn's `HistGradientBoosting*` does, and that at least 5 training entities reach (sample weights count in units of their mean, so integer weights act as repeated rows and the scale of the weights changes nothing); the others go right, so that categories of one or two samples each, or a column with one value per entity such as a name, do not give a split that only memorizes them (RelBench F1 with the drivers' names, gradient boosting with its defaults, three seeds, validation split: driver DNF AUC 0.746 ± 0.014 to 0.785 ± 0.001, position MAE 3.30 to 2.92 ± 0.02, and top 3 AUC 0.824 to 0.853 with every seed; fit time unchanged). With `database=None` they are standard CART trees.

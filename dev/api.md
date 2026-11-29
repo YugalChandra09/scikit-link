@@ -134,6 +134,7 @@ Primitives, expressions and the evaluation engine.
 | [`Condition`](./sklink.expressions#sklink.expressions.Condition) | `sklink.expressions` | Filter on the rows of the last table of a path. Conditions are and-ed. |
 | [`Expression`](./sklink.expressions#sklink.expressions.Expression) | `sklink.expressions` | Base class of every expression. |
 | [`Hop`](./sklink.expressions#sklink.expressions.Hop) | `sklink.expressions` | One step along a relationship. |
+| [`LeafSum`](./sklink.expressions#sklink.expressions.LeafSum) | `sklink.expressions` | Learned weights of the rows reached through a `to_many` path, summed. |
 | [`Path`](./sklink.expressions#sklink.expressions.Path) | `sklink.expressions` | Sequence of hops starting at the entity table. Empty means the entity itself. |
 | [`SampleFeature`](./sklink.expressions#sklink.expressions.SampleFeature) | `sklink.expressions` | A column of the population table `X` itself. |
 | [`Window`](./sklink.expressions#sklink.expressions.Window) | `sklink.expressions` | Time window ending at the cutoff: `cutoff - duration <= time < cutoff`. |

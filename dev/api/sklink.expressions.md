@@ -23,6 +23,7 @@ persistence all speak in expressions; the engine evaluates them.
 * [**Condition**](#sklink.expressions.Condition): Filter on the rows of the last table of a path. Conditions are and-ed.
 * [**Expression**](#sklink.expressions.Expression): Base class of every expression.
 * [**Hop**](#sklink.expressions.Hop): One step along a relationship.
+* [**LeafSum**](#sklink.expressions.LeafSum): Learned weights of the rows reached through a `to_many` path, summed.
 * [**Path**](#sklink.expressions.Path): Sequence of hops starting at the entity table. Empty means the entity itself.
 * [**SampleFeature**](#sklink.expressions.SampleFeature): A column of the population table `X` itself.
 * [**Window**](#sklink.expressions.Window): Time window ending at the cutoff: `cutoff - duration <= time < cutoff`.
@@ -431,6 +432,98 @@ self_link: bool = field(default=False, compare=False)
 ```python
 target: str = field(compare=False)
 ```
+
+## `sklink.expressions.LeafSum` {#sklink.expressions.LeafSum}
+
+```python
+LeafSum(primitive: str, path: Path, terms: tuple[tuple[Aggregate, float], ...]) -> None
+```
+
+Bases: [Expression](#sklink.expressions.Expression)
+
+Learned weights of the rows reached through a `to_many` path, summed.
+
+The value of an entity is `sum_l weight_l * count(path[where_l])` over
+the `terms` (an `Aggregate` of primitive `"count"` on `path` and
+its weight), divided by `count(path)` for the primitive `"mean"` (and
+missing without rows). The terms of a fitted model are the leaves of a
+small tree over the rows of the path, as in getML's Relboost: each row
+gets the weight of its leaf, and the entity the sum or mean of them.
+Its name, such as `mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in ('economy', 'express', 'standard')])`, is written to be read:
+[`parse`](#sklink.expressions.parse) does not read it back, and
+`expression_from_dict` rebuilds it from `to_dict`.
+
+**Functions:**
+
+* [**columns**](#sklink.expressions.LeafSum.columns): Return the condition columns of the terms.
+* [**relationships**](#sklink.expressions.LeafSum.relationships): Relationships of the path and of the condition lookups.
+* [**tables**](#sklink.expressions.LeafSum.tables): Tables of the path and of the condition lookups.
+* [**to_dict**](#sklink.expressions.LeafSum.to_dict): JSON-serializable form.
+
+**Attributes:**
+
+* [**name**](#sklink.expressions.LeafSum.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+* [**path**](#sklink.expressions.LeafSum.path) ([Path](#sklink.expressions.Path)):
+* [**primitive**](#sklink.expressions.LeafSum.primitive) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
+* [**terms**](#sklink.expressions.LeafSum.terms) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[Aggregate](#sklink.expressions.Aggregate), [float](https://docs.python.org/3/library/functions.html#float)], ...]):
+
+### `sklink.expressions.LeafSum.columns` {#sklink.expressions.LeafSum.columns}
+
+```python
+columns(entity: str) -> frozenset[tuple[str, str]]
+```
+
+Return the condition columns of the terms.
+
+### `sklink.expressions.LeafSum.name` {#sklink.expressions.LeafSum.name}
+
+```python
+name: str
+```
+
+Canonical, stable name. See [`sklink.expressions.parse`](#sklink.expressions.parse).
+
+### `sklink.expressions.LeafSum.path` {#sklink.expressions.LeafSum.path}
+
+```python
+path: Path
+```
+
+### `sklink.expressions.LeafSum.primitive` {#sklink.expressions.LeafSum.primitive}
+
+```python
+primitive: str
+```
+
+### `sklink.expressions.LeafSum.relationships` {#sklink.expressions.LeafSum.relationships}
+
+```python
+relationships() -> frozenset[str]
+```
+
+Relationships of the path and of the condition lookups.
+
+### `sklink.expressions.LeafSum.tables` {#sklink.expressions.LeafSum.tables}
+
+```python
+tables(entity: str) -> frozenset[str]
+```
+
+Tables of the path and of the condition lookups.
+
+### `sklink.expressions.LeafSum.terms` {#sklink.expressions.LeafSum.terms}
+
+```python
+terms: tuple[tuple[Aggregate, float], ...]
+```
+
+### `sklink.expressions.LeafSum.to_dict` {#sklink.expressions.LeafSum.to_dict}
+
+```python
+to_dict() -> dict[str, Any]
+```
+
+JSON-serializable form.
 
 ## `sklink.expressions.Path` {#sklink.expressions.Path}
 
