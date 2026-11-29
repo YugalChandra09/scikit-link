@@ -22,7 +22,7 @@ one entity key per row in `X`, describe the tables and their keys in a
 scikit-learn pipelines and cross-validation.
 
 <p align="center">
-  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree that follows each customer's orders to their products and splits on the share of items that are toys."></a>
+  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree of depth two that first asks about each customer's express orders, then follows the orders to their products and asks about the share of items that are toys."></a>
 </p>
 
 <p align="center">
@@ -77,7 +77,15 @@ from sklink.tree import RelationalDecisionTreeClassifier
 # A Database of customers, orders, order items and products, and X with one
 # row per customer. Build your own with sklink.Database(tables=...,
 # primary_keys=..., relationships=[("orders.customer_id", "customers.customer_id")]).
-db, X, y = make_relational_classification(1000, signal="multihop", random_state=0)
+db, X, likes_toys = make_relational_classification(
+    1000, signal="multihop", random_state=0
+)
+
+# The label hides a rule across tables: customers who buy toys (order items
+# and their products) and placed an express order above 100 (orders).
+orders = db.table("orders")
+big_express = orders.query("type == 'express' and amount > 100")["customer_id"]
+y = (likes_toys & X["customer_id"].isin(big_express)).astype(int)
 
 # 1. Relational features for any scikit-learn estimator.
 pipe = make_pipeline(
@@ -88,18 +96,21 @@ print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 # 2. A decision tree that learns conditions across tables.
 tree = RelationalDecisionTreeClassifier(
-    db, entity="customers", key="customer_id", max_depth=2
+    db, entity="customers", key="customer_id", max_depth=2, min_impurity_decrease=0.01
 )
 print(export_text(tree.fit(X, y)))
 ```
 
 <!-- output -->
 ```text
-accuracy 0.998
-|--- proportion(orders.order_items[products.category == 'toys']) <= 0.102
+accuracy 0.959
+|--- exists(orders[amount > 100.55 & type == 'express']) <= 0.500
 |   |--- class: 0
-|--- proportion(orders.order_items[products.category == 'toys']) >  0.102
-|   |--- class: 1
+|--- exists(orders[amount > 100.55 & type == 'express']) >  0.500
+|   |--- proportion(orders.order_items[products.category == 'toys']) <= 0.100
+|   |   |--- class: 0
+|   |--- proportion(orders.order_items[products.category == 'toys']) >  0.100
+|   |   |--- class: 1
 ```
 
 ## What you can do
