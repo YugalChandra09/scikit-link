@@ -20,3 +20,8 @@ predictions. For the quality experiment, test one additional 90-day history
 window across temporal tasks under the same learner budget. A fixed window
 can expose recent changes or add sampling noise in sparse histories. Keep it
 opt-in. No model or parameter is chosen from the held-out scores.
+
+Also check first and last event ordering when valid timestamps differ by one
+nanosecond. At modern dates these times coincide after conversion to float64
+Unix seconds. Compare exactness through the estimator on held-out entities
+and retain the smallest-value tie break for genuinely identical timestamps.

@@ -528,9 +528,13 @@ class NumpySession:
         ):
             return context
         times = self.db._column(table, time_column)
-        seconds = times.values[rows].astype(np.float64) / _NS
-        seconds[times.missing[rows]] = np.nan
-        return replace(context, row_seconds=seconds)
+        # The visibility filter excludes missing event times. Keep integer
+        # nanoseconds for order comparisons, even when two times round to
+        # the same float64 Unix second.
+        nanoseconds = times.values[rows]
+        seconds = nanoseconds.astype(np.float64)
+        seconds /= _NS
+        return replace(context, row_seconds=seconds, row_time_ns=nanoseconds)
 
     # ----------------------------------------------------------- tree support
     def child_block(

@@ -332,18 +332,22 @@ def _at_time_extreme(latest: bool):  # type: ignore[no-untyped-def]
         ctx: KernelContext,
     ) -> Result:
         seconds = _row_seconds(ctx, "last" if latest else "first")
-        known = ~np.isnan(seconds)
-        if not known.all():
-            group, values, seconds = group[known], values[known], seconds[known]
+        times = ctx.row_time_ns
+        if times is None:
+            # Backends supplying only row_seconds can include unknown times.
+            times = seconds
+            known = ~np.isnan(times)
+            if not known.all():
+                group, values, times = group[known], values[known], times[known]
         if group.size == 0:
             return np.full(n, np.nan), np.ones(n, dtype=bool)
         # Groups are already contiguous. Reduce to their extreme time first
         # and resolve ties only among the rows at that time.
         starts, owners = _segments(group, n)
-        extreme = np.empty(n)
+        extreme = np.empty(n, dtype=times.dtype)
         reducer = np.maximum if latest else np.minimum
-        extreme[owners] = reducer.reduceat(seconds, starts)
-        tied = seconds == extreme[group]
+        extreme[owners] = reducer.reduceat(times, starts)
+        tied = times == extreme[group]
         return _reduce(np.minimum, group[tied], values[tied], n)
 
     return kernel

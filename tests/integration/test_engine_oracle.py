@@ -504,3 +504,39 @@ def test_modes_and_time_extremes_with_ties(cardinality, oracle, expected):
         oracle(export_tables(database), database.schema),
         expected,
     )
+
+
+def test_extreme_times_distinguish_one_nanosecond():
+    epoch = np.datetime64("2024-01-01", "ns")
+    database = Database(
+        {
+            "accounts": {"id": [0, 1]},
+            "events": {
+                "id": np.arange(8),
+                "account": [0, 0, 0, 0, 1, 1, 1, 1],
+                "time": epoch + np.tile([2, 1, 2, 3], 2).astype("timedelta64[ns]"),
+                "amount": [7.0, 1.0, 5.0, -9.0, 10.0, 2.0, 6.0, -8.0],
+            },
+        },
+        primary_keys={"accounts": "id", "events": "id"},
+        relationships=[("events.account", "accounts.id")],
+        time_columns={"events": "time"},
+    )
+    model = RelationalFeaturizer(
+        database,
+        entity="accounts",
+        key=0,
+        time=1,
+        primitives=["first", "last"],
+        conditional=False,
+    ).fit(object_X([0], [epoch + np.timedelta64(3, "ns")]))
+    values = model.transform(
+        object_X(
+            [1, 1], [epoch + np.timedelta64(3, "ns"), epoch + np.timedelta64(2, "ns")]
+        )
+    )
+    names = list(model.get_feature_names_out())
+    np.testing.assert_array_equal(
+        values[:, names.index("first(events.amount)")], [2, 2]
+    )
+    np.testing.assert_array_equal(values[:, names.index("last(events.amount)")], [6, 2])
