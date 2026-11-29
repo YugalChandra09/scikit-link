@@ -63,8 +63,6 @@ dependencies = [
 pandas = ["pandas>=2.2"]
 polars = ["polars>=1.30"]
 pyarrow = ["pyarrow>=18"]
-# Kept so that `scikit-link[numba]` still installs: Numba is now a dependency.
-numba = ["numba>=0.61; (sys_platform != 'darwin' or platform_machine == 'arm64') and python_version < '3.16'"]
 
 [project.urls]
 Homepage = "https://scikit-link.rodrigo-arenas.com/"

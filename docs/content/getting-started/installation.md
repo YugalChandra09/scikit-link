@@ -56,6 +56,5 @@ Intel Macs and Python versions that Numba does not support yet install the
 package without it and use the NumPy loops, as do free-threaded Python builds.
 On free-threaded Python 3.13, where Numba has no wheels, pip tries to build it
 from source; install Numba's build requirements first, or install with
-`pip install --no-deps scikit-link` and then its other dependencies. The
-`[numba]` extra still works and adds nothing. See
+`pip install --no-deps scikit-link` and then its other dependencies. See
 [fit faster](../cookbook/performance) for the other ways to save time.

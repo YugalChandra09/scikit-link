@@ -21,7 +21,7 @@ MIN_PYTHON = PYTHONS[0]
 ROOT = Path(__file__).parent
 DOCS = ROOT / "docs"
 # Optional dependencies, as named in [project.optional-dependencies].
-EXTRAS = ["pandas", "polars", "pyarrow", "numba"]
+EXTRAS = ["pandas", "polars", "pyarrow"]
 # Libraries tested by tests_ecosystem, outside the lock file and its groups.
 ECOSYSTEM = ["shap", "skops", "skrub"]
 NIGHTLY_WHEELS = "https://pypi.anaconda.org/scientific-python-nightly-wheels/simple"
@@ -123,7 +123,7 @@ def tests_no_extras(session: nox.Session) -> None:
         f"--python={session.virtualenv.location}",
     )
     # The session proves nothing if a test dependency pulls an extra in.
-    session.run("python", "-c", NO_EXTRAS_CHECK, *EXTRAS)
+    session.run("python", "-c", NO_EXTRAS_CHECK, *EXTRAS, "numba")
     session.run("pytest", *session.posargs)
 
 

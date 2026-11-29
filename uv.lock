@@ -2031,9 +2031,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-numba = [
-    { name = "numba", marker = "(python_full_version < '3.16' and platform_machine == 'arm64') or (python_full_version < '3.16' and sys_platform != 'darwin')" },
-]
 pandas = [
     { name = "pandas" },
 ]
@@ -2094,7 +2091,6 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.4" },
     { name = "narwhals", specifier = ">=2.0" },
     { name = "numba", marker = "(python_full_version < '3.16' and platform_machine == 'arm64') or (python_full_version < '3.16' and sys_platform != 'darwin')", specifier = ">=0.61" },
-    { name = "numba", marker = "(python_full_version < '3.16' and platform_machine == 'arm64' and extra == 'numba') or (python_full_version < '3.16' and sys_platform != 'darwin' and extra == 'numba')", specifier = ">=0.61" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.2" },
     { name = "polars", marker = "extra == 'polars'", specifier = ">=1.30" },
@@ -2102,7 +2098,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.8" },
     { name = "scipy", specifier = ">=1.13" },
 ]
-provides-extras = ["numba", "pandas", "polars", "pyarrow"]
+provides-extras = ["pandas", "polars", "pyarrow"]
 
 [package.metadata.requires-dev]
 benchmarks = [
