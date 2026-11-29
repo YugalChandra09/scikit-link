@@ -36,7 +36,9 @@ def har(source: ZipFile, out: Path) -> None:
             )
     pop = pd.concat(windows, ignore_index=True).rename_axis("id").reset_index()
     assert set(pop.loc[pop.train, "block"]).isdisjoint(pop.loc[~pop.train, "block"])
-    events = pd.concat(signals, ignore_index=True).assign(owner=np.repeat(pop.id.to_numpy(), 128))
+    events = pd.concat(signals, ignore_index=True).assign(
+        owner=np.repeat(pop.id.to_numpy(), 128)
+    )
     events.to_parquet(out / "har-events.parquet", index=False)
     pop.to_parquet(out / "har-pop.parquet", index=False)
     np.save(out / "har-reference.npy", np.vstack(engineered))

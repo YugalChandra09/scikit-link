@@ -53,3 +53,72 @@ Source archive SHA-256 values are
 for [Anguita et al., smartphone HAR](https://doi.org/10.24432/C54S4K) and
 `9f84b46ade8a2d8e1286ec4b2b6c2987a45a755c59f263be3b3b3d10dfbda3ff`
 for [Hébrail and Bérard, household power](https://doi.org/10.24432/C58K54).
+
+## Decision
+
+**Reject promotion of IQR to a library primitive in this experiment.** The
+constructed contamination case improved substantially, but the HAR increase
+fell below the 1% threshold and power RMSE regressed more than the permitted
+1%. None of the held-out results were used to retune the feature, learner,
+split or acceptance rule. The implementation remains scoped to this benchmark.
+
+| Task and metric | Baseline | With IQR | Task-specific reference |
+| --- | ---: | ---: | ---: |
+| HAR, macro F1 ↑ | 0.8349 | 0.8361 | 0.9313, published 561 features |
+| Daily power, RMSE in kW ↓ | 0.2643 | 0.2730 | 0.2916, previous day's mean |
+| Contaminated scale, RMSE ↓ | 0.6188 ± 0.0286 | 0.2931 ± 0.0097 | |
+| Clean scale, RMSE ↓ | 0.2313 ± 0.0066 | 0.2317 ± 0.0065 | |
+
+The baseline already includes count, mean, sample standard deviation, median,
+minimum and maximum. Both models also share all available dates and model
+settings. Relative to that baseline, IQR improved pooled HAR macro F1 by
+0.146% and hurt power RMSE by 3.311%. It improved individual macro F1 for
+three of nine held-out people and RMSE for five of eleven calendar-month
+blocks. These subgroup counts are descriptive. The synthetic scores give
+mean ± population SD over three generator seeds. On each fixed real split
+the two repetitions produced the same predictions, so they provide timing
+replicates only.
+
+HAR uses 7,352 training and 2,947 test windows. The engineered reference
+includes time- and frequency-domain features from the publisher. Its timings
+exclude the publisher's offline feature generation. The household task uses
+1,100 training and 309 test days after coverage and calendar-gap checks. It
+represents one household. Neither experiment supports a leaderboard claim.
+
+| Task | Variant | Features (s) | Learner (s) | Fit (s) | Predict (s) | Peak RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| HAR | Baseline | 1.978 ± 0.001 | 2.312 ± 0.095 | 4.289 ± 0.096 | 0.774 ± 0.003 | 736.9 ± 0.0 |
+| HAR | With IQR | 3.551 ± 0.012 | 2.536 ± 0.026 | 6.088 ± 0.013 | 1.332 ± 0.006 | 735.7 ± 0.6 |
+| Daily power | Baseline | 1.576 ± 0.286 | 0.147 ± 0.033 | 1.723 ± 0.319 | 0.393 ± 0.056 | 893.3 ± 0.3 |
+| Daily power | With IQR | 2.040 ± 0.009 | 0.130 ± 0.003 | 2.170 ± 0.006 | 0.559 ± 0.009 | 892.8 ± 0.3 |
+
+Timing is mean ± population SD over two fresh processes per real variant.
+Absolute RSS is the largest sampled phase peak per process, including
+resident input data. Fit sums feature construction and learner fit.
+Preparation, disk loading, database handle creation and raw signal acquisition
+precede the timers. The suite ran on one pinned Xeon Platinum 8573C core in
+the cloud, using the Python 3.12 environment and lockfile documented in the
+[aggregation experiment](../aggregation/README.md#reproduce).
+Other jobs used different CPU cores on this machine.
+
+## Reproduce the 36 observations
+
+Start from the project root with the locked benchmark dependencies installed.
+Download the original archives into a directory outside the repository
+and keep their names as below. The preparation command validates both hashes.
+The runner checks a public featurizer oracle before measurements. It includes
+a repeated query, empty group, missing value, one-value group, quartile
+interpolation, foreign group, and events at and after cutoff.
+
+```sh
+curl -fLsS 'https://archive.ics.uci.edu/static/public/240/human+activity+recognition+using+smartphones.zip' -o ../uci-har.zip
+curl -fLsS 'https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip' -o ../uci-power.zip
+uv run --no-sync python -m benchmarks.experiments.robust_dispersion.prepare .. ../robust-inputs
+taskset -c 1 uv run --no-sync python -m benchmarks.experiments.robust_dispersion.replay ../robust-inputs ../robust-results.jsonl
+```
+
+The recorded baseline revision is `9664a21`, the prospective protocol is
+`22543b1` and the evaluated experiment code is `b376c17`. Use a free CPU
+available on your machine in place of CPU 1. [All observations](observations.jsonl)
+include per-block scores, phase-specific RSS, split and target hashes, and
+prediction hashes. Published inputs and individual records remain external.

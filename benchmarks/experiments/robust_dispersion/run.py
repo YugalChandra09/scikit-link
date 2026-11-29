@@ -20,12 +20,13 @@ from sklink.primitives import KernelContext, Primitive, register_primitive
 
 def iqr(
     group: np.ndarray,
-    values: np.ndarray,
+    values: np.ndarray | None,
     n: int,
     params: Mapping[str, Any],
     ctx: KernelContext,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Evaluate both linearly interpolated quartiles from one sorting pass."""
+    assert values is not None
     count = np.bincount(group, minlength=n)
     present = count > 0
     lengths = count[present]
@@ -37,7 +38,7 @@ def iqr(
         low = pos.astype(np.intp)
         lower = sorted_values[start + low]
         upper = sorted_values[start + np.ceil(pos).astype(np.intp)]
-        return lower + (upper - lower) * (pos - low)
+        return np.asarray(lower + (upper - lower) * (pos - low))
 
     out = np.full(n, np.nan)
     out[present] = quartile(0.75) - quartile(0.25)
