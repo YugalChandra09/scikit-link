@@ -22,7 +22,12 @@ one entity key per row in `X`, describe the tables and their keys in a
 scikit-learn pipelines and cross-validation.
 
 <p align="center">
-  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree of depth two that first asks about each customer's express orders, then follows the orders to their products and asks about the share of items that are toys."></a>
+  <a href="https://scikit-link.rodrigo-arenas.com/stable/getting-started/quickstart">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-demo-dark.gif">
+      <img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/content/public/brand/scikit-link-demo-light.gif" width="100%" alt="Animation with real output from the quickstart data: the tables and keys of a shop database; a relational decision tree whose splits read the orders, order items and products tables; customer 4 following its path to class 1; a random forest whose trees learn different relational splits and where 93 of 100 trees vote class 1 for that customer; gradient boosting adding trees one after another, with expression importances that recover the two conditions behind the label; and pip install scikit-link.">
+    </picture>
+  </a>
 </p>
 
 <p align="center">
