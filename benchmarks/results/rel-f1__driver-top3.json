@@ -1,0 +1,651 @@
+{
+  "dataset": {
+    "display_name": "RelBench rel-f1 (Formula 1)",
+    "license": "See the RelBench dataset page (license of the original source)",
+    "n_entities": 134,
+    "n_samples": 2667,
+    "name": "rel-f1",
+    "source": "Robinson, J. et al. (2024). RelBench: A Benchmark for Deep Learning on Relational Databases. NeurIPS Datasets and Benchmarks. https://relbench.stanford.edu",
+    "tables": [
+      {
+        "columns": 7,
+        "name": "races",
+        "rows": 820
+      },
+      {
+        "columns": 7,
+        "name": "qualifying",
+        "rows": 4082
+      },
+      {
+        "columns": 7,
+        "name": "constructor_standings",
+        "rows": 10170
+      },
+      {
+        "columns": 7,
+        "name": "standings",
+        "rows": 28115
+      },
+      {
+        "columns": 4,
+        "name": "constructors",
+        "rows": 211
+      },
+      {
+        "columns": 3,
+        "name": "drivers",
+        "rows": 857
+      },
+      {
+        "columns": 5,
+        "name": "constructor_results",
+        "rows": 9408
+      },
+      {
+        "columns": 8,
+        "name": "circuits",
+        "rows": 77
+      },
+      {
+        "columns": 15,
+        "name": "results",
+        "rows": 20323
+      }
+    ],
+    "task": "driver-top3",
+    "url": "https://relbench.stanford.edu/datasets/rel-f1/"
+  },
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz (4 logical cores)",
+    "date": "2026-11-29T09:25:31+00:00",
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "sklink_version": "0.1.dev115+gb08d87279"
+  },
+  "format_version": 1,
+  "metric": {
+    "higher_is_better": true,
+    "name": "roc_auc"
+  },
+  "protocol": {
+    "n_splits": 1,
+    "notes": [
+      "Rule 2: every learned statistic (category vocabularies, DFS interesting values, sklink catalogs and thresholds, GBDT encoders) is fitted on the training rows of each split only.",
+      "GBDT tuning: optuna-tpe, 30 trials per split, budget 120.0s, first trial = defaults. The search is nested in each outer split on an inner validation split (20% of the training rows, or the official validation table), which also early-stops boosting; the best configuration is refitted on the whole training split with the number of rounds found.",
+      "sklink_forest, sklink_gb and sklink_tree get the same search (same trials, budget and inner validation split, defaults first) over their own space, then are refitted on the whole training split.",
+      "Times are means per split of the whole pipeline (features + model), n_jobs=-1; fit_seconds excludes the search. peak_memory_mb: psutil-rss peak over fit and predict above the start of the split (a lower bound), the maximum over splits.",
+      "Every method uses the same splits; params.splits_digest fingerprints their rows and labels.",
+      "RelBench: official train/val/test tables; models are fitted on train, tuned and early stopped on val, scored on test.",
+      "RelBench: rows are visible when their timestamp is strictly before the sample's cutoff (sklink's rule), for every method.",
+      "RelBench: names of the entity (spellings of its key) left out for every method: drivers.driverRef, drivers.code, drivers.forename, drivers.surname.",
+      "Code versions: the GBDT pipelines ran at scikit-link main ea583ef and the native sklink models at main b4a9809 (rare categories left out of categorical splits); the featurizer did not change between them. environment.sklink_version is the installed package metadata, not the commit.",
+      "RelBench: sklink_gb, sklink_tree and sklink_forest use their default parameters (no search: one search does not fit the time budget on this machine), fitted on train and scored on test; the GBDT pipelines are tuned on the official val table (30 trials, 120 s). This favours the baselines.",
+      "Reported results are copied from their references, not rerun; classification scores converted from percent, leaderboard nMAE converted to MAE with RelBench's train-target standard deviation. Leaderboard figures come from submission previews and are not independently verified."
+    ],
+    "seeds": 5,
+    "split": "official"
+  },
+  "results": [
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": 0.016,
+      "label": "Entity table only + LightGBM",
+      "method": "entity_only_lightgbm",
+      "n_features": 2,
+      "params": {
+        "feature_params": {},
+        "features": "entity_only",
+        "fixed_learner_params": {},
+        "learner": "lightgbm",
+        "n_jobs": -1,
+        "search_seconds": 1.187,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "colsample_bytree": 0.4250520353772293,
+            "learning_rate": 0.07432400163378916,
+            "min_child_samples": 5,
+            "n_estimators": 11,
+            "num_leaves": 53,
+            "reg_alpha": 0.005541157845424819,
+            "reg_lambda": 2.1379298864271436e-08,
+            "subsample": 0.9628454490968109
+          },
+          {
+            "colsample_bytree": 0.3856811242051751,
+            "learning_rate": 0.0471862255729595,
+            "min_child_samples": 6,
+            "n_estimators": 10,
+            "num_leaves": 122,
+            "reg_alpha": 6.315485706906353e-08,
+            "reg_lambda": 1.9726765876677585e-06,
+            "subsample": 0.6169121791833342
+          },
+          {
+            "colsample_bytree": 0.8324471729403202,
+            "learning_rate": 0.015289697694937938,
+            "min_child_samples": 9,
+            "n_estimators": 11,
+            "num_leaves": 10,
+            "reg_alpha": 0.009120264925651291,
+            "reg_lambda": 0.00016103134700451766,
+            "subsample": 0.9419602508827626
+          },
+          {
+            "colsample_bytree": 0.8271637023415096,
+            "learning_rate": 0.10323012219325477,
+            "min_child_samples": 8,
+            "n_estimators": 4,
+            "num_leaves": 49,
+            "reg_alpha": 1.5565156927542824e-08,
+            "reg_lambda": 0.003320686579337349,
+            "subsample": 0.8314125633274263
+          },
+          {
+            "colsample_bytree": 0.7493336639330768,
+            "learning_rate": 0.09963613697206214,
+            "min_child_samples": 22,
+            "n_estimators": 2,
+            "num_leaves": 14,
+            "reg_alpha": 1.919184988271243e-06,
+            "reg_lambda": 0.000983258629114281,
+            "subsample": 0.7512665296634672
+          }
+        ]
+      },
+      "peak_memory_mb": 0.2,
+      "predict_seconds": 0.008,
+      "reference": null,
+      "score_mean": 0.670347,
+      "score_std": 0.016364,
+      "scores": [
+        0.675102,
+        0.674233,
+        0.676977,
+        0.686592,
+        0.638829
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": 0.017,
+      "label": "Entity table only + XGBoost",
+      "method": "entity_only_xgboost",
+      "n_features": 2,
+      "params": {
+        "feature_params": {},
+        "features": "entity_only",
+        "fixed_learner_params": {},
+        "learner": "xgboost",
+        "n_jobs": -1,
+        "search_seconds": 1.317,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "colsample_bytree": 0.6731993646047062,
+            "learning_rate": 0.014217857432773857,
+            "max_depth": 3,
+            "min_child_weight": 1.396624519936263,
+            "n_estimators": 56,
+            "reg_alpha": 0.019377752757326856,
+            "reg_lambda": 0.0027433319194268622,
+            "subsample": 0.82783075401566
+          },
+          {
+            "colsample_bytree": 0.7895295443285093,
+            "learning_rate": 0.014097446467512932,
+            "max_depth": 9,
+            "min_child_weight": 1.097675017906768,
+            "n_estimators": 37,
+            "reg_alpha": 8.505482822884793e-07,
+            "reg_lambda": 0.006713107449637912,
+            "subsample": 0.9390954292102537
+          },
+          {
+            "colsample_bytree": 0.6961002281379165,
+            "learning_rate": 0.16723435752912197,
+            "max_depth": 10,
+            "min_child_weight": 1.035858193904218,
+            "n_estimators": 4,
+            "reg_alpha": 1.4950847404376682e-07,
+            "reg_lambda": 0.0047852432447374115,
+            "subsample": 0.7681793469683005
+          },
+          {
+            "colsample_bytree": 0.38851993100222715,
+            "learning_rate": 0.021737151762441415,
+            "max_depth": 6,
+            "min_child_weight": 31.16970101135062,
+            "n_estimators": 15,
+            "reg_alpha": 6.012703424421377e-08,
+            "reg_lambda": 0.0025548013538471428,
+            "subsample": 0.8757156598304523
+          },
+          {
+            "colsample_bytree": 0.25995886961048564,
+            "learning_rate": 0.1716516337529444,
+            "max_depth": 9,
+            "min_child_weight": 54.022987491487555,
+            "n_estimators": 8,
+            "reg_alpha": 0.002550847481780337,
+            "reg_lambda": 0.0046977373836619854,
+            "subsample": 0.5865827107479741
+          }
+        ]
+      },
+      "peak_memory_mb": 0.2,
+      "predict_seconds": 0.007,
+      "reference": null,
+      "score_mean": 0.532543,
+      "score_std": 0.026522,
+      "scores": [
+        0.542505,
+        0.564296,
+        0.490679,
+        0.514495,
+        0.550742
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": 0.034,
+      "label": "Entity table only + CatBoost",
+      "method": "entity_only_catboost",
+      "n_features": 2,
+      "params": {
+        "feature_params": {},
+        "features": "entity_only",
+        "fixed_learner_params": {},
+        "learner": "catboost",
+        "n_jobs": -1,
+        "search_seconds": 4.915,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "bagging_temperature": 0.2161488784752455,
+            "depth": 6,
+            "l2_leaf_reg": 5.631132348436664,
+            "learning_rate": 0.05047632157706933,
+            "n_estimators": 27,
+            "random_strength": 1.4525017925361055
+          },
+          {
+            "bagging_temperature": 0.42341458781778263,
+            "depth": 10,
+            "l2_leaf_reg": 1.0477032527520522,
+            "learning_rate": 0.082905489027515,
+            "n_estimators": 15,
+            "random_strength": 0.4433185958941795
+          },
+          {
+            "bagging_temperature": 0.7609157059859892,
+            "depth": 7,
+            "l2_leaf_reg": 1.1757416166585124,
+            "learning_rate": 0.08339047611097754,
+            "n_estimators": 24,
+            "random_strength": 2.1486616542950627
+          },
+          {
+            "bagging_temperature": 0.7370876304593282,
+            "depth": 6,
+            "l2_leaf_reg": 6.970848062800151,
+            "learning_rate": 0.06584040687259873,
+            "n_estimators": 27,
+            "random_strength": 2.0971627268357715
+          },
+          {
+            "bagging_temperature": 0.8857214326042679,
+            "depth": 6,
+            "l2_leaf_reg": 1.4073864657563993,
+            "learning_rate": 0.01017620750976426,
+            "n_estimators": 173,
+            "random_strength": 1.7923488600692508
+          }
+        ]
+      },
+      "peak_memory_mb": 0.4,
+      "predict_seconds": 0.007,
+      "reference": null,
+      "score_mean": 0.561575,
+      "score_std": 0.032422,
+      "scores": [
+        0.558777,
+        0.560854,
+        0.566151,
+        0.509929,
+        0.612164
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 1.0,
+      "label": "sklink RelationalFeaturizer + LightGBM",
+      "method": "sklink_featurizer_lightgbm",
+      "n_features": 692,
+      "params": {
+        "feature_params": {},
+        "features": "sklink_featurizer",
+        "fixed_learner_params": {},
+        "learner": "lightgbm",
+        "n_jobs": -1,
+        "search_seconds": 19.745,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "colsample_bytree": 0.810711237565453,
+            "learning_rate": 0.025985931454003134,
+            "min_child_samples": 218,
+            "n_estimators": 180,
+            "num_leaves": 17,
+            "reg_alpha": 5.614260928541361e-08,
+            "reg_lambda": 6.805189771049023,
+            "subsample": 0.8587685293996408
+          },
+          {
+            "colsample_bytree": 0.4838508888557131,
+            "learning_rate": 0.15562451552963258,
+            "min_child_samples": 86,
+            "n_estimators": 33,
+            "num_leaves": 11,
+            "reg_alpha": 0.0015237433124519928,
+            "reg_lambda": 2.2837664840540848e-05,
+            "subsample": 0.5553593110194772
+          },
+          {
+            "colsample_bytree": 0.5493978104214392,
+            "learning_rate": 0.14364558586220136,
+            "min_child_samples": 49,
+            "n_estimators": 23,
+            "num_leaves": 25,
+            "reg_alpha": 0.09750629732308123,
+            "reg_lambda": 0.0006613594469957257,
+            "subsample": 0.713772981648055
+          },
+          {
+            "colsample_bytree": 0.9409067882362423,
+            "learning_rate": 0.057482458079677744,
+            "min_child_samples": 199,
+            "n_estimators": 70,
+            "num_leaves": 252,
+            "reg_alpha": 0.000504053839205219,
+            "reg_lambda": 4.0851539874448145e-05,
+            "subsample": 0.8800260339988298
+          },
+          {
+            "colsample_bytree": 0.9815124072802732,
+            "learning_rate": 0.10530494306020292,
+            "min_child_samples": 161,
+            "n_estimators": 39,
+            "num_leaves": 45,
+            "reg_alpha": 6.892260100950868e-08,
+            "reg_lambda": 1.4028019026209468,
+            "subsample": 0.9612651054205896
+          }
+        ]
+      },
+      "peak_memory_mb": 43.2,
+      "predict_seconds": 0.476,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.874257,
+      "score_std": 0.014645,
+      "scores": [
+        0.878442,
+        0.854698,
+        0.862759,
+        0.897157,
+        0.878227
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 1.396,
+      "label": "sklink RelationalFeaturizer + XGBoost",
+      "method": "sklink_featurizer_xgboost",
+      "n_features": 692,
+      "params": {
+        "feature_params": {},
+        "features": "sklink_featurizer",
+        "fixed_learner_params": {},
+        "learner": "xgboost",
+        "n_jobs": -1,
+        "search_seconds": 87.209,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "colsample_bytree": 0.5020572338430217,
+            "learning_rate": 0.10259230245108511,
+            "max_depth": 4,
+            "min_child_weight": 20.759286101379814,
+            "n_estimators": 27,
+            "reg_alpha": 4.420852894826751e-05,
+            "reg_lambda": 0.00906948590976219,
+            "subsample": 0.8590248387715564
+          },
+          {
+            "colsample_bytree": 0.31001458414684646,
+            "learning_rate": 0.18395168968243356,
+            "max_depth": 4,
+            "min_child_weight": 21.911384885532243,
+            "n_estimators": 26,
+            "reg_alpha": 0.0001770970133324184,
+            "reg_lambda": 0.04594039589161749,
+            "subsample": 0.9146654571904543
+          },
+          {
+            "colsample_bytree": 0.8099359589100797,
+            "learning_rate": 0.011340881548566037,
+            "max_depth": 8,
+            "min_child_weight": 20.49482886602259,
+            "n_estimators": 627,
+            "reg_alpha": 4.8425960913534345,
+            "reg_lambda": 0.0011754439863129616,
+            "subsample": 0.6659591305175394
+          },
+          {
+            "colsample_bytree": 0.3167921024482954,
+            "learning_rate": 0.08208404249704203,
+            "max_depth": 8,
+            "min_child_weight": 33.98399686369053,
+            "n_estimators": 50,
+            "reg_alpha": 0.006126654381077666,
+            "reg_lambda": 0.008006014476450678,
+            "subsample": 0.789361085650999
+          },
+          {
+            "colsample_bytree": 0.7457441446945295,
+            "learning_rate": 0.02650537383790864,
+            "max_depth": 6,
+            "min_child_weight": 22.518544826873402,
+            "n_estimators": 109,
+            "reg_alpha": 4.923098006349352e-07,
+            "reg_lambda": 0.052133999076694824,
+            "subsample": 0.6161164841093432
+          }
+        ]
+      },
+      "peak_memory_mb": 34.1,
+      "predict_seconds": 0.471,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.872439,
+      "score_std": 0.012653,
+      "scores": [
+        0.868252,
+        0.852686,
+        0.87969,
+        0.870761,
+        0.890808
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 1.746,
+      "label": "sklink RelationalFeaturizer + CatBoost",
+      "method": "sklink_featurizer_catboost",
+      "n_features": 692,
+      "params": {
+        "feature_params": {},
+        "features": "sklink_featurizer",
+        "fixed_learner_params": {},
+        "learner": "catboost",
+        "n_jobs": -1,
+        "search_seconds": 125.243,
+        "splits_digest": "0b28147149d79a221656cba607f00656333bd89dee72a94ab8059727fd763865",
+        "tuned": [
+          {
+            "bagging_temperature": 0.8700121482468192,
+            "depth": 4,
+            "l2_leaf_reg": 16.977763163336625,
+            "learning_rate": 0.012982485087605059,
+            "n_estimators": 250,
+            "random_strength": 1.2960656597279736
+          },
+          {
+            "bagging_temperature": 0.8781425034294131,
+            "depth": 4,
+            "l2_leaf_reg": 1.142059288742198,
+            "learning_rate": 0.1458512325361925,
+            "n_estimators": 75,
+            "random_strength": 0.0047788310658577
+          },
+          {
+            "bagging_temperature": 0.025804704809354373,
+            "depth": 6,
+            "l2_leaf_reg": 12.604159195571523,
+            "learning_rate": 0.17661763345495834,
+            "n_estimators": 40,
+            "random_strength": 0.06501956118959212
+          },
+          {
+            "bagging_temperature": 1.0,
+            "depth": 6,
+            "l2_leaf_reg": 3.0,
+            "learning_rate": 0.05,
+            "n_estimators": 46,
+            "random_strength": 1.0
+          },
+          {
+            "bagging_temperature": 0.9566529677142359,
+            "depth": 4,
+            "l2_leaf_reg": 3.724025602358879,
+            "learning_rate": 0.05986174581233493,
+            "n_estimators": 32,
+            "random_strength": 0.001501897283314522
+          }
+        ]
+      },
+      "peak_memory_mb": 34.1,
+      "predict_seconds": 0.54,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.823087,
+      "score_std": 0.029307,
+      "scores": [
+        0.828269,
+        0.769936,
+        0.832266,
+        0.825074,
+        0.859891
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": null,
+      "label": "LightGBM, entity table (RelBench paper)",
+      "method": "relbench_lightgbm",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Robinson et al. (2024), RelBench: A Benchmark for Deep Learning on Relational Databases, NeurIPS Datasets and Benchmarks, arXiv:2407.20060, Table 3",
+      "score_mean": 0.7392,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    },
+    {
+      "family": "gnn",
+      "fit_seconds": null,
+      "label": "RDL GraphSAGE (RelBench paper)",
+      "method": "relbench_rdl",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Robinson et al. (2024), RelBench: A Benchmark for Deep Learning on Relational Databases, NeurIPS Datasets and Benchmarks, arXiv:2407.20060, Table 3",
+      "score_mean": 0.7554,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    },
+    {
+      "family": "gnn",
+      "fit_seconds": null,
+      "label": "RelGNN",
+      "method": "relgnn",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Chen et al. (2025), RelGNN: Composite Message Passing for Relational Deep Learning, arXiv:2502.06784, Table 1",
+      "score_mean": 0.8569,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    },
+    {
+      "family": "literature",
+      "fit_seconds": null,
+      "label": "MoREGT (leaderboard best)",
+      "method": "moregt",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "RelBench leaderboard, submission preview in github.com/stanford-star/relbench/issues/444",
+      "score_mean": 0.9379,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    }
+  ]
+}

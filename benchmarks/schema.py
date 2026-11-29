@@ -60,7 +60,15 @@ METRICS: dict[str, bool] = {
     "rmse": False,
     "mae": False,
 }
-FAMILIES = ("sklink", "flatten+gbdt", "dfs+gbdt", "automl", "gnn", "literature")
+FAMILIES = (
+    "sklink",
+    "flatten+gbdt",
+    "dfs+gbdt",
+    "automl",
+    "gnn",
+    "literature",
+    "baseline",
+)
 SOURCES = ("run", "reported")
 SPLITS = ("official", "kfold", "temporal")
 

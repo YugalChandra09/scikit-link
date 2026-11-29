@@ -249,7 +249,7 @@ protocol         split ("official" | "kfold" | "temporal"), n_splits,
 environment      sklink_version, python, platform, cpu, date (UTC, ISO 8601)
 results[]        method, label,
                  family ("sklink" | "flatten+gbdt" | "dfs+gbdt" | "automl" |
-                         "gnn" | "literature"),
+                         "gnn" | "literature" | "baseline"),
                  source ("run" | "reported"), reference, params,
                  score_mean, score_std, scores (one per seed and split),
                  fit_seconds, predict_seconds, peak_memory_mb, n_features,
