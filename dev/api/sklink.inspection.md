@@ -32,7 +32,7 @@ do not support relational trees; use `export_text` instead.
 
 **Functions:**
 
-* [**aggregate_importances**](#sklink.inspection.aggregate_importances): Group the impurity-based importances of a tree, forest or boosting model.
+* [**aggregate_importances**](#sklink.inspection.aggregate_importances): Group the importances of a relational model by table, column or primitive.
 * [**describe_expressions**](#sklink.inspection.describe_expressions): List what each expression of a fitted model reads from the database.
 * [**explain**](#sklink.inspection.explain): Explain the predictions of a relational tree or ensemble for some samples.
 * [**export_dict**](#sklink.inspection.export_dict): Describe a fitted relational tree, forest or boosting model with JSON types.
@@ -42,10 +42,10 @@ do not support relational trees; use `export_text` instead.
 ## `sklink.inspection.aggregate_importances` {#sklink.inspection.aggregate_importances}
 
 ```python
-aggregate_importances(estimator: Any, *, by: Literal['expression', 'column', 'table', 'relationship', 'primitive'] = 'expression', normalize: bool = True) -> dict[str, float]
+aggregate_importances(estimator: Any, *, by: Literal['expression', 'column', 'table', 'relationship', 'primitive'] = 'expression', normalize: bool = True, importances: Any = None) -> dict[str, float]
 ```
 
-Group the impurity-based importances of a tree, forest or boosting model.
+Group the importances of a relational model by table, column or primitive.
 
 The importance of each expression is shared among its parts, so that the
 total is the same whatever `by` is:
@@ -66,33 +66,74 @@ total is the same whatever `by` is:
 * `"primitive"`: to the primitive of the aggregate; attributes count for
   `"attribute"` and columns of `X` for `"sample_feature"`.
 
+A relational tree, forest or boosting model gives its impurity-based
+importances. A [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) that puts a
+[`RelationalFeaturizer`](./sklink.feature_extraction#sklink.feature_extraction.RelationalFeaturizer) in front of a
+scikit-learn model gives that model's `feature_importances_`, or the
+`importances` you pass, such as `abs(coef_)` of a linear model; each
+column the model receives is matched by name to the featurizer column it
+comes from, so steps in between may scale, impute or drop columns, and a
+[`ColumnTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html) or
+[`FeatureUnion`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.FeatureUnion.html) may add the `name__` prefixes
+of its transformers (or the names of a `verbose_feature_names_out`
+format string), but one-hot encoding, names made by a function or other
+steps that rename columns cannot be undone. Nested pipelines and fitted searches are
+unwrapped. A fitted featurizer with `importances` in the order of its
+output columns covers every other case, for example
+[`sklearn.inspection.permutation_importance`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.permutation_importance.html) of the rest of the
+pipeline on the featurizer's output.
+
 Impurity-based importances favour expressions with many possible cuts and
 are computed on the training data.
 [`sklearn.inspection.permutation_importance`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.permutation_importance.html) on held-out data, which
 works with every relational estimator over the columns of `X`, is less
 biased.
 
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
+
 **Parameters:**
 
-* **estimator** (relational tree, forest or boosting model): A fitted relational tree, forest or gradient boosting model, a
-  [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending with one, or a fitted search
-  whose `best_estimator_` is one. A detached model works.
+* **estimator** (relational model, featurizer or pipeline): A fitted relational tree, forest or gradient boosting model, a
+  [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending with one or holding one
+  `RelationalFeaturizer` in front of a scikit-learn model, a fitted
+  `RelationalFeaturizer` (with `importances`), or a fitted search
+  whose `best_estimator_` is one of them. A detached model works.
 * **by** ((expression, column, table, relationship, primitive)): How to group the importances.
-* **normalize** ([bool](https://docs.python.org/3/library/functions.html#bool)): `True` starts from `expression_importances_`, which sum to 1.
-  `False` uses the mean decrease in impurity weighted by the fraction
-  of samples of each node (averaged over the trees of a forest or of a
-  boosting model), as
-  scikit-learn does before normalizing.
+* **normalize** ([bool](https://docs.python.org/3/library/functions.html#bool)): `True` gives shares that sum to 1: for a relational model it starts
+  from `expression_importances_`, otherwise it divides by the total,
+  which needs importances that are not negative. `False` gives the
+  values unchanged: for a relational model, the mean decrease in
+  impurity weighted by the fraction of samples of each node (averaged
+  over the trees of a forest or of a boosting model), as scikit-learn
+  does before normalizing; otherwise the importances as given, negative
+  permutation importances included.
+* **importances** (array-like of shape (n_columns,)): Importance of each column the last step of a featurizer pipeline
+  receives, or of each output column of a featurizer. `None` reads
+  `feature_importances_` of the pipeline's last step. Not accepted
+  with a relational tree, forest or boosting model.
 
 **Returns:**
 
-* **importances** (dict of str to float): Importance of each group, largest first (ties by name).
+* **grouped** (dict of str to float): Importance of each group, largest first (ties by name).
 
 **Raises:**
 
-* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `by` is unknown.
-* [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a relational tree, forest or boosting model.
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `by` is unknown, if `importances` has another length than the
+  columns it describes, values that are not finite or, with
+  `normalize=True`, negative values or a zero total, or if a column
+  that reaches the model does not come from one column of the
+  featurizer.
+* [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is none of the above, if `importances` is passed
+  with a relational tree, forest or boosting model, or if it is not
+  passed with a featurizer alone or with a model that has no
+  `feature_importances_`.
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
+
+sklink.inspection.describe_expressions : What each expression reads.
+sklink.plotting.ImportanceDisplay : Draw the importance of tables, columns
+and primitives.
+sklearn.inspection.permutation_importance : Importance measured on the
+predictions, which does not favour expressions with many cuts.
 
 **Examples:**
 
@@ -108,6 +149,21 @@ biased.
 {'orders': 1.0}
 ```
 
+The same grouping for any scikit-learn model behind a featurizer:
+
+```pycon
+>>> from sklearn.ensemble import RandomForestClassifier
+>>> from sklearn.pipeline import make_pipeline
+>>> from sklink.feature_extraction import RelationalFeaturizer
+>>> pipe = make_pipeline(
+...     RelationalFeaturizer(shop.database, entity="customers", key=0),
+...     RandomForestClassifier(n_estimators=10, random_state=0),
+... ).fit(shop.X, shop.y)
+>>> shares = aggregate_importances(pipe, by="table")
+>>> {table: round(share, 1) for table, share in shares.items()}
+{'order_items': 0.5, 'orders': 0.4, 'products': 0.1, 'customers': 0.0}
+```
+
 ## `sklink.inspection.describe_expressions` {#sklink.inspection.describe_expressions}
 
 ```python
@@ -119,11 +175,14 @@ List what each expression of a fitted model reads from the database.
 Use it to audit which tables, relationships and columns a featurizer, a
 tree, a forest or a boosting model depends on.
 
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
+
 **Parameters:**
 
 * **estimator** (RelationalFeaturizer, relational tree, forest or boosting model): A fitted estimator, a [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending with
-  one, or a fitted search whose `best_estimator_` is one. A detached
-  model works.
+  one or holding one featurizer in front of a scikit-learn model (whose
+  featurizer is described), or a fitted search whose `best_estimator_`
+  is one of them. A detached model works.
 
 **Returns:**
 
@@ -143,6 +202,11 @@ tree, a forest or a boosting model depends on.
 
 * [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a featurizer, tree, forest or boosting model.
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
+
+sklink.inspection.aggregate_importances : Importance by table, column,
+relationship or primitive.
+sklink.plotting.SchemaDisplay : Draw the tables, keys and relationships
+of a database.
 
 **Examples:**
 
@@ -179,6 +243,8 @@ prediction, which add up to that prediction exactly.
 This is the only function of scikit-link that returns values derived from
 the data, because it is asked to: the values of the samples in `X`. It
 never logs them.
+
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
 
 **Parameters:**
 
@@ -235,6 +301,9 @@ along the decision paths.
 * [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a relational tree, forest or gradient boosting
   model.
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
+
+sklink.plotting.ExplanationDisplay : Draw the explanation of one sample.
+sklink.inspection.export_text : The rules of the whole tree.
 
 **Examples:**
 
@@ -296,7 +365,10 @@ node asks first (with its exact threshold or categories, missing side and
 improvement), then the others by decreasing `"improvement"`, one entry
 per distinct question (with `condition_penalty`, the node asks the best
 question net of the cost of its conditions, so another may show a larger
-improvement). Each is a dictionary with `"expression"` (the
+improvement; with `max_search_samples`, a node with more samples records
+only the few questions with learned conditions that it scored on all its
+samples).
+Each is a dictionary with `"expression"` (the
 canonical name), `"kind"` (`"numeric"` or `"categorical"`),
 `"threshold"` (a number, or `None` for a categorical question and for
 a numeric one that only separates missing values), `"categories"` (the
@@ -306,6 +378,8 @@ and `"refined"` (whether the gain comes from the exact refinement of an
 aggregate's conditions and threshold rather than from the binned pass
 alone). Leaves never have the key. Candidates are informative only;
 predicting does not use them.
+
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
 
 **Parameters:**
 
@@ -335,6 +409,10 @@ predicting does not use them.
 * [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a relational tree, forest or boosting model.
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
 
+sklink.inspection.export_json : The same description as JSON text.
+sklink.inspection.export_text : The rules of a tree as text.
+sklink.plotting.TreeDisplay : Draw a tree from this description.
+
 **Examples:**
 
 ```pycon
@@ -360,6 +438,8 @@ Write `export_dict` as JSON text.
 
 Keys are sorted, so the same model always gives the same text.
 
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
+
 **Parameters:**
 
 * **estimator** (relational tree, forest or boosting model): Same as in `export_dict`.
@@ -368,6 +448,9 @@ Keys are sorted, so the same model always gives the same text.
 **Returns:**
 
 * **text** ([str](https://docs.python.org/3/library/stdtypes.html#str) or None): The JSON text when `path` is `None`, else `None`.
+
+sklink.inspection.export_dict : The same description as a dictionary.
+sklink.inspection.export_text : The rules of a tree as text.
 
 **Examples:**
 
@@ -404,6 +487,8 @@ Missing values (and categories not seen in `fit`) follow the branch that
 had more training weight, unless the tree learned otherwise; in that case
 the branch that receives them ends with `or missing`.
 
+**Guides:** [Inspect and explain](../tutorials/inspect-and-explain)
+
 **Parameters:**
 
 * **estimator** (relational decision tree or RelationalClusteringTree): Fitted [`RelationalDecisionTreeClassifier`](./sklink.tree#sklink.tree.RelationalDecisionTreeClassifier),
@@ -429,6 +514,11 @@ the branch that receives them ends with `or missing`.
 
 * [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a relational tree.
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
+
+sklink.inspection.export_dict : The complete description of a tree, a
+forest or a boosting model.
+sklink.inspection.export_json : The same description as JSON text.
+sklink.plotting.TreeDisplay : Draw the tree node by node.
 
 **Examples:**
 

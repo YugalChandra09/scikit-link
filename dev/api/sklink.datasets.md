@@ -33,6 +33,8 @@ with customers, their orders, the order items and the products. It loads
 without network access and without pandas. See `DESCR` in the result for
 the full description.
 
+**Guides:** [Quickstart](../getting-started/quickstart)
+
 **Parameters:**
 
 * **output** (('auto', 'pandas', 'polars', 'pyarrow', 'numpy')): Format of the tables and of `X`. `"auto"` is `"pandas"` when
@@ -62,6 +64,11 @@ Description of the dataset.
 **Raises:**
 
 * [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
+
+sklink.datasets.make_relational_classification : Synthetic classification
+problems of any size, with a known rule.
+sklink.datasets.make_relational_regression : Synthetic regression problems
+of any size, with a known target formula.
 
 **Examples:**
 
@@ -105,6 +112,8 @@ The database always has the same tables:
 
 Identifiers are `int64`. No table has a date column unless
 `with_time=True`.
+
+**Guides:** [Case study: scikit-learn toolbox](../case-studies/scikit-learn-toolbox)
 
 **Parameters:**
 
@@ -184,6 +193,10 @@ class 0.
 * [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `signal` is unknown, if `n_cutoffs > 1` without
   `with_time=True` or if a parameter is out of range.
 * [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
+
+sklink.datasets.make_relational_regression : The same tables with a
+numeric target.
+sklink.datasets.load_shop : A small, fixed example database.
 
 The rule is written as an aggregate followed by its threshold, such as
 `count(orders[amount > 100.0 & type == 'express']) >= 3`:
@@ -300,6 +313,10 @@ population as `make_relational_classification`.
 * [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `signal` is unknown, if `n_cutoffs > 1` without
   `with_time=True` or if a parameter is out of range.
 * [ImportError](https://docs.python.org/3/library/exceptions.html#ImportError): If `output` names a library that is not installed.
+
+sklink.datasets.make_relational_classification : The same tables with
+class labels.
+sklink.datasets.load_shop : A small, fixed example database.
 
 **Examples:**
 

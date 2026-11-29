@@ -70,6 +70,8 @@ or whose label reaches it, trains on the future: it is drawn in coral and
 counted, which is what happens with [`KFold`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.KFold.html)
 on temporal data.
 
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
+
 **Parameters:**
 
 * **cutoffs** (list of str): The distinct cutoffs, in increasing order, as ISO dates or datetimes.
@@ -307,6 +309,8 @@ the last class for two classes, the score of the predicted class for more,
 the predicted value for a regressor). The predicted class probabilities,
 the predicted value or the cluster close the figure.
 
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
+
 **Parameters:**
 
 * **explanation** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): One entry of [`sklink.inspection.explain`](./sklink.inspection#sklink.inspection.explain).
@@ -521,6 +525,8 @@ stronger the closer to the root the tree first asks the expression.
 A gradient boosting model is drawn the same way, its trees in the order
 they were fitted (one per class and iteration for more than two classes),
 with its test score by iteration.
+
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
 
 **Parameters:**
 
@@ -740,9 +746,12 @@ counts for the last table of its path and for its primitive, and shares
 its importance equally among the columns it reads. Columns of `X` count
 for the table `X`. Hovering a node in a notebook highlights its flows.
 
-Impurity-based importances favour expressions with many possible cuts.
+The impurity-based importances of a relational tree, forest or boosting
+model favour expressions with many possible cuts.
 [`sklearn.inspection.permutation_importance`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.permutation_importance.html) on held-out data is less
 biased.
+
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
 
 **Parameters:**
 
@@ -778,7 +787,7 @@ by primitive: count 100.0%
 
 **Functions:**
 
-* [**from_estimator**](#sklink.plotting.ImportanceDisplay.from_estimator): Draw the impurity-based importances of a fitted relational model.
+* [**from_estimator**](#sklink.plotting.ImportanceDisplay.from_estimator): Draw the importances of a fitted relational model.
 * [**save**](#sklink.plotting.ImportanceDisplay.save): Write the figure to a file chosen by its extension.
 * [**show**](#sklink.plotting.ImportanceDisplay.show): Show the figure where the code runs.
 * [**to_dict**](#sklink.plotting.ImportanceDisplay.to_dict): Return the data of the figure as a JSON-serializable dictionary.
@@ -801,23 +810,32 @@ expressions = [dict(e) for e in expressions]
 ### `sklink.plotting.ImportanceDisplay.from_estimator` {#sklink.plotting.ImportanceDisplay.from_estimator}
 
 ```python
-from_estimator(estimator: Any, *, normalize: bool = True, top: int = 10) -> ImportanceDisplay
+from_estimator(estimator: Any, *, normalize: bool = True, top: int = 10, importances: Any = None) -> ImportanceDisplay
 ```
 
-Draw the impurity-based importances of a fitted relational model.
+Draw the importances of a fitted relational model.
 
 **Parameters:**
 
-* **estimator** (relational tree, forest or boosting model): A fitted relational tree, forest or gradient boosting model, a
-  [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending with one, or a fitted
-  search whose `best_estimator_` is one. A detached model works.
+* **estimator** (relational model, featurizer or pipeline): What [`aggregate_importances`](./sklink.inspection#sklink.inspection.aggregate_importances) accepts: a
+  fitted relational tree, forest or gradient boosting model, a
+  [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending with one or holding a
+  `RelationalFeaturizer` in front of a scikit-learn model, a
+  fitted featurizer with `importances`, or a fitted search whose
+  `best_estimator_` is one of them. A detached model works.
 * **normalize** ([bool](https://docs.python.org/3/library/functions.html#bool)): Passed to [`aggregate_importances`](./sklink.inspection#sklink.inspection.aggregate_importances).
-  `True` starts from `expression_importances_`; `False` from
-  the mean decrease in impurity before normalization, which gives
-  other shares for a forest or a boosting model. The figure shows
-  shares of the total either way.
+  For a relational model, `True` starts from
+  `expression_importances_` and `False` from the mean decrease
+  in impurity before normalization, which gives other shares for a
+  forest or a boosting model. Pass `False` to draw importances
+  that can be negative, such as permutation importances. The figure
+  shows shares of the total of the positive importances either way
+  and leaves out the others.
 * **top** ([int](https://docs.python.org/3/library/functions.html#int)): Number of columns drawn; the others are drawn together as
   `other columns`.
+* **importances** (array-like of shape (n_columns,)): Passed to [`aggregate_importances`](./sklink.inspection#sklink.inspection.aggregate_importances): the
+  importance of each column that the model behind a featurizer
+  receives, or of each output column of a featurizer.
 
 **Returns:**
 
@@ -825,7 +843,11 @@ Draw the impurity-based importances of a fitted relational model.
 
 **Raises:**
 
-* [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is not a relational tree, forest or boosting model.
+* [TypeError](https://docs.python.org/3/library/exceptions.html#TypeError): If `estimator` is none of the above, or `importances` is
+  missing or not accepted, as in
+  [`aggregate_importances`](./sklink.inspection#sklink.inspection.aggregate_importances).
+* [ValueError](https://docs.python.org/3/library/exceptions.html#ValueError): If `importances` does not describe the columns, as in
+  [`aggregate_importances`](./sklink.inspection#sklink.inspection.aggregate_importances).
 * [NotFittedError](https://scikit-learn.org/stable/modules/generated/sklearn.exceptions.NotFittedError.html): If it is not fitted.
 
 ### `sklink.plotting.ImportanceDisplay.importances` {#sklink.plotting.ImportanceDisplay.importances}
@@ -962,6 +984,8 @@ training (and validation) loss. The callback keeps the last fit,
 so it can be shown again, saved or turned into a dictionary like any
 display. It never stops a fit, and an error while drawing is recorded
 in `record_["error"]` instead of failing the fit.
+
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
 
 **Parameters:**
 
@@ -1196,6 +1220,8 @@ its expressions read are drawn in eucalyptus.
 
 `Database` objects show this figure in notebooks.
 
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
+
 **Parameters:**
 
 * **schema** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): Output of [`sklink.Schema.to_dict`](./sklink#sklink.Schema.to_dict), or the `"schema"` of
@@ -1294,8 +1320,9 @@ Draw the database of a fitted model and what its expressions read.
 **Parameters:**
 
 * **estimator** (relational tree, forest or featurizer): A fitted estimator, a [`Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html) ending
-  with one, or a fitted search whose `best_estimator_` is one. A
-  detached model works, without row counts.
+  with one or holding one featurizer in front of a scikit-learn
+  model, or a fitted search whose `best_estimator_` is one of
+  them. A detached model works, without row counts.
 * **y** (array-like of shape (n_samples,) or None): Target used to summarize the classes or values. By default, a tree
   summarizes its training samples, a forest shows its classes (or
   that it is a regressor) and a featurizer shows no target.
@@ -1461,6 +1488,8 @@ the runner-up and the best question without a filter.
 The tree keeps the `record_candidates` best questions of each node
 (five by default for a tree, none for a forest). Grow it with a larger
 `record_candidates` to see more.
+
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
 
 **Parameters:**
 
@@ -1656,6 +1685,8 @@ path is drawn in coral.
 
 Create it with `from_estimator`, or from saved dictionaries with the
 constructor.
+
+**Guides:** [Plot schemas, trees and predictions](../tutorials/plotting)
 
 **Parameters:**
 

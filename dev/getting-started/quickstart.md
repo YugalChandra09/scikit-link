@@ -56,7 +56,7 @@ Keep the roles of these three objects separate when using your own data:
 * `shop.X` has **one row per sample**, that is, per prediction: here one row
   per customer, with the key `customer_id`. It is the table you would pass to
   any scikit-learn model. The table whose rows you predict for, `customers`,
-  is the **entity**.
+  is the **entity table**, and `entity="customers"` names it.
 * `shop.y` holds one label for each row of `shop.X`, in the same order. The
   first three customers shown above all have label `1`.
 
@@ -84,13 +84,16 @@ print(featurizer.get_feature_names_out()[:6])
 The result has one row per customer and one column per feature. `region` and
 `segment` are columns of the `customers` table itself, used as they are. For example,
 `count(orders[type == 'express'])` counts just that customer's express orders.
-A customer who places another order still occupies a single row.
+However many orders a customer has, they keep exactly one row: their orders
+are summarized into these columns.
 
 ## 3. Use it in a pipeline
 
-Pass the original `shop.X` to cross-validation. The pipeline fits the featurizer
-on the training customers in each fold and applies the fitted transformation
-to the held-out customers. The matrix we printed above was for inspection.
+Pass the original `shop.X` to cross-validation, not the `features` matrix
+from step 2. The featurizer learns things during `fit`, such as which order
+types exist. If it learns them from all customers, the test folds help shape
+the features and the score is too optimistic. Inside a pipeline, each fold
+fits the featurizer on its training customers only.
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier

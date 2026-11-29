@@ -17,7 +17,7 @@ related records.** For a first run with bundled data, use the
 [Describe your database](./describe-your-database) first. You will define
 which key identifies each row and check that child records point to a parent.
 Then [turn your own tables into `X` and `y`](./your-own-data): one row per
-prediction, a cutoff date when it applies, and a label computed from what
+prediction, a cutoff date (the date each prediction is made) when it applies, and a label computed from what
 happens next. Then choose the example that matches your model.
 
 | If you want to… | Start here |
@@ -41,6 +41,13 @@ happens next. Then choose the example that matches your model.
 [Save and deploy](./save-and-deploy) explains how to store the fitted model
 and attach a compatible database for prediction. If you need an aggregation
 outside the built-in set, [write a custom primitive](./custom-primitives).
+
+## Put it together {#case-studies}
+
+The [case studies](../case-studies/) solve complete problems: churn from
+usage and support tickets, a cost-based decision with scikit-learn's
+ensembles and threshold tuning, forecasts with calibrated intervals, and
+segments and anomalies without labels.
 
 For a short, self-contained answer to a particular task, browse the
 [cookbook](../cookbook/).

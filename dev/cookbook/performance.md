@@ -107,9 +107,13 @@ the model. Compare the scores before and after on the same folds, as in
 | `max_bins` | `255` | `64` | Thresholds between the quantiles it keeps |
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |
 | `max_features` (forests) | `"sqrt"` | A smaller fraction | Candidates scored at each node |
+| `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
 
 `max_relationship_depth` and `max_conditions` usually matter most, because
-each extra hop or condition multiplies the number of candidates.
+each extra hop or condition multiplies the number of candidates. On large
+data, `max_search_samples` matters most: the condition search then costs the
+same at any number of samples, and on RelBench H\&M with 50 000 samples gradient
+boosting fits 6 times faster with it than with `None`, at the same accuracy.
 
 ## Predict on large tables with bounded memory {#memory}
 

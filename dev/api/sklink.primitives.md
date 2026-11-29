@@ -72,6 +72,8 @@ Primitive(name: str, input_types: frozenset[str], output_type: str, empty_value:
 
 Description of an aggregation primitive.
 
+**Guides:** [Custom primitives](../tutorials/custom-primitives)
+
 **Parameters:**
 
 * **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Lowercase identifier used in canonical names.
@@ -215,6 +217,8 @@ register_primitive(primitive: Primitive, *, backends: Mapping[str, Kernel], over
 ```
 
 Register a primitive and its implementation per backend.
+
+**Guides:** [Custom primitives](../tutorials/custom-primitives)
 
 **Parameters:**
 

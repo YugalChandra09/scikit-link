@@ -83,7 +83,9 @@ orders {'order_id': 'id', 'customer_id': 'id', 'type': 'categorical', 'amount': 
 
 `describe()` reports how the library will treat each column. It inferred
 `zip_code` as `numeric` from its integers. Those integers identify places, so
-give the column a categorical type before building features.
+give the column a categorical type before building features. The section
+[Fix types and exclude columns](#fix-types-and-exclude-columns) below shows
+how.
 
 ## Check the relationships
 
@@ -143,7 +145,14 @@ print(db.describe()["tables"]["customers"]["columns"])
 ```
 
 The semantic types are `numeric`, `categorical`, `boolean`, `datetime`, `text`
-and `id`. Keys are always `id` and are never aggregated as numbers.
+and `id`. Keys are always `id` and are never aggregated as numbers. Free text,
+such as reviews or descriptions, is inferred as `text` and feeds no feature: a
+string column whose values average 30 characters or more and are nearly all
+distinct (at least 100 distinct values and 90% of the present ones), where each
+value would be a category of about one row.
+Declare such a column `categorical` in `column_types` to aggregate it anyway,
+and declare the type of any column near those limits, so that a model fitted on
+one snapshot of the data can be used on the next.
 
 ## Orphan rows
 

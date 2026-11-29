@@ -2,7 +2,7 @@
 
 > Machine learning on multiple related tables, with the scikit-learn API.
 
-scikit-link (import sklink) is an open-source Python library, MIT licensed, for machine learning when the data is in several tables linked by keys, such as customers, orders and products. It follows the scikit-learn API: RelationalFeaturizer turns related tables into columns for any estimator, and RelationalDecisionTreeClassifier/Regressor, RelationalRandomForestClassifier/Regressor and RelationalGradientBoostingClassifier/Regressor learn aggregates and conditions on the related rows while they fit, such as count(orders[type == "express"]). RelationalKMeans and RelationalClusteringTree group entities without labels, and RelationalIsolationForest finds unusual ones. Per-sample cutoff dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation. Install with pip install scikit-link. Source: https://github.com/rodrigo-arenas/scikit-link
+scikit-link (import sklink) is an open-source Python library, MIT licensed, for machine learning when the data is in several tables linked by keys, such as customers, orders and products. It follows the scikit-learn API: RelationalFeaturizer turns related tables into columns for any estimator, and RelationalDecisionTreeClassifier/Regressor, RelationalRandomForestClassifier/Regressor and RelationalGradientBoostingClassifier/Regressor learn aggregates and conditions on the related rows while they fit, such as count(orders[type == "express"]). RelationalKMeans and RelationalClusteringTree group entities without labels, and RelationalIsolationForest finds unusual ones. TransformedTablesEstimator fits scikit-learn transformers, such as TfidfVectorizer, on the related tables. sklink.inspection explains models by table and expression, and per sample. Per-sample cutoff dates and TemporalCutoffSplit prevent leakage from future rows. It runs on CPU with NumPy, without a GPU or a database server, and is an alternative to Featuretools deep feature synthesis that fits inside cross-validation. Install with pip install scikit-link. Source: https://github.com/rodrigo-arenas/scikit-link
 
 ## Pages
 
@@ -22,8 +22,8 @@ scikit-link (import sklink) is an open-source Python library, MIT licensed, for 
 - [Relational decision trees in Python](/dev/tutorials/relational-decision-trees.md): Fit relational decision trees that learn conditions on related tables: choose split conditions, handle missing values and read the fitted rules.
 - [Relational random forests in Python](/dev/tutorials/relational-random-forests.md): Relational random forests for classification and regression: out-of-bag score, max_features, parallel training and grouped feature importances.
 - [Relational gradient boosting in Python](/dev/tutorials/relational-gradient-boosting.md): Gradient boosting of relational decision trees: learning rate, early stopping, staged predictions and quantile regression on related tables.
-- [Cluster entities with related tables in Python](/dev/tutorials/clustering.md): Unsupervised segmentation of customers by their orders: relational k-means and clustering trees whose clusters read as rules on the related tables.
-- [Find unusual entities in related tables with Python](/dev/tutorials/anomaly-detection.md): Anomaly detection on multi-table data: a relational isolation forest flags customers whose orders look unlike anyone else's.
+- [Cluster entities with related tables in Python](/dev/tutorials/clustering.md): Unsupervised segmentation of entities by their related rows, such as customers by their orders: relational k-means and clustering trees that read as rules.
+- [Find unusual entities in related tables with Python](/dev/tutorials/anomaly-detection.md): Anomaly detection on multi-table data: a relational isolation forest flags entities, such as customers, whose related rows look unlike anyone else's.
 
 ### Evaluate and interpret
 
@@ -37,6 +37,14 @@ scikit-link (import sklink) is an open-source Python library, MIT licensed, for 
 - [Save, load and deploy relational models](/dev/tutorials/save-and-deploy.md): Save a fitted relational model without its database rows, then load it with pickle and attach the tables used for prediction.
 - [Custom primitives and expressions](/dev/tutorials/custom-primitives.md): Extend scikit-link with your own aggregation primitive, written as a NumPy kernel, and read, build and validate expressions from their canonical names.
 
+### Case studies
+
+- [Case studies](/dev/case-studies.md): End-to-end scikit-link projects on related tables: churn prediction, scikit-learn ensembles and thresholds, forecasts with intervals, segments and anomalies.
+- [Case study: predict churn from usage and support tickets](/dev/case-studies/subscription-churn.md): An end-to-end churn model on related tables: build the database, label each account at monthly cutoffs, compare models by date, explain one account and deploy.
+- [Case study: relational models with scikit-learn tools](/dev/case-studies/scikit-learn-toolbox.md): Blend relational boosting and a featurizer pipeline in a VotingClassifier, then pick the threshold that minimizes business cost with TunedThresholdClassifierCV.
+- [Case study: machine condition forecasts with intervals](/dev/case-studies/machine-condition-intervals.md): Quantile relational gradient boosting on sensor readings and repair logs: forecast next month's vibration with an interval, then calibrate its coverage.
+- [Case study: segment accounts and flag anomalies](/dev/case-studies/segment-and-flag-accounts.md): Unsupervised learning on transactions and merchants: a clustering tree whose segments read as rules, k-means for comparison, and an isolation forest for review.
+
 ### Cookbook
 
 - [Cookbook: short recipes for related tables](/dev/cookbook.md): Short, runnable scikit-link recipes for loading relational data, building pipelines, evaluating and tuning models and interpreting what they learned.
@@ -49,12 +57,17 @@ scikit-link (import sklink) is an open-source Python library, MIT licensed, for 
 
 ### Guides
 
+- [Tune relational models: where to start](/dev/guides/tuning.md): How to tune scikit-link's trees, forests, gradient boosting and featurizer: which parameters matter first, search budgets, splitters and recipes by situation.
+- [Tune relational trees and forests](/dev/guides/tune-trees-and-forests.md): The effect of each parameter of scikit-link's relational decision trees and random forests, measured on executed examples, with search ranges to start from.
+- [Tune relational gradient boosting](/dev/guides/tune-gradient-boosting.md): How learning rate, number of trees, depth, subsampling, L2 regularization and early stopping change scikit-link's relational gradient boosting.
+- [Use scikit-link with scikit-learn](/dev/guides/scikit-learn.md): Use scikit-link models in scikit-learn pipelines, searches and meta-estimators, and fit scikit-learn transformers such as TF-IDF on the related tables.
 - [Migrate from Featuretools to scikit-link](/dev/guides/migrate-from-featuretools.md): Move Featuretools code to scikit-link: EntitySet to Database, dfs to RelationalFeaturizer, where primitives, cutoff times, windows and saved features.
 
 ### API reference
 
 - [API reference](/dev/api.md): Every public class and function of scikit-link, grouped by what you use it for, with links to the reference generated from docstrings.
 - [sklink.cluster](/dev/api/sklink.cluster.md): API reference of sklink.cluster. Clustering of the entities of a multi-table database.
+- [sklink.compose](/dev/api/sklink.compose.md): API reference of sklink.compose. Combine relational estimators with scikit-learn transformers of tables.
 - [sklink.database](/dev/api/sklink.database.md): API reference of sklink.database. Relational databases: tables, keys, relationships and their schema.
 - [sklink.datasets](/dev/api/sklink.datasets.md): API reference of sklink.datasets. Synthetic relational datasets and a small bundled example database.
 - [sklink.engine](/dev/api/sklink.engine.md): API reference of sklink.engine. Evaluation of expressions on a database: the only layer that reads data.

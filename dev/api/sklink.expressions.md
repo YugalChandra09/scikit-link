@@ -723,6 +723,8 @@ parse(name: str, schema: Schema, *, entity: str) -> Expression
 
 Read an expression from its canonical name.
 
+**Guides:** [Custom primitives and expressions](../tutorials/custom-primitives)
+
 **Parameters:**
 
 * **name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Canonical name, such as `"count(orders[type == 'express'])"`.

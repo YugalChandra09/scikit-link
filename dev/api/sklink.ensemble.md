@@ -22,7 +22,7 @@ Ensembles of relational models: forests, gradient boosting, isolation forests.
 ## `sklink.ensemble.RelationalGradientBoostingClassifier` {#sklink.ensemble.RelationalGradientBoostingClassifier}
 
 ```python
-RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['log_loss'] = 'log_loss', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [ClassifierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassifierMixin.html), BaseRelationalGradientBoosting
@@ -40,6 +40,8 @@ conditions, such as `count(orders[amount > 100]) > 2`. Candidate
 expressions are evaluated and binned once for the whole fit and shared by
 all trees. With `database=None` it is a standard gradient boosting
 classifier on the columns of `X`.
+
+**Guides:** [Relational gradient boosting](../tutorials/relational-gradient-boosting), [Tune gradient boosting](../guides/tune-gradient-boosting), [Case study: churn end to end](../case-studies/subscription-churn)
 
 **Parameters:**
 
@@ -87,10 +89,11 @@ classifier on the columns of `X`.
   iterations. `None` fits `n_estimators` iterations on all rows.
 * **tol** ([float](https://docs.python.org/3/library/functions.html#float)): Minimum improvement of the validation loss for early stopping.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read and that are aggregated without
-  conditions, such as `mean(orders.order_items.products.price)` (see
-  the tree).
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path,
+  not counted by `max_relationship_depth`) from the rows a path aggregates
+  to the columns its conditions read and that are aggregated without
+  conditions, such as `mean(orders.order_items.products.price)` (see the
+  tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -106,6 +109,14 @@ classifier on the columns of `X`.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. Lower values fit faster on large data;
+  `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -374,6 +385,12 @@ max_lookup_depth = max_lookup_depth
 max_relationship_depth = max_relationship_depth
 ```
 
+### `sklink.ensemble.RelationalGradientBoostingClassifier.max_search_samples` {#sklink.ensemble.RelationalGradientBoostingClassifier.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.ensemble.RelationalGradientBoostingClassifier.min_impurity_decrease` {#sklink.ensemble.RelationalGradientBoostingClassifier.min_impurity_decrease}
 
 ```python
@@ -563,7 +580,7 @@ verbose = verbose
 ## `sklink.ensemble.RelationalGradientBoostingRegressor` {#sklink.ensemble.RelationalGradientBoostingRegressor}
 
 ```python
-RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalGradientBoostingRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, loss: Literal['squared_error', 'absolute_error', 'huber', 'quantile'] = 'squared_error', learning_rate: float = 0.1, n_estimators: int = 100, subsample: float = 1.0, criterion: Literal['newton', 'squared_error'] = 'newton', min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_depth: int | None = 3, min_impurity_decrease: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, l2_regularization: float = 0.0, alpha: float = 0.9, validation_fraction: float = 0.1, n_iter_no_change: int | None = None, tol: float = 0.0001, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 2.0, max_search_samples: int | None = 2000, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [RegressorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.RegressorMixin.html), BaseRelationalGradientBoosting
@@ -580,6 +597,8 @@ optionally under learned conditions. Candidate expressions are evaluated
 and binned once for the whole fit and shared by all trees. With
 `database=None` it is a standard gradient boosting regressor on the
 columns of `X`.
+
+**Guides:** [Relational gradient boosting](../tutorials/relational-gradient-boosting), [Tune gradient boosting](../guides/tune-gradient-boosting), [Case study: forecasts with intervals](../case-studies/machine-condition-intervals)
 
 **Parameters:**
 
@@ -624,10 +643,11 @@ columns of `X`.
   iterations. `None` fits `n_estimators` iterations on all rows.
 * **tol** ([float](https://docs.python.org/3/library/functions.html#float)): Minimum improvement of the validation loss for early stopping.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read and that are aggregated without
-  conditions, such as `mean(orders.order_items.products.price)` (see
-  the tree).
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path,
+  not counted by `max_relationship_depth`) from the rows a path aggregates
+  to the columns its conditions read and that are aggregated without
+  conditions, such as `mean(orders.order_items.products.price)` (see the
+  tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -643,6 +663,14 @@ columns of `X`.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. Lower values fit faster on large data;
+  `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement.
 * **max_categories** ([int](https://docs.python.org/3/library/functions.html#int)): Most frequent categories tried in `==` conditions. A categorical
@@ -867,6 +895,12 @@ max_lookup_depth = max_lookup_depth
 max_relationship_depth = max_relationship_depth
 ```
 
+### `sklink.ensemble.RelationalGradientBoostingRegressor.max_search_samples` {#sklink.ensemble.RelationalGradientBoostingRegressor.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.ensemble.RelationalGradientBoostingRegressor.min_impurity_decrease` {#sklink.ensemble.RelationalGradientBoostingRegressor.min_impurity_decrease}
 
 ```python
@@ -1010,6 +1044,8 @@ random splits. A sample that few splits isolate, such as a customer with
 many more orders, or much larger ones, than the others, is an outlier.
 With `database=None` it is an isolation forest on the columns of `X`.
 
+**Guides:** [Find unusual entities](../tutorials/anomaly-detection), [Case study: segments and anomalies](../case-studies/segment-and-flag-accounts)
+
 **Parameters:**
 
 * **database** ([Database](./sklink.database#sklink.database.Database)): Related tables. `None` uses the columns of `X` alone.
@@ -1028,9 +1064,10 @@ With `database=None` it is an isolation forest on the columns of `X`.
 * **bootstrap** ([bool](https://docs.python.org/3/library/functions.html#bool)): Draw the samples of each tree with replacement.
 * **n\_jobs** ([int](https://docs.python.org/3/library/functions.html#int)): Trees grown in parallel (see [`sklearn.ensemble.IsolationForest`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.IsolationForest.html)).
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationships followed from the entity table.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows of a path to the
-  columns that its category conditions read and that are aggregated
-  like the columns of the path's last table, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path,
+  not counted by `max_relationship_depth`) from the rows of a path to the
+  columns that its category conditions read and that are aggregated like the
+  columns of the path's last table, such as
   `mean(orders.order_items.products.price)` (see the featurizer).
 * **primitives** ("default" or list of str): Aggregations to apply. `"default"` picks them from each column's type.
 * **conditional** ([bool](https://docs.python.org/3/library/functions.html#bool)): Also aggregate numeric columns over the rows of each frequent
@@ -1297,7 +1334,7 @@ windows = windows
 ## `sklink.ensemble.RelationalRandomForestClassifier` {#sklink.ensemble.RelationalRandomForestClassifier}
 
 ```python
-RelationalRandomForestClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, criterion: Literal['gini', 'entropy', 'log_loss'] = 'gini', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = 'sqrt', max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, bootstrap: bool = True, max_samples: int | float | None = None, oob_score: bool | Callable[..., float] = False, class_weight: dict[Any, float] | Literal['balanced', 'balanced_subsample'] | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', n_jobs: int | None = None, random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalRandomForestClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, criterion: Literal['gini', 'entropy', 'log_loss'] = 'gini', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = 'sqrt', max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, bootstrap: bool = True, max_samples: int | float | None = None, oob_score: bool | Callable[..., float] = False, class_weight: dict[Any, float] | Literal['balanced', 'balanced_subsample'] | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_search_samples: int | None = None, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', n_jobs: int | None = None, random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [ClassifierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassifierMixin.html), BaseRelationalForest
@@ -1309,6 +1346,8 @@ grown on a bootstrap sample of the rows of `X`; the forest averages
 their class probabilities. Candidate expressions are evaluated and binned
 once for the whole forest and shared by all trees. With `database=None`
 it is a standard random forest on the columns of `X`.
+
+**Guides:** [Relational random forests](../tutorials/relational-random-forests), [Tune trees and forests](../guides/tune-trees-and-forests)
 
 **Parameters:**
 
@@ -1339,16 +1378,14 @@ it is a standard random forest on the columns of `X`.
 * **class_weight** (([dict](https://docs.python.org/3/library/stdtypes.html#dict), balanced, balanced_subsample or None)): Weights of the classes; `"balanced_subsample"` recomputes them for
   each bootstrap sample.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path)
+  from the rows a path aggregates to the columns its conditions read, such as
   `proportion(orders.order_items[products.category == 'toys'])`. These
-  lookups start where `max_relationship_depth` stops and do not count
-  as hops of it. The columns of the looked-up tables are also
-  aggregated without conditions, such as
-  `mean(orders.order_items.products.price)`. `0` keeps conditions
-  and aggregates on the last table of the path. A numeric column of a
-  looked-up table gets `max(2, max_condition_bins // 4)` candidate
-  cuts.
+  lookups start where `max_relationship_depth` stops and do not count as
+  hops of it. The columns of the looked-up tables are also aggregated without
+  conditions, such as `mean(orders.order_items.products.price)`. `0` keeps
+  conditions and aggregates on the last table of the path. A numeric column of
+  a looked-up table gets `max(2, max_condition_bins // 4)` candidate cuts.
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -1364,6 +1401,13 @@ it is a standard random forest on the columns of `X`.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
@@ -1403,6 +1447,13 @@ it is a standard random forest on the columns of `X`.
 * **visibility\_** (Visibility): Visibility rules used during fit.
 * **n\_features_in\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of columns of `X`.
 * **feature_names_in\_** (ndarray of shape (n_features_in\_,)): Column names of `X` when it has them.
+
+sklink.ensemble.RelationalRandomForestRegressor : The same forest for a
+numeric target.
+sklink.tree.RelationalDecisionTreeClassifier : The tree grown on each
+bootstrap sample.
+sklink.ensemble.RelationalGradientBoostingClassifier : Shallow trees fitted
+in sequence, each to the errors of the previous ones.
 
 With scikit-learn 1.9 or later the forest supports scikit-learn's
 experimental callbacks: set them with `set_callbacks`, for example
@@ -1602,6 +1653,12 @@ max_relationship_depth = max_relationship_depth
 max_samples = max_samples
 ```
 
+### `sklink.ensemble.RelationalRandomForestClassifier.max_search_samples` {#sklink.ensemble.RelationalRandomForestClassifier.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.ensemble.RelationalRandomForestClassifier.min_impurity_decrease` {#sklink.ensemble.RelationalRandomForestClassifier.min_impurity_decrease}
 
 ```python
@@ -1731,7 +1788,7 @@ verbose = verbose
 ## `sklink.ensemble.RelationalRandomForestRegressor` {#sklink.ensemble.RelationalRandomForestRegressor}
 
 ```python
-RelationalRandomForestRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, criterion: Literal['squared_error'] = 'squared_error', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = 1.0, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, bootstrap: bool = True, max_samples: int | float | None = None, oob_score: bool | Callable[..., float] = False, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', n_jobs: int | None = None, random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
+RelationalRandomForestRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, criterion: Literal['squared_error'] = 'squared_error', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = 1.0, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, bootstrap: bool = True, max_samples: int | float | None = None, oob_score: bool | Callable[..., float] = False, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_search_samples: int | None = None, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 0, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', n_jobs: int | None = None, random_state: int | np.random.RandomState | None = None, verbose: int = 0) -> None
 ```
 
 Bases: [RegressorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.RegressorMixin.html), BaseRelationalForest
@@ -1741,6 +1798,8 @@ Random forest of relational decision tree regressors.
 Same parameters as `RelationalRandomForestClassifier` without
 `class_weight`; `criterion` is `"squared_error"` and `max_features`
 defaults to `1.0`, as in scikit-learn.
+
+**Guides:** [Relational random forests](../tutorials/relational-random-forests), [Tune trees and forests](../guides/tune-trees-and-forests)
 
 **Parameters:**
 
@@ -1769,16 +1828,14 @@ defaults to `1.0`, as in scikit-learn.
 * **oob_score** ([bool](https://docs.python.org/3/library/functions.html#bool) or [callable](https://docs.python.org/3/library/functions.html#callable)): Score the forest (R², or the given score) on the rows each tree did
   not draw.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path)
+  from the rows a path aggregates to the columns its conditions read, such as
   `proportion(orders.order_items[products.category == 'toys'])`. These
-  lookups start where `max_relationship_depth` stops and do not count
-  as hops of it. The columns of the looked-up tables are also
-  aggregated without conditions, such as
-  `mean(orders.order_items.products.price)`. `0` keeps conditions
-  and aggregates on the last table of the path. A numeric column of a
-  looked-up table gets `max(2, max_condition_bins // 4)` candidate
-  cuts.
+  lookups start where `max_relationship_depth` stops and do not count as
+  hops of it. The columns of the looked-up tables are also aggregated without
+  conditions, such as `mean(orders.order_items.products.price)`. `0` keeps
+  conditions and aggregates on the last table of the path. A numeric column of
+  a looked-up table gets `max(2, max_condition_bins // 4)` candidate cuts.
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -1794,6 +1851,13 @@ defaults to `1.0`, as in scikit-learn.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
@@ -1832,8 +1896,28 @@ defaults to `1.0`, as in scikit-learn.
 * **n\_features_in\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of columns of `X`.
 * **feature_names_in\_** (ndarray of shape (n_features_in\_,)): Column names of `X` when it has them.
 
+sklink.ensemble.RelationalRandomForestClassifier : The same forest for
+class labels.
+sklink.tree.RelationalDecisionTreeRegressor : The tree grown on each
+bootstrap sample.
+sklink.ensemble.RelationalGradientBoostingRegressor : Shallow trees fitted
+in sequence, each to the errors of the previous ones.
+
 With scikit-learn 1.9 or later, `set_callbacks` follows the fit tree by
 tree, as described for `RelationalRandomForestClassifier`.
+
+**Examples:**
+
+```pycon
+>>> from sklink.datasets import make_relational_regression
+>>> from sklink.ensemble import RelationalRandomForestRegressor
+>>> db, X, y = make_relational_regression(300, output="numpy", random_state=0)
+>>> forest = RelationalRandomForestRegressor(
+...     db, entity="customers", key=0, n_estimators=10, random_state=0
+... ).fit(X, y)
+>>> forest.predict(X).shape
+(300,)
+```
 
 **Functions:**
 
@@ -1989,6 +2073,12 @@ max_relationship_depth = max_relationship_depth
 
 ```python
 max_samples = max_samples
+```
+
+### `sklink.ensemble.RelationalRandomForestRegressor.max_search_samples` {#sklink.ensemble.RelationalRandomForestRegressor.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
 ```
 
 ### `sklink.ensemble.RelationalRandomForestRegressor.min_impurity_decrease` {#sklink.ensemble.RelationalRandomForestRegressor.min_impurity_decrease}

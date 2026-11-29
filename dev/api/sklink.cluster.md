@@ -41,6 +41,8 @@ grows best-first until it has `n_clusters` leaves; each leaf is a
 cluster, and the path from the root reads as its definition. With
 `database=None` it splits on the columns of `X` alone.
 
+**Guides:** [Cluster entities](../tutorials/clustering), [Case study: segments and anomalies](../case-studies/segment-and-flag-accounts)
+
 **Parameters:**
 
 * **database** ([Database](./sklink.database#sklink.database.Database)): Related tables. `None` clusters the columns of `X` alone.
@@ -63,11 +65,12 @@ cluster, and the path from the root reads as its definition. With
   keeps every standardized feature.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path, in the questions and in
   the features that describe the samples.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read and that are aggregated like the
-  columns of the path's last table, such as
-  `mean(orders.order_items.products.price)`, in the questions and in
-  the features that describe the samples (see the tree).
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path,
+  not counted by `max_relationship_depth`) from the rows a path aggregates
+  to the columns its conditions read and that are aggregated like the columns
+  of the path's last table, such as
+  `mean(orders.order_items.products.price)`, in the questions and in the
+  features that describe the samples (see the tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates, in the questions and in
   the features that describe the samples.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. The default is 1,
@@ -335,6 +338,12 @@ max_lookup_depth = max_lookup_depth
 max_relationship_depth = max_relationship_depth
 ```
 
+### `sklink.cluster.RelationalClusteringTree.max_search_samples` {#sklink.cluster.RelationalClusteringTree.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.cluster.RelationalClusteringTree.min_impurity_decrease` {#sklink.cluster.RelationalClusteringTree.min_impurity_decrease}
 
 ```python
@@ -439,6 +448,8 @@ projected on their principal components, and clustered with
 then a flat clustering algorithm runs on them. With `database=None` it
 is k-means on the standardized columns of `X`.
 
+**Guides:** [Cluster entities](../tutorials/clustering)
+
 **Parameters:**
 
 * **database** ([Database](./sklink.database#sklink.database.Database)): Related tables. `None` clusters the columns of `X` alone.
@@ -459,9 +470,10 @@ is k-means on the standardized columns of `X`.
   standardized features and of samples of positive weight. `None`
   keeps every standardized feature.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationships followed from the entity table.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows of a path to the
-  columns that its category conditions read and that are aggregated
-  like the columns of the path's last table, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path,
+  not counted by `max_relationship_depth`) from the rows of a path to the
+  columns that its category conditions read and that are aggregated like the
+  columns of the path's last table, such as
   `mean(orders.order_items.products.price)` (see the featurizer).
 * **primitives** ("default" or list of str): Aggregations to apply. `"default"` picks them from each column's type.
 * **conditional** ([bool](https://docs.python.org/3/library/functions.html#bool)): Also aggregate numeric columns over the rows of each frequent

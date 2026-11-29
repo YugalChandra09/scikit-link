@@ -62,6 +62,14 @@ Group entities by their related rows, without labels.
 | [`RelationalClusteringTree`](./sklink.cluster#sklink.cluster.RelationalClusteringTree) | `sklink.cluster` | Clustering tree: clusters of entities defined by relational questions. |
 | [`RelationalKMeans`](./sklink.cluster#sklink.cluster.RelationalKMeans) | `sklink.cluster` | K-means clustering of the entities of a multi-table database. |
 
+## Composition
+
+Fit scikit-learn transformers on the tables of a database.
+
+| Object | Module | Summary |
+| --- | --- | --- |
+| [`TransformedTablesEstimator`](./sklink.compose#sklink.compose.TransformedTablesEstimator) | `sklink.compose` | Fit scikit-learn transformers on tables of the database, then an estimator. |
+
 ## Evaluation
 
 Validation for temporal data.
@@ -76,7 +84,7 @@ Read, explain and export fitted models.
 
 | Object | Module | Summary |
 | --- | --- | --- |
-| [`aggregate_importances()`](./sklink.inspection#sklink.inspection.aggregate_importances) | `sklink.inspection` | Group the impurity-based importances of a tree, forest or boosting model. |
+| [`aggregate_importances()`](./sklink.inspection#sklink.inspection.aggregate_importances) | `sklink.inspection` | Group the importances of a relational model by table, column or primitive. |
 | [`describe_expressions()`](./sklink.inspection#sklink.inspection.describe_expressions) | `sklink.inspection` | List what each expression of a fitted model reads from the database. |
 | [`explain()`](./sklink.inspection#sklink.inspection.explain) | `sklink.inspection` | Explain the predictions of a relational tree or ensemble for some samples. |
 | [`export_dict()`](./sklink.inspection#sklink.inspection.export_dict) | `sklink.inspection` | Describe a fitted relational tree, forest or boosting model with JSON types. |

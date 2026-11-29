@@ -262,6 +262,7 @@ for each tree. Choose between them, and tune their parameters, with
 | `alpha` | `0.9` | Quantile of `"quantile"`, and where `"huber"` turns linear (regressor) |
 | `max_conditions` | `2` | Conditions learned inside an aggregate (0, 1 or 2) |
 | `condition_penalty` | `2.0` | Gain each learned condition must pay, against conditions that only fit noise; `0` turns it off |
+| `max_search_samples` | `2000` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; lower fits faster on large data, `None` searches on all |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
 | `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
 

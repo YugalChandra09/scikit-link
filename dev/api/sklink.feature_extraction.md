@@ -37,6 +37,8 @@ Time is optional: without `time` every related row is used; with
 `time`, rows of tables with a time column are used only if they happened
 before the sample's cutoff.
 
+**Guides:** [Relational features](../tutorials/relational-features), [Use with scikit-learn](../guides/scikit-learn)
+
 **Parameters:**
 
 * **database** ([Database](./sklink.database#sklink.database.Database) or None): Relational data. `None` makes the transformer return `X` unchanged
@@ -46,17 +48,16 @@ before the sample's cutoff.
   uses the columns named like the entity's primary key.
 * **time** ([str](https://docs.python.org/3/library/stdtypes.html#str) or [int](https://docs.python.org/3/library/functions.html#int)): Column of `X` with the cutoff of each sample. `None` is static mode.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationships followed from the entity table.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows of a path to the
-  columns that its category conditions read, such as
-  `count(orders.order_items[products.category == 'toys'])`, and that
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path)
+  from the rows of a path to the columns that its category conditions read,
+  such as `count(orders.order_items[products.category == 'toys'])`, and that
   are aggregated like the columns of the path's last table, such as
-  `mean(orders.order_items.products.price)`. These
-  lookups reach one row per row and do not count towards
-  `max_relationship_depth`. They continue only the paths of exactly
-  `max_relationship_depth` hops, since shorter paths already reach
-  those tables, and never reach the entity table unless
-  `allow_reverse_paths=True`. `0` keeps conditions on the last table
-  of the path.
+  `mean(orders.order_items.products.price)`. These lookups reach one row per
+  row and do not count towards `max_relationship_depth`. They continue only
+  the paths of exactly `max_relationship_depth` hops, since shorter paths
+  already reach those tables, and never reach the entity table unless
+  `allow_reverse_paths=True`. `0` keeps conditions on the last table of
+  the path.
 * **primitives** ("default" or list of str): Aggregations to apply. `"default"` picks them from each column's type;
   in temporal mode, numeric columns of tables with a time column also get
   `last` (the latest non-missing value among the rows visible at the
@@ -97,6 +98,13 @@ before the sample's cutoff.
 * **n\_features_in\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of columns of `X`.
 * **feature_names_in\_** (ndarray of str): Column names of `X`, when it has them.
 * **n\_features_out\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of output columns.
+
+sklink.tree.RelationalDecisionTreeClassifier : A tree that learns its
+questions about the related tables, conditions included, while it
+grows.
+sklink.tree.RelationalDecisionTreeRegressor : The same tree for a numeric
+target.
+sklink.inspection.describe_expressions : What each output column reads.
 
 **Examples:**
 

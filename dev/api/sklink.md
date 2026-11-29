@@ -14,6 +14,7 @@ Relational machine learning on multi-table data, compatible with scikit-learn.
 **Modules:**
 
 * [**cluster**](./sklink.cluster#sklink.cluster): Clustering of the entities of a multi-table database.
+* [**compose**](./sklink.compose#sklink.compose): Combine relational estimators with scikit-learn transformers of tables.
 * [**database**](./sklink.database#sklink.database): Relational databases: tables, keys, relationships and their schema.
 * [**datasets**](./sklink.datasets#sklink.datasets): Synthetic relational datasets and a small bundled example database.
 * [**engine**](./sklink.engine#sklink.engine): Evaluation of expressions on a database: the only layer that reads data.
@@ -60,6 +61,8 @@ copied: [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated
 Time is optional. Declare `time_columns` only when rows become available at
 a given time and the estimator receives a cutoff (`time=`).
 
+**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data)
+
 **Parameters:**
 
 * **tables** (mapping of str to table): Each table is a pandas, Polars or PyArrow table, a mapping of column name
@@ -74,6 +77,14 @@ a given time and the estimator receives a cutoff (`time=`).
   beyond `2**53` in absolute value raises unless it is declared here,
   as `"id"` or `"categorical"` to keep it exact, or as `"numeric"`
   to accept rounding to the nearest `float64`.
+  Strings that average 30 characters or more and are nearly all distinct (at least
+  100 distinct values and 90% of the present ones), such as reviews or
+  descriptions, are inferred as `"text"` and feed no feature; declare them
+  `"categorical"` to aggregate them as categories, or declare the type of a
+  column near those limits so that every snapshot of the data reads it the same
+  way. Columns of a categorical type (pandas `Categorical`, Polars
+  `Categorical` or `Enum`, Arrow dictionaries, also in Parquet files when
+  PyArrow is installed) stay categorical.
 * **exclude** (mapping of str to sequence of str): Columns that must never feed a feature.
 * **orphans** ((error, warn, ignore)): What to do with non-null foreign keys that have no parent row:
   raise [`IntegrityError`](./sklink.exceptions#sklink.exceptions.IntegrityError), emit a
@@ -91,6 +102,12 @@ a given time and the estimator receives a cutoff (`time=`).
 * [**schema**](#sklink.Database.schema) ([Schema](./sklink.database#sklink.database.Schema)): Data-free description of tables, keys and relationships.
 * [**table_names**](#sklink.Database.table_names) (tuple of str): Names of the tables.
 * [**fingerprint**](#sklink.Database.fingerprint) ([str](https://docs.python.org/3/library/stdtypes.html#str)): Identity of this object and its content, used as cache key.
+
+sklink.Schema : Data-free description of the tables, keys and
+relationships.
+sklink.Relationship : One foreign key between two tables.
+sklink.detach : Remove the databases of a fitted model before saving it.
+sklink.datasets.load_shop : A small example database.
 
 The tables are read into canonical storage when the object is built.
 Changing the original data frames or files afterwards is undefined
@@ -477,6 +494,20 @@ and round-trips through JSON.
 * **tables** (iterable of TableSchema): Table descriptions.
 * **relationships** (iterable of Relationship): Foreign keys between tables.
 
+**Examples:**
+
+```pycon
+>>> from sklink import Schema
+>>> from sklink.datasets import load_shop
+>>> schema = load_shop().database.schema
+>>> schema
+Schema(tables=['customers', 'orders', 'order_items', 'products'], relationships=3)
+>>> schema.table("orders").column("type").semantic_type
+'categorical'
+>>> Schema.from_json(schema.to_json()) == schema
+True
+```
+
 **Functions:**
 
 * [**children_of**](#sklink.Schema.children_of): Relationships whose parent is `table` (one-to-many from `table`).
@@ -624,6 +655,8 @@ Use it before pickling a fitted model so that the file contains no table
 data, then call `rebind` after loading. The original object is not
 modified.
 
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+
 **Parameters:**
 
 * **estimator** ((estimator, pipeline or meta - estimator)): Any object, fitted or not, that references a `Database`.
@@ -631,6 +664,28 @@ modified.
 **Returns:**
 
 * **detached** (same type as `estimator`): A copy whose databases are replaced by schema-only placeholders.
+
+sklink.rebind : Bind a database to the model again after loading it.
+
+**Examples:**
+
+```pycon
+>>> import pickle
+>>> import sklink
+>>> from sklink.datasets import load_shop
+>>> from sklink.tree import RelationalDecisionTreeClassifier
+>>> shop = load_shop()
+>>> tree = RelationalDecisionTreeClassifier(
+...     shop.database, entity="customers", key=0, max_depth=1
+... ).fit(shop.X, shop.y)
+>>> saved = pickle.dumps(sklink.detach(tree))
+>>> loaded = pickle.loads(saved)
+>>> loaded.database
+DetachedDatabase(tables=['customers', 'orders', 'order_items', 'products'])
+>>> loaded = sklink.rebind(loaded, shop.database)
+>>> loaded.predict(shop.X[:5])
+array([1, 1, 1, 1, 0])
+```
 
 ## `sklink.get_config` {#sklink.get_config}
 
@@ -663,6 +718,8 @@ Return a copy of a model that uses `database` instead of its current one.
 The fitted state is kept. The new database must contain every table,
 column and relationship that the fitted model uses; extra ones are allowed.
 
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+
 **Parameters:**
 
 * **estimator** ((estimator, pipeline or meta - estimator)): A model that references a `Database` or a detached placeholder.
@@ -676,6 +733,28 @@ column and relationship that the fitted model uses; extra ones are allowed.
 
 * [SchemaError](./sklink.exceptions#sklink.exceptions.SchemaError): If `database` lacks something the fitted model uses.
 
+sklink.detach : Remove the databases of a model before saving it.
+
+**Examples:**
+
+```pycon
+>>> import pickle
+>>> import sklink
+>>> from sklink.datasets import load_shop
+>>> from sklink.tree import RelationalDecisionTreeClassifier
+>>> shop = load_shop()
+>>> tree = RelationalDecisionTreeClassifier(
+...     shop.database, entity="customers", key=0, max_depth=1
+... ).fit(shop.X, shop.y)
+>>> saved = pickle.dumps(sklink.detach(tree))
+>>> loaded = pickle.loads(saved)
+>>> loaded.database
+DetachedDatabase(tables=['customers', 'orders', 'order_items', 'products'])
+>>> loaded = sklink.rebind(loaded, shop.database)
+>>> loaded.predict(shop.X[:5])
+array([1, 1, 1, 1, 0])
+```
+
 ## `sklink.set_config` {#sklink.set_config}
 
 ```python
@@ -687,6 +766,8 @@ Set resource options for the current thread.
 Parameters left as `None` keep their current value. Environment variables
 with the `SKLINK_` prefix (`SKLINK_CACHE_BYTES`...) provide the initial
 values.
+
+**Guides:** [Fit faster](../cookbook/performance)
 
 **Parameters:**
 
@@ -703,6 +784,17 @@ values.
   uses NumPy otherwise; `"numpy"` always uses NumPy; `"numba"`
   requires Numba. Both give exactly the same models and predictions.
   Forests read it when `fit` starts and pass it to their workers.
+
+**Examples:**
+
+```pycon
+>>> import sklink
+>>> previous = sklink.get_config()["chunk_rows"]
+>>> sklink.set_config(chunk_rows=10_000)
+>>> sklink.get_config()["chunk_rows"]
+10000
+>>> sklink.set_config(chunk_rows=previous)
+```
 
 ## `sklink.show_versions` {#sklink.show_versions}
 

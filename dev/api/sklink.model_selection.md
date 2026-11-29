@@ -45,6 +45,8 @@ that is expected in temporal prediction. As with
 cover every sample, so it cannot be used with
 [`cross_val_predict`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.cross_val_predict.html).
 
+**Guides:** [Time, cutoffs and temporal cross-validation](../tutorials/time-and-cutoffs), [Model selection](../tutorials/model-selection)
+
 **Parameters:**
 
 * **time** ([str](https://docs.python.org/3/library/stdtypes.html#str) or [int](https://docs.python.org/3/library/functions.html#int)): Column of `X` with the cutoff of each sample: a name, or an integer

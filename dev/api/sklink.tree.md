@@ -21,7 +21,7 @@ Decision trees that ask about aggregates of related tables.
 ## `sklink.tree.RelationalDecisionTreeClassifier` {#sklink.tree.RelationalDecisionTreeClassifier}
 
 ```python
-RelationalDecisionTreeClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, criterion: Literal['gini', 'entropy', 'log_loss'] = 'gini', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, class_weight: dict[Any, float] | Literal['balanced'] | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 5, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
+RelationalDecisionTreeClassifier(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, criterion: Literal['gini', 'entropy', 'log_loss'] = 'gini', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, class_weight: dict[Any, float] | Literal['balanced'] | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_search_samples: int | None = None, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 5, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
 ```
 
 Bases: [ClassifierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassifierMixin.html), BaseRelationalTree
@@ -34,6 +34,8 @@ aggregate over rows of a related table, such as
 inside the aggregate, their thresholds and the outer threshold are all
 learned while growing the tree. With `database=None` it is a standard CART
 tree on the columns of `X`.
+
+**Guides:** [Relational decision trees](../tutorials/relational-decision-trees), [Tune trees and forests](../guides/tune-trees-and-forests)
 
 **Parameters:**
 
@@ -54,16 +56,14 @@ tree on the columns of `X`.
 * **min_impurity_decrease** ([float](https://docs.python.org/3/library/functions.html#float)): A node is split only if the weighted impurity decrease reaches this.
 * **class_weight** (([dict](https://docs.python.org/3/library/stdtypes.html#dict), balanced or None)): Weights of the classes, as in scikit-learn.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path)
+  from the rows a path aggregates to the columns its conditions read, such as
   `proportion(orders.order_items[products.category == 'toys'])`. These
-  lookups start where `max_relationship_depth` stops and do not count
-  as hops of it. The columns of the looked-up tables are also
-  aggregated without conditions, such as
-  `mean(orders.order_items.products.price)`. `0` keeps conditions
-  and aggregates on the last table of the path. A numeric column of a
-  looked-up table gets `max(2, max_condition_bins // 4)` candidate
-  cuts.
+  lookups start where `max_relationship_depth` stops and do not count as
+  hops of it. The columns of the looked-up tables are also aggregated without
+  conditions, such as `mean(orders.order_items.products.price)`. `0` keeps
+  conditions and aggregates on the last table of the path. A numeric column of
+  a looked-up table gets `max(2, max_condition_bins // 4)` candidate cuts.
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -79,6 +79,13 @@ tree on the columns of `X`.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature, as quantiles of the training samples.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
@@ -119,6 +126,14 @@ tree on the columns of `X`.
 * **n\_features_in\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of columns of `X`.
 * **feature_names_in\_** (ndarray of shape (n_features_in\_,)): Column names of `X` when it has them.
 * **n\_outputs\_** ([int](https://docs.python.org/3/library/functions.html#int)): Always 1.
+
+sklink.tree.RelationalDecisionTreeRegressor : The same tree for a numeric
+target.
+sklink.ensemble.RelationalRandomForestClassifier : Averages many such trees
+grown on bootstrap samples.
+sklink.feature_extraction.RelationalFeaturizer : Relational features as
+columns, for any scikit-learn estimator.
+sklink.inspection.export_text : Print the rules of a fitted tree.
 
 A categorical feature, such as `mode(orders.merchant)` or a categorical
 column of `X`, splits on a set of its categories: those of the node are
@@ -359,6 +374,12 @@ max_lookup_depth = max_lookup_depth
 max_relationship_depth = max_relationship_depth
 ```
 
+### `sklink.tree.RelationalDecisionTreeClassifier.max_search_samples` {#sklink.tree.RelationalDecisionTreeClassifier.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.tree.RelationalDecisionTreeClassifier.min_impurity_decrease` {#sklink.tree.RelationalDecisionTreeClassifier.min_impurity_decrease}
 
 ```python
@@ -464,7 +485,7 @@ time = time
 ## `sklink.tree.RelationalDecisionTreeRegressor` {#sklink.tree.RelationalDecisionTreeRegressor}
 
 ```python
-RelationalDecisionTreeRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, criterion: Literal['squared_error'] = 'squared_error', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 5, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
+RelationalDecisionTreeRegressor(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, criterion: Literal['squared_error'] = 'squared_error', max_depth: int | None = None, min_samples_split: int | float = 2, min_samples_leaf: int | float = 1, min_weight_fraction_leaf: float = 0.0, max_features: int | float | Literal['sqrt', 'log2'] | None = None, max_leaf_nodes: int | None = None, min_impurity_decrease: float = 0.0, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', max_conditions: int = 2, condition_penalty: float = 0.0, max_search_samples: int | None = None, max_bins: int = 255, max_condition_bins: int = 32, max_categories: int = 32, record_candidates: int = 5, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
 ```
 
 Bases: [RegressorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.RegressorMixin.html), BaseRelationalTree
@@ -473,6 +494,8 @@ Decision tree regressor whose questions can aggregate related tables.
 
 Same questions and parameters as `RelationalDecisionTreeClassifier`
 without `class_weight`; the criterion is `"squared_error"`.
+
+**Guides:** [Relational decision trees](../tutorials/relational-decision-trees), [Tune trees and forests](../guides/tune-trees-and-forests)
 
 **Parameters:**
 
@@ -489,16 +512,14 @@ without `class_weight`; the criterion is `"squared_error"`.
 * **max_leaf_nodes** ([int](https://docs.python.org/3/library/functions.html#int)): Grow best-first with at most this many leaves.
 * **min_impurity_decrease** ([float](https://docs.python.org/3/library/functions.html#float)): A node is split only if the weighted impurity decrease reaches this.
 * **max_relationship_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of relationship hops of a path.
-* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of many-to-one hops from the rows a path aggregates to
-  the columns its conditions read, such as
+* **max_lookup_depth** ([int](https://docs.python.org/3/library/functions.html#int)): Maximum number of lookups (many-to-one steps after the last table of a path)
+  from the rows a path aggregates to the columns its conditions read, such as
   `proportion(orders.order_items[products.category == 'toys'])`. These
-  lookups start where `max_relationship_depth` stops and do not count
-  as hops of it. The columns of the looked-up tables are also
-  aggregated without conditions, such as
-  `mean(orders.order_items.products.price)`. `0` keeps conditions
-  and aggregates on the last table of the path. A numeric column of a
-  looked-up table gets `max(2, max_condition_bins // 4)` candidate
-  cuts.
+  lookups start where `max_relationship_depth` stops and do not count as
+  hops of it. The columns of the looked-up tables are also aggregated without
+  conditions, such as `mean(orders.order_items.products.price)`. `0` keeps
+  conditions and aggregates on the last table of the path. A numeric column of
+  a looked-up table gets `max(2, max_condition_bins // 4)` candidate cuts.
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
   condition is searched for the best few first ones, such as
@@ -514,6 +535,13 @@ without `class_weight`; the criterion is `"squared_error"`.
   pay for themselves is not asked. Improvements and importances stay the
   impurity decrease itself. Higher values prefer aggregates without
   conditions on small or noisy data; `0` disables it.
+* **max_search_samples** ([int](https://docs.python.org/3/library/functions.html#int) or None): Samples on which a node searches its aggregates with learned
+  conditions. A node with more samples searches them on this many, drawn
+  at random once per tree, with the leaf limits scaled to that share,
+  then scores the best few on all its samples, so that the condition
+  search costs the same at any size of the data. With
+  `record_candidates`, such a node records only those few among the
+  questions with learned conditions. `None` searches on all samples.
 * **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
@@ -550,11 +578,32 @@ without `class_weight`; the criterion is `"squared_error"`.
 * **feature_names_in\_** (ndarray of shape (n_features_in\_,)): Column names of `X` when it has them.
 * **n\_outputs\_** ([int](https://docs.python.org/3/library/functions.html#int)): Always 1.
 
+sklink.tree.RelationalDecisionTreeClassifier : The same tree for class
+labels.
+sklink.ensemble.RelationalRandomForestRegressor : Averages many such trees
+grown on bootstrap samples.
+sklink.feature_extraction.RelationalFeaturizer : Relational features as
+columns, for any scikit-learn estimator.
+sklink.inspection.export_text : Print the rules of a fitted tree.
+
 Categorical features split on sets of categories, and a category that
 fewer than 10 samples of the node have goes right, as described for
 `RelationalDecisionTreeClassifier`. With scikit-learn 1.9 or
 later, `set_callbacks` follows the fit node by node, as described
 there too.
+
+**Examples:**
+
+```pycon
+>>> from sklink.datasets import make_relational_regression
+>>> from sklink.tree import RelationalDecisionTreeRegressor
+>>> db, X, y = make_relational_regression(300, output="numpy", random_state=0)
+>>> tree = RelationalDecisionTreeRegressor(
+...     db, entity="customers", key=0, max_depth=3
+... ).fit(X, y)
+>>> round(tree.score(X, y), 2)
+0.99
+```
 
 **Functions:**
 
@@ -743,6 +792,12 @@ max_lookup_depth = max_lookup_depth
 max_relationship_depth = max_relationship_depth
 ```
 
+### `sklink.tree.RelationalDecisionTreeRegressor.max_search_samples` {#sklink.tree.RelationalDecisionTreeRegressor.max_search_samples}
+
+```python
+max_search_samples = max_search_samples
+```
+
 ### `sklink.tree.RelationalDecisionTreeRegressor.min_impurity_decrease` {#sklink.tree.RelationalDecisionTreeRegressor.min_impurity_decrease}
 
 ```python
@@ -845,6 +900,11 @@ or the mean target (regression), with shape `(node_count, 1, n_values)`.
 * [**improvement**](#sklink.tree.RelationalTree.improvement) (ndarray of shape (node_count,)): Weighted impurity decrease of the split of each node (`0` for leaves).
 * [**candidates**](#sklink.tree.RelationalTree.candidates) ([SplitCandidates](#sklink.tree.SplitCandidates) or None): Best questions scored at each split node, or `None` when the tree
   was grown with `record_candidates=0`.
+
+sklink.tree.SplitCandidates : The questions scored at each split node.
+sklink.inspection.export_dict : The same structure as a dictionary, with
+the canonical name of each question.
+sklink.plotting.TreeDisplay : Draw the tree node by node.
 
 **Functions:**
 
@@ -1051,6 +1111,10 @@ compressed, so that it adds little to the size of a saved tree.
   table small; [`sklink.expressions.parse`](./sklink.expressions#sklink.expressions.parse) reads a relational one
   back, and a name that is a column of `X` is that column.
 * [**vocabularies**](#sklink.tree.SplitCandidates.vocabularies) (tuple of ndarray or None): Category labels of each entry of `names` (`None` if numeric).
+
+sklink.tree.RelationalTree : The fitted structure that holds this table in
+`candidates`.
+sklink.plotting.SearchDisplay : Draw the questions scored at one node.
 
 **Functions:**
 
