@@ -29,13 +29,15 @@ def memory_tool() -> str | None:
 
 
 class MemoryMeter:
-    """Context manager measuring the peak memory of its block, in MB.
+    """Context manager measuring peak resident memory of its block, in MiB.
 
-    ``peak_mb`` stays ``None`` when psutil is not installed.
+    ``peak_rss_mb`` is the absolute peak and ``peak_mb`` the rise since entry.
+    Both stay ``None`` when psutil is not installed.
     """
 
     def __init__(self) -> None:
         self.peak_mb: float | None = None
+        self.peak_rss_mb: float | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._process: Any = None
@@ -69,4 +71,5 @@ class MemoryMeter:
         self._stop.set()
         self._thread.join()
         self._peak = max(self._peak, self._process.memory_info().rss)
+        self.peak_rss_mb = self._peak / 2**20
         self.peak_mb = (self._peak - self._base) / 2**20

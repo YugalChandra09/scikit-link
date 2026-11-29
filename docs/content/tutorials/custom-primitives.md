@@ -46,9 +46,9 @@ the same cutoff.
 - `params` and `ctx` supply primitive parameters and context. In temporal
   mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
   epoch, and a primitive registered with `requires_time=True` also gets
-  `ctx.row_seconds`, the time of each row, as `last` and `trend` do; such a
-  primitive is only offered on tables with a time column. `spread` needs
-  neither.
+  `ctx.row_seconds`, the time of each row. The NumPy backend also supplies
+  `ctx.row_time_ns` as integer UTC nanoseconds for exact event ordering.
+  Temporal primitives are offered on tables with a time column.
 
 Return an array of values and a Boolean mask of missing results, both of
 length `n`. A group with one order has spread zero. A group with no order

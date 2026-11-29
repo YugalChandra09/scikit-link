@@ -160,9 +160,15 @@ class NumpySession:
                 counts = offsets[rows + 1] - starts
                 total = int(counts.sum())
                 groups = np.repeat(groups, counts)
-                first = np.repeat(np.cumsum(counts) - counts, counts)
-                within = np.arange(total, dtype=np.int64) - first
-                rows = order[np.repeat(starts, counts) + within]
+                # Translate each output position to its position in the CSR
+                # order. Compute the displacement once per parent; repeating
+                # starts and within-parent offsets separately costs O(total)
+                # extra integers at each hop.
+                displacement = starts - (np.cumsum(counts) - counts)
+                positions = np.repeat(displacement, counts)
+                positions += np.arange(total, dtype=np.int64)
+                rows = order[positions]
+                del positions
             else:
                 parents = self.db._parent_index(hop.relationship)[rows]
                 parents = parents.astype(np.int64, copy=False)
@@ -522,9 +528,13 @@ class NumpySession:
         ):
             return context
         times = self.db._column(table, time_column)
-        seconds = times.values[rows].astype(np.float64) / _NS
-        seconds[times.missing[rows]] = np.nan
-        return replace(context, row_seconds=seconds)
+        # The visibility filter excludes missing event times. Keep integer
+        # nanoseconds for order comparisons, even when two times round to
+        # the same float64 Unix second.
+        nanoseconds = times.values[rows]
+        seconds = nanoseconds.astype(np.float64)
+        seconds /= _NS
+        return replace(context, row_seconds=seconds, row_time_ns=nanoseconds)
 
     # ----------------------------------------------------------- tree support
     def child_block(

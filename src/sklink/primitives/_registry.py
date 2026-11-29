@@ -37,6 +37,9 @@ class KernelContext:
     """Time of every aggregated row in seconds since the epoch, aligned with
     ``group`` (and ``values``); given in temporal mode to primitives with
     ``requires_time`` on a table with a time column, ``None`` otherwise."""
+    row_time_ns: np.ndarray | None = None
+    """Exact UTC nanoseconds of the same rows when supplied by the backend.
+    Use these for ordering events closer together than float seconds resolve."""
 
 
 Kernel = Callable[

@@ -29,7 +29,7 @@ def _segments(group: np.ndarray, n_groups: int) -> tuple[np.ndarray, np.ndarray]
     """Start of each non-empty segment and the groups that own them."""
     if group.size == 0:
         return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
-    change = np.flatnonzero(np.diff(group)) + 1
+    change = np.flatnonzero(group[1:] != group[:-1]) + 1
     starts = np.concatenate(([0], change))
     return starts, group[starts]
 
@@ -174,6 +174,18 @@ def _mode(
     out = np.full(n, np.nan)
     missing = np.ones(n, dtype=bool)
     if group.size == 0:
+        return out, missing
+    # Category values are nonnegative integer codes. A dense histogram costs
+    # at most one counter per reached row here. Sparse or high-cardinality
+    # columns keep the sort-based path.
+    width = int(values.max()) + 1
+    if n * width <= group.size:
+        slots = values.astype(np.intp)
+        slots += group * width
+        counts = np.bincount(slots, minlength=n * width).reshape(n, width)
+        modes = counts.argmax(axis=1)  # smallest code wins a tie
+        missing = counts[np.arange(n), modes] == 0
+        out[~missing] = modes[~missing]
         return out, missing
     g, v = _sorted_by_group_value(group, values)
     new = np.ones(g.size, dtype=bool)
@@ -320,21 +332,23 @@ def _at_time_extreme(latest: bool):  # type: ignore[no-untyped-def]
         ctx: KernelContext,
     ) -> Result:
         seconds = _row_seconds(ctx, "last" if latest else "first")
-        out = np.full(n, np.nan)
-        missing = np.ones(n, dtype=bool)
-        known = ~np.isnan(seconds)
-        group, values, seconds = group[known], values[known], seconds[known]
+        times = ctx.row_time_ns
+        if times is None:
+            # Backends supplying only row_seconds can include unknown times.
+            times = seconds
+            known = ~np.isnan(times)
+            if not known.all():
+                group, values, times = group[known], values[known], times[known]
         if group.size == 0:
-            return out, missing
-        # Per group, the latest (or earliest) row first; rows at the same time
-        # are ordered by value, so that the smallest one is taken.
-        order = np.lexsort((values, -seconds if latest else seconds, group))
-        g = group[order]
-        first = np.ones(g.size, dtype=bool)
-        first[1:] = g[1:] != g[:-1]
-        out[g[first]] = values[order][first]
-        missing[g[first]] = False
-        return out, missing
+            return np.full(n, np.nan), np.ones(n, dtype=bool)
+        # Groups are already contiguous. Reduce to their extreme time first
+        # and resolve ties only among the rows at that time.
+        starts, owners = _segments(group, n)
+        extreme = np.empty(n, dtype=times.dtype)
+        reducer = np.maximum if latest else np.minimum
+        extreme[owners] = reducer.reduceat(times, starts)
+        tied = times == extreme[group]
+        return _reduce(np.minimum, group[tied], values[tied], n)
 
     return kernel
 
