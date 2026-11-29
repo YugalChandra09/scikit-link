@@ -458,3 +458,49 @@ def test_oracle_sees_the_documented_edge_cases(shop_db):
     channels = orders["channel"][orders["customer_id"] == 3].tolist()
     assert sorted(channels) == ["store", "web"]
     assert shop_db.n_rows("customers") == 8
+
+
+@pytest.mark.parametrize("cardinality", [2, 32])
+def test_modes_and_time_extremes_with_ties(cardinality, oracle, expected):
+    # The same population covers concentrated and sparse category codes,
+    # empty groups, repeated keys and several values at the extreme time.
+    rows = np.arange(64)
+    days = np.datetime64("2024-01-01") + rows % 5
+    database = Database(
+        {
+            "users": {"id": np.arange(6)},
+            "events": {
+                "id": rows,
+                "user": rows % 3,
+                "day": days,
+                "value": 100 - rows,
+                "kind": np.array([f"k{i % cardinality}" for i in rows]),
+            },
+        },
+        primary_keys={"users": "id", "events": "id"},
+        relationships=[("events.user", "users.id")],
+        time_columns={"events": "day"},
+        column_types={"events": {"kind": "categorical"}},
+    )
+    keys = [4, 0, 1, 2, 0, 3]
+    cutoffs = np.array(["2024-01-05"] * 6, dtype="datetime64[ns]")
+    X = object_X(keys, cutoffs)
+    model = RelationalFeaturizer(
+        database,
+        entity="users",
+        key=0,
+        time=1,
+        primitives=["mode", "first", "last"],
+        conditional=False,
+    ).fit(X)
+    assert {"mode(events.kind)", "first(events.value)", "last(events.value)"} <= set(
+        model.get_feature_names_out()
+    )
+    assert_matches_oracle(
+        model,
+        X,
+        [(key,) for key in keys],
+        list(cutoffs),
+        oracle(export_tables(database), database.schema),
+        expected,
+    )
