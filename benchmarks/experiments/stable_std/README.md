@@ -41,9 +41,10 @@ implementation had zero out-of-tolerance groups and maximum absolute error
 3.56e-15 or less at either origin. Its feature matrices, predictions and
 scores were bit-identical across the two origins. On the separate
 100,000-identical-readings diagnostic at 1e16, the public featurizer changed
-from 26,848.13424 to exactly zero. Centering cannot recover differences
-already rounded away in the input or protect against overflow when squaring
-an exceptionally large within-group range.
+from 26,848.13424 to exactly zero. This initial revision still overflowed
+when squaring an exceptionally large within-group range. The
+[extreme-scale follow-up](extreme-scales.md) evaluates a selective fix.
+Differences already rounded away in the inputs remain unrecoverable.
 
 Quality is mean ± population standard deviation over three independent seeds.
 Timings are median milliseconds, main → candidate, over six observations

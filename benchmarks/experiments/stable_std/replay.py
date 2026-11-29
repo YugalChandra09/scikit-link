@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--extreme-scales", action="store_true")
+    parser.add_argument("--seeds", type=int, nargs="+")
     args = parser.parse_args()
     cases: list[tuple[str, str | None]] = [
         ("classification", "zero"),
@@ -32,7 +33,7 @@ def main() -> None:
         cases = [(case, None) for case in ("wide", "history", "ordinary", "mixed")]
         seeds = (37171, 37172, 37173)
     with args.output.open("x", encoding="utf-8") as stream:
-        for seed in seeds:
+        for seed in args.seeds or seeds:
             for case, origin in cases:
                 if origin:
                     command = [

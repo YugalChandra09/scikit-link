@@ -589,6 +589,9 @@ def test_sample_std_with_mixed_float64_scales():
         [1e308, np.nextafter(1e308, 0.0)],
         [1e16, 1e16 + 2.0],
         [1e308, 1e308],
+        [-1e154, 1e154, -1e154, 1e154],  # only the sum of squares overflows
+        [-largest, 0.0, largest],
+        [-1e308, 1e-300, 1e308],
         [-largest, largest],
         [1e-200],
         [],
@@ -608,5 +611,5 @@ def test_sample_std_with_mixed_float64_scales():
     )
     query = np.array([*range(len(histories)), 0])
     actual = feature.fit_transform(query[:, None])[:, 0]
-    expected = [stdev(map(float, h)) for h in histories[:7]] + [np.inf, np.nan, np.nan]
+    expected = [stdev(map(float, h)) for h in histories[:-3]] + [np.inf, np.nan, np.nan]
     np.testing.assert_allclose(actual, np.asarray(expected)[query], rtol=1e-14, atol=0)
