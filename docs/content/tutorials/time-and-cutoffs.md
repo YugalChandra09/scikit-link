@@ -51,6 +51,8 @@ data, declare a column such as `orders.created_at` with
 `Database(..., time_columns={"orders": "created_at"})`. An order at exactly
 the cutoff is excluded, as are later orders.
 
+<CutoffTimeline />
+
 ## Temporal cross-validation
 
 The estimator's `time` parameter controls which related rows each sample can
@@ -235,6 +237,8 @@ training label may use events from that full 60-day period. Set
 `label_horizon="60D"` so a fold trains only on samples whose label period
 ends by the first test cutoff. `gap="30D"` adds 30 more days between that
 period and the test cutoff.
+
+<HorizonGap />
 
 ```python
 cv = TemporalCutoffSplit(time="cutoff", n_splits=2, label_horizon="60D", gap="30D")

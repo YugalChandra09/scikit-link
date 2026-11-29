@@ -8,6 +8,8 @@ import BlogIndex from './components/BlogIndex.vue'
 import CompareMatrix from './components/CompareMatrix.vue'
 import DocHeader from './components/DocHeader.vue'
 import LeakageDiagram from './components/LeakageDiagram.vue'
+import CutoffTimeline from './components/CutoffTimeline.vue'
+import HorizonGap from './components/HorizonGap.vue'
 import LinkGrid from './components/LinkGrid.vue'
 import RelationalExample from './components/RelationalExample.vue'
 import RoadmapTimeline from './components/RoadmapTimeline.vue'
@@ -35,6 +37,8 @@ export default {
       BlogIndex,
       CompareMatrix,
       LeakageDiagram,
+      CutoffTimeline,
+      HorizonGap,
       LinkGrid,
       RelationalExample,
       RoadmapTimeline,

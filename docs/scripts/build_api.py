@@ -105,6 +105,127 @@ TOPICS = [
 ]
 
 
+# Pages of the user guide that teach each object, linked from its reference.
+TUTORIALS = "../tutorials/"
+GUIDES: dict[str, list[tuple[str, str]]] = {
+    "Database": [
+        ("Describe your database", TUTORIALS + "describe-your-database"),
+        ("Load relational data", "../cookbook/loading-data"),
+    ],
+    "detach": [("Save, load and deploy", TUTORIALS + "save-and-deploy")],
+    "rebind": [("Save, load and deploy", TUTORIALS + "save-and-deploy")],
+    "set_config": [("Fit faster", "../cookbook/performance")],
+    "RelationalFeaturizer": [
+        ("Relational features", TUTORIALS + "relational-features"),
+        ("Use with scikit-learn", "../guides/scikit-learn"),
+    ],
+    "RelationalDecisionTreeClassifier": [
+        ("Relational decision trees", TUTORIALS + "relational-decision-trees"),
+        ("Tune trees and forests", "../guides/tune-trees-and-forests"),
+    ],
+    "RelationalDecisionTreeRegressor": [
+        ("Relational decision trees", TUTORIALS + "relational-decision-trees"),
+        ("Tune trees and forests", "../guides/tune-trees-and-forests"),
+    ],
+    "RelationalRandomForestClassifier": [
+        ("Relational random forests", TUTORIALS + "relational-random-forests"),
+        ("Tune trees and forests", "../guides/tune-trees-and-forests"),
+    ],
+    "RelationalRandomForestRegressor": [
+        ("Relational random forests", TUTORIALS + "relational-random-forests"),
+        ("Tune trees and forests", "../guides/tune-trees-and-forests"),
+    ],
+    "RelationalGradientBoostingClassifier": [
+        ("Relational gradient boosting", TUTORIALS + "relational-gradient-boosting"),
+        ("Tune gradient boosting", "../guides/tune-gradient-boosting"),
+        ("Case study: churn end to end", "../case-studies/subscription-churn"),
+    ],
+    "RelationalGradientBoostingRegressor": [
+        ("Relational gradient boosting", TUTORIALS + "relational-gradient-boosting"),
+        ("Tune gradient boosting", "../guides/tune-gradient-boosting"),
+        (
+            "Case study: forecasts with intervals",
+            "../case-studies/machine-condition-intervals",
+        ),
+    ],
+    "RelationalIsolationForest": [
+        ("Find unusual entities", TUTORIALS + "anomaly-detection"),
+        (
+            "Case study: segments and anomalies",
+            "../case-studies/segment-and-flag-accounts",
+        ),
+    ],
+    "RelationalKMeans": [("Cluster entities", TUTORIALS + "clustering")],
+    "RelationalClusteringTree": [
+        ("Cluster entities", TUTORIALS + "clustering"),
+        (
+            "Case study: segments and anomalies",
+            "../case-studies/segment-and-flag-accounts",
+        ),
+    ],
+    "TransformedTablesEstimator": [
+        (
+            "Transform the tables with scikit-learn",
+            "../guides/scikit-learn#transform-the-tables-with-scikit-learn",
+        ),
+    ],
+    "TemporalCutoffSplit": [
+        ("Time, cutoffs and temporal cross-validation", TUTORIALS + "time-and-cutoffs"),
+        ("Model selection", TUTORIALS + "model-selection"),
+    ],
+    "aggregate_importances": [
+        ("Inspect and explain", TUTORIALS + "inspect-and-explain")
+    ],
+    "describe_expressions": [
+        ("Inspect and explain", TUTORIALS + "inspect-and-explain")
+    ],
+    "explain": [("Inspect and explain", TUTORIALS + "inspect-and-explain")],
+    "export_text": [("Inspect and explain", TUTORIALS + "inspect-and-explain")],
+    "export_dict": [("Inspect and explain", TUTORIALS + "inspect-and-explain")],
+    "export_json": [("Inspect and explain", TUTORIALS + "inspect-and-explain")],
+    "load_shop": [("Quickstart", "../getting-started/quickstart")],
+    "make_relational_classification": [
+        ("Case study: scikit-learn toolbox", "../case-studies/scikit-learn-toolbox"),
+    ],
+    "register_primitive": [("Custom primitives", TUTORIALS + "custom-primitives")],
+    "Primitive": [("Custom primitives", TUTORIALS + "custom-primitives")],
+    "parse": [("Custom primitives and expressions", TUTORIALS + "custom-primitives")],
+}
+for _display in [
+    "SchemaDisplay",
+    "TreeDisplay",
+    "ForestDisplay",
+    "ImportanceDisplay",
+    "ExplanationDisplay",
+    "SearchDisplay",
+    "CutoffSplitDisplay",
+    "LiveFit",
+]:
+    GUIDES[_display] = [("Plot schemas, trees and predictions", TUTORIALS + "plotting")]
+_OBJECT = re.compile(r"^## `([\w.]+)` \{#[\w.]+\}$", flags=re.MULTILINE)
+
+
+def _guides_line(pending: list[tuple[str, str]]) -> str:
+    return "**Guides:** " + ", ".join(f"[{label}]({url})" for label, url in pending)
+
+
+def add_guides(body: str) -> str:
+    """Put a line of guide links before the parameters of each documented object."""
+    out: list[str] = []
+    pending: list[tuple[str, str]] = []
+    for line in body.splitlines():
+        match = _OBJECT.match(line)
+        if pending and (match or line.startswith(("**Parameters:**", "### "))):
+            out += [_guides_line(pending), ""]
+            pending = []
+        if match:
+            pending = list(GUIDES.get(match.group(1).rsplit(".", 1)[-1], []))
+        out.append(line)
+    if pending:
+        out += ["", _guides_line(pending)]
+    return "\n".join(out)
+
+
 def public_modules(package: griffe.Module) -> list[griffe.Module]:
     """Return the package and its public submodules, at any depth."""
     modules = [package]
@@ -118,6 +239,7 @@ def render_page(module: griffe.Module) -> str:
     body = render_object_docs(module, CONFIG)
     # griffe2md links to `#package.module.name`; give each heading that anchor.
     body = _HEADING.sub(r"\1 `\2` {#\2}", body)
+    body = add_guides(body)
     # griffe2md puts a dash before member summaries and raised errors; use colons.
     return body.replace(") \u2013 ", "): ").replace("</code> \u2013 ", "</code>: ")
 

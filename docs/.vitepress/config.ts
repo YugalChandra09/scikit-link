@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
@@ -34,6 +34,20 @@ const IN_SITEMAP = IS_ROOT || BASE === CANONICAL_BASE
 // Links to another build are full URLs opened in the same tab: the client router
 // only knows the pages of its own build.
 const crossLink = (text: string, link: string) => ({ text, link, target: '_self', rel: '', noIcon: true })
+
+// Blog posts dated after the day of the build stay out of the site until a
+// build on or after that date, such as the one that follows a release.
+function scheduledPosts(): string[] {
+  const directory = join(DOCS_ROOT, 'site', 'blog')
+  const today = new Date().toISOString().slice(0, 10)
+  return readdirSync(directory)
+    .filter((file) => file.endsWith('.md'))
+    .filter((file) => {
+      const date = /^date:\s*["']?(\d{4}-\d{2}-\d{2})/m.exec(readFileSync(join(directory, file), 'utf-8'))
+      return date !== null && date[1] > today
+    })
+    .map((file) => `blog/${file}`)
+}
 
 function apiSidebarItems(): DefaultTheme.SidebarItem[] {
   const directory = join(DOCS_ROOT, 'content', 'api')
@@ -326,6 +340,7 @@ export default defineConfig({
   description: DESCRIPTION,
   base: BASE,
   srcDir: IS_ROOT ? 'site' : 'content',
+  srcExclude: IS_ROOT ? scheduledPosts() : [],
   // `preview` serves the assembled site (see scripts/site.mjs).
   outDir: join('.vitepress', 'dist', IS_PREVIEW ? '_site' : VERSION),
   cleanUrls: true,
