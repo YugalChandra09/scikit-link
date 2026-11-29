@@ -66,10 +66,42 @@ repetitions, the bounded version and merged #12 had identical training
 matrices, predictions and scores in 24 paired observations. Median paired
 fit-plus-predict time changed by −1.7% on uniform categories, +0.1% on
 skewed categories, +1.4% on wide classification and −2.7% on history
-regression. One uniform pair took 51.7% longer. Treat these latencies as
-descriptive given the dispersion and concurrent activity on other cores.
+regression. Both orders for uniform seed 9453 slowed down: **+29.64%** with
+main first and **+51.70%** with the candidate first. Feature times were
+0.460 → 0.633 s and 0.380 → 0.609 s, respectively. Learner-only times also
+rose (0.097 → 0.126 s and 0.097 → 0.137 s) despite identical inputs.
+These are two measured regressions. The original results stay in the table
+and acceptance calculation.
 This follow-up fixes an observed memory regression. It does not establish an
 additional speedup. [Direct comparison with merged #12](bounded-vs-main.jsonl).
+
+### Diagnostic replay of uniform seed 9453
+
+We reran only that seed on the same Xeon, pinned to CPU 2 with one BLAS and
+one learner thread. Eight sequential pairs used a fresh process per variant.
+Main (`2285f3e`) ran first four times and the candidate (`302ce29`) ran first
+four times, alternating across pairs. The generator, split and learner were
+identical to the flagged observations. Split, training-matrix, prediction and
+score fingerprints matched. Timing entries are mean ± population SD across
+eight runs of each variant.
+
+| Phase | Merged #12 (s) | Bounded candidate (s) |
+| --- | ---: | ---: |
+| Training features | 0.406 ± 0.024 | 0.401 ± 0.019 |
+| Learner fit alone | 0.098 ± 0.006 | 0.095 ± 0.003 |
+| Total fit | 0.504 ± 0.022 | 0.496 ± 0.019 |
+| End-to-end prediction | 0.128 ± 0.005 | 0.127 ± 0.005 |
+| Fit plus prediction | 0.632 ± 0.023 | 0.623 ± 0.021 |
+
+The paired median difference in fit plus prediction was −1.55%, ranging
+from −9.50% to +5.77%. With the candidate first, the median was −1.57%;
+with main first, −1.55%. The rerun did not reproduce the magnitude of the two
+original slowdowns; their cause remains unresolved. These additional pairs
+are a diagnostic on an already inspected seed and are excluded from the
+preregistered gate. Mean absolute RSS here was 344.62 ± 0.37 MiB on main
+and 344.26 ± 0.65 MiB with bounded scratch. The roughly 63 MiB recovery
+reported above belongs to the isolated kernel stress only.
+[All 16 diagnostic observations](seed-9453.jsonl).
 
 ## Reproduction
 
@@ -95,3 +127,8 @@ the chosen checkout. The kernel-only run isolates its temporary vectors.
 The full transform includes database traversal, output encoding and
 materialization. On platforms without Linux procfs the sampler still runs
 and the kernel high-water reading is recorded as unavailable.
+
+For the diagnostic, run `focused.py uniform 9453` once per source tree in
+each of eight pairs. Use the two exact revisions above, CPU 2, the same
+single-thread environment (including MKL and NumExpr), and alternate which
+revision goes first.
