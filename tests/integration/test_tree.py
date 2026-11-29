@@ -1170,7 +1170,7 @@ def test_leaf_weights_are_questions_that_predict_as_they_were_fitted():
     the trees of repeated rows, the expression survives ``to_dict``,
     pickling and ``detach``, and inspection describes it. Without the
     parameter, no such question is asked."""
-    import pandas as pd
+    pd = pytest.importorskip("pandas")
 
     from sklink import rebind
     from sklink.expressions import LeafSum, expression_from_dict
