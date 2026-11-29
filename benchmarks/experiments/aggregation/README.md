@@ -8,6 +8,10 @@ feature construction fell from 6.01 to 4.31 s and prediction from 0.687 to
 optional 90-day history improved classification and hurt position regression.
 [Defaults and ablations](#measured-results) · [Published configurations](#refit-with-the-published-configurations)
 
+An [independent MovieLens time-split validation](movielens.md) compares the
+combined tree against main after PR #9. It includes an independently computed
+history-only reference and physical snapshot checks for temporal leakage.
+
 ## Protocol fixed before evaluation
 
 The reference revision is aa3109eb23cee09ff7a2df4bc78cd36e10bb7590.
