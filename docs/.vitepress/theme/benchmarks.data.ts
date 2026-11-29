@@ -31,7 +31,7 @@ export interface Benchmark {
     tables: { name: string; rows: number; columns: number }[]
   }
   metric: { name: string; higher_is_better: boolean }
-  protocol: { split: string; n_splits?: number; seeds?: number[] | number; notes?: string }
+  protocol: { split: string; n_splits?: number; seeds?: number[] | number; notes?: string | string[] }
   environment: { sklink_version?: string; cpu?: string; date?: string }
   results: BenchmarkResult[]
 }

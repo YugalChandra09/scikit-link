@@ -15,6 +15,12 @@ by the harness use the same splits and tuning budget.
 
 <BenchmarkBoard />
 
+On rel-f1 driver-position, the test races are more recent than the training
+races, and their finishing position numbers are lower on average. A constant
+prediction, the median of the training labels, shows how much of the error
+comes from that drift: a model that learns the older level can score worse
+than it. Open **How this run was made** under each board for its protocol.
+
 ## Published RelBench reference scores {#current-published-results-on-relbench}
 
 The LightGBM, RDL and RelGNN scores below come from the RelBench and RelGNN
@@ -46,7 +52,7 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 | Dataset | Tables | Task | Metric | Status |
 |---|---|---|---|---|
 | PKDD'99 Financial (Berka) | 8 | Loan default | ROC AUC | Published |
-| RelBench rel-f1 | 9 | Driver DNF, top 3 and position | Official task metric | Running |
+| RelBench rel-f1 | 9 | Driver DNF, top 3 and position | Official task metric | Published |
 | RelBench rel-avito, rel-stack, rel-hm, rel-trial | Varies by database | Supported classification and regression tasks | Official task metric | Pending |
 | Home Credit Default Risk | 7 | Loan default | ROC AUC | Pending |
 | Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE | Pending |

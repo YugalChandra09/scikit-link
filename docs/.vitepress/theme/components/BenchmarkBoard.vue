@@ -41,6 +41,10 @@ const name = (r: BenchmarkResult) =>
 // ROC AUC and average precision in percent, as in the reference table below.
 const percent = (b: Benchmark) => ['roc_auc', 'average_precision'].includes(b.metric.name)
 const fmt = (b: Benchmark, v: number) => (percent(b) ? (v * 100).toFixed(2) : v.toFixed(Math.abs(v) < 10 ? 4 : 2))
+const notes = (b: Benchmark) => {
+  const n = b.protocol.notes
+  return n == null ? [] : Array.isArray(n) ? n : [n]
+}
 const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
 </script>
 
@@ -72,6 +76,12 @@ const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s'
           <span class="time">{{ r.source === 'reported' ? '' : fmtTime(r.fit_seconds) }}</span>
         </li>
       </ol>
+      <details v-if="notes(b).length" class="notes">
+        <summary>How this run was made</summary>
+        <ul>
+          <li v-for="(n, i) in notes(b)" :key="i">{{ n }}</li>
+        </ul>
+      </details>
       <footer>
         <span><i class="sw ours"></i>scikit-link</span>
         <span><i class="sw best"></i>best other method</span>
@@ -121,6 +131,10 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
 .score small { color: var(--vp-c-text-3); font-weight: 400; }
 .time { text-align: right; color: var(--vp-c-text-3); font: .76rem/1 var(--vp-font-family-mono); }
 footer { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--vp-c-divider); color: var(--vp-c-text-3); font-size: .75rem; }
+.notes { margin-top: 1rem; font-size: .8rem; color: var(--vp-c-text-2); }
+.notes summary { cursor: pointer; color: var(--vp-c-text-1); font-weight: 600; }
+.notes ul { margin: .6rem 0 0; padding-left: 1.1rem; }
+.notes li { margin: .3rem 0; line-height: 1.5; }
 .sw { display: inline-block; width: .7rem; height: .7rem; margin-right: .35rem; border-radius: 3px; vertical-align: -1px; }
 .sw.ours { background: var(--sl-sample); }
 .sw.best { background: var(--sl-pattern-soft); }
