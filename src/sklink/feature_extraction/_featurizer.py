@@ -145,6 +145,15 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
     n_features_out_ : int
         Number of output columns.
 
+    See Also
+    --------
+    sklink.tree.RelationalDecisionTreeClassifier : A tree that learns its
+        questions about the related tables, conditions included, while it
+        grows.
+    sklink.tree.RelationalDecisionTreeRegressor : The same tree for a numeric
+        target.
+    sklink.inspection.describe_expressions : What each output column reads.
+
     Examples
     --------
     >>> import numpy as np

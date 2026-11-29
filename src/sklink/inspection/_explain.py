@@ -101,6 +101,11 @@ def explain(
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
+    See Also
+    --------
+    sklink.plotting.ExplanationDisplay : Draw the explanation of one sample.
+    sklink.inspection.export_text : The rules of the whole tree.
+
     Examples
     --------
     >>> from sklink.datasets import load_shop

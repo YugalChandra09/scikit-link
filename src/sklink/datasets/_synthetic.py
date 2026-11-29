@@ -1073,6 +1073,12 @@ def make_relational_classification(
     ImportError
         If ``output`` names a library that is not installed.
 
+    See Also
+    --------
+    sklink.datasets.make_relational_regression : The same tables with a
+        numeric target.
+    sklink.datasets.load_shop : A small, fixed example database.
+
     Notes
     -----
     The rule is written as an aggregate followed by its threshold, such as
@@ -1273,6 +1279,12 @@ def make_relational_regression(
         ``with_time=True`` or if a parameter is out of range.
     ImportError
         If ``output`` names a library that is not installed.
+
+    See Also
+    --------
+    sklink.datasets.make_relational_classification : The same tables with
+        class labels.
+    sklink.datasets.load_shop : A small, fixed example database.
 
     Examples
     --------

@@ -131,6 +131,15 @@ def set_config(
         uses NumPy otherwise; ``"numpy"`` always uses NumPy; ``"numba"``
         requires Numba. Both give exactly the same models and predictions.
         Forests read it when ``fit`` starts and pass it to their workers.
+
+    Examples
+    --------
+    >>> import sklink
+    >>> previous = sklink.get_config()["chunk_rows"]
+    >>> sklink.set_config(chunk_rows=10_000)
+    >>> sklink.get_config()["chunk_rows"]
+    10000
+    >>> sklink.set_config(chunk_rows=previous)
     """
     config = _get_threadlocal_config()
     new = {

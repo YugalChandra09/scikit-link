@@ -147,6 +147,12 @@ class SplitCandidates:
         back, and a name that is a column of ``X`` is that column.
     vocabularies : tuple of ndarray or None
         Category labels of each entry of ``names`` (``None`` if numeric).
+
+    See Also
+    --------
+    sklink.tree.RelationalTree : The fitted structure that holds this table in
+        ``candidates``.
+    sklink.plotting.SearchDisplay : Draw the questions scored at one node.
     """
 
     offsets: npt.NDArray[np.int64]
@@ -268,6 +274,13 @@ class RelationalTree:
     candidates : SplitCandidates or None
         Best questions scored at each split node, or ``None`` when the tree
         was grown with ``record_candidates=0``.
+
+    See Also
+    --------
+    sklink.tree.SplitCandidates : The questions scored at each split node.
+    sklink.inspection.export_dict : The same structure as a dictionary, with
+        the canonical name of each question.
+    sklink.plotting.TreeDisplay : Draw the tree node by node.
     """
 
     children_left: npt.NDArray[np.int64]

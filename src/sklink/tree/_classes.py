@@ -628,6 +628,16 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
     n_outputs_ : int
         Always 1.
 
+    See Also
+    --------
+    sklink.tree.RelationalDecisionTreeRegressor : The same tree for a numeric
+        target.
+    sklink.ensemble.RelationalRandomForestClassifier : Averages many such trees
+        grown on bootstrap samples.
+    sklink.feature_extraction.RelationalFeaturizer : Relational features as
+        columns, for any scikit-learn estimator.
+    sklink.inspection.export_text : Print the rules of a fitted tree.
+
     Notes
     -----
     A categorical feature, such as ``mode(orders.merchant)`` or a categorical
@@ -972,6 +982,16 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
     n_outputs_ : int
         Always 1.
 
+    See Also
+    --------
+    sklink.tree.RelationalDecisionTreeClassifier : The same tree for class
+        labels.
+    sklink.ensemble.RelationalRandomForestRegressor : Averages many such trees
+        grown on bootstrap samples.
+    sklink.feature_extraction.RelationalFeaturizer : Relational features as
+        columns, for any scikit-learn estimator.
+    sklink.inspection.export_text : Print the rules of a fitted tree.
+
     Notes
     -----
     Categorical features split on sets of categories, and a category that
@@ -979,6 +999,17 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
     :class:`RelationalDecisionTreeClassifier`. With scikit-learn 1.9 or
     later, ``set_callbacks`` follows the fit node by node, as described
     there too.
+
+    Examples
+    --------
+    >>> from sklink.datasets import make_relational_regression
+    >>> from sklink.tree import RelationalDecisionTreeRegressor
+    >>> db, X, y = make_relational_regression(300, output="numpy", random_state=0)
+    >>> tree = RelationalDecisionTreeRegressor(
+    ...     db, entity="customers", key=0, max_depth=3
+    ... ).fit(X, y)
+    >>> round(tree.score(X, y), 2)
+    0.99
     """
 
     _classification = False

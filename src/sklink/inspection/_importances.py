@@ -127,6 +127,14 @@ default="expression"
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
+    See Also
+    --------
+    sklink.inspection.describe_expressions : What each expression reads.
+    sklink.plotting.ImportanceDisplay : Draw the importance of tables, columns
+        and primitives.
+    sklearn.inspection.permutation_importance : Importance measured on the
+        predictions, which does not favour expressions with many cuts.
+
     Examples
     --------
     >>> from sklink.datasets import load_shop
@@ -465,6 +473,13 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
         If ``estimator`` is not a featurizer, tree, forest or boosting model.
     sklearn.exceptions.NotFittedError
         If it is not fitted.
+
+    See Also
+    --------
+    sklink.inspection.aggregate_importances : Importance by table, column,
+        relationship or primitive.
+    sklink.plotting.SchemaDisplay : Draw the tables, keys and relationships
+        of a database.
 
     Examples
     --------

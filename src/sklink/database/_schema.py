@@ -176,6 +176,18 @@ class Schema:
         Table descriptions.
     relationships : iterable of Relationship
         Foreign keys between tables.
+
+    Examples
+    --------
+    >>> from sklink import Schema
+    >>> from sklink.datasets import load_shop
+    >>> schema = load_shop().database.schema
+    >>> schema
+    Schema(tables=['customers', 'orders', 'order_items', 'products'], relationships=3)
+    >>> schema.table("orders").column("type").semantic_type
+    'categorical'
+    >>> Schema.from_json(schema.to_json()) == schema
+    True
     """
 
     __slots__ = ("_relationships", "_tables")

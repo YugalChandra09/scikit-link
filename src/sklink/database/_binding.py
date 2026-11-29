@@ -113,6 +113,28 @@ def detach[T](estimator: T) -> T:
     -------
     detached : same type as ``estimator``
         A copy whose databases are replaced by schema-only placeholders.
+
+    See Also
+    --------
+    sklink.rebind : Bind a database to the model again after loading it.
+
+    Examples
+    --------
+    >>> import pickle
+    >>> import sklink
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> saved = pickle.dumps(sklink.detach(tree))
+    >>> loaded = pickle.loads(saved)
+    >>> loaded.database
+    DetachedDatabase(tables=['customers', 'orders', 'order_items', 'products'])
+    >>> loaded = sklink.rebind(loaded, shop.database)
+    >>> loaded.predict(shop.X[:5])
+    array([1, 1, 1, 1, 0])
     """
     found: dict[int, _Handle] = {}
     _collect(estimator, found, set())
@@ -146,6 +168,28 @@ def rebind[T](estimator: T, database: Database) -> T:
     ------
     SchemaError
         If ``database`` lacks something the fitted model uses.
+
+    See Also
+    --------
+    sklink.detach : Remove the databases of a model before saving it.
+
+    Examples
+    --------
+    >>> import pickle
+    >>> import sklink
+    >>> from sklink.datasets import load_shop
+    >>> from sklink.tree import RelationalDecisionTreeClassifier
+    >>> shop = load_shop()
+    >>> tree = RelationalDecisionTreeClassifier(
+    ...     shop.database, entity="customers", key=0, max_depth=1
+    ... ).fit(shop.X, shop.y)
+    >>> saved = pickle.dumps(sklink.detach(tree))
+    >>> loaded = pickle.loads(saved)
+    >>> loaded.database
+    DetachedDatabase(tables=['customers', 'orders', 'order_items', 'products'])
+    >>> loaded = sklink.rebind(loaded, shop.database)
+    >>> loaded.predict(shop.X[:5])
+    array([1, 1, 1, 1, 0])
     """
     if not isinstance(database, Database):
         raise TypeError(

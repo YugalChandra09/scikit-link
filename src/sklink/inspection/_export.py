@@ -87,6 +87,13 @@ def export_text(
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
+    See Also
+    --------
+    sklink.inspection.export_dict : The complete description of a tree, a
+        forest or a boosting model.
+    sklink.inspection.export_json : The same description as JSON text.
+    sklink.plotting.TreeDisplay : Draw the tree node by node.
+
     Examples
     --------
     >>> from sklink.datasets import make_relational_classification
@@ -303,6 +310,12 @@ def export_dict(estimator: Any) -> dict[str, Any]:
     sklearn.exceptions.NotFittedError
         If it is not fitted.
 
+    See Also
+    --------
+    sklink.inspection.export_json : The same description as JSON text.
+    sklink.inspection.export_text : The rules of a tree as text.
+    sklink.plotting.TreeDisplay : Draw a tree from this description.
+
     Examples
     --------
     >>> from sklink.datasets import load_shop
@@ -479,6 +492,11 @@ def export_json(
     -------
     text : str or None
         The JSON text when ``path`` is ``None``, else ``None``.
+
+    See Also
+    --------
+    sklink.inspection.export_dict : The same description as a dictionary.
+    sklink.inspection.export_text : The rules of a tree as text.
 
     Examples
     --------

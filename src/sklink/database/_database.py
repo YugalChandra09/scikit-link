@@ -156,6 +156,14 @@ class Database:
     fingerprint : str
         Identity of this object and its content, used as cache key.
 
+    See Also
+    --------
+    sklink.Schema : Data-free description of the tables, keys and
+        relationships.
+    sklink.Relationship : One foreign key between two tables.
+    sklink.detach : Remove the databases of a fitted model before saving it.
+    sklink.datasets.load_shop : A small example database.
+
     Notes
     -----
     The tables are read into canonical storage when the object is built.

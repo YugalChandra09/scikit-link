@@ -110,6 +110,13 @@ def load_shop(*, output: Output = "auto") -> Bunch:
     ImportError
         If ``output`` names a library that is not installed.
 
+    See Also
+    --------
+    sklink.datasets.make_relational_classification : Synthetic classification
+        problems of any size, with a known rule.
+    sklink.datasets.make_relational_regression : Synthetic regression problems
+        of any size, with a known target formula.
+
     Examples
     --------
     >>> from sklink.datasets import load_shop

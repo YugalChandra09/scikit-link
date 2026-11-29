@@ -778,6 +778,15 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
     feature_names_in_ : ndarray of shape (n_features_in_,)
         Column names of ``X`` when it has them.
 
+    See Also
+    --------
+    sklink.ensemble.RelationalRandomForestRegressor : The same forest for a
+        numeric target.
+    sklink.tree.RelationalDecisionTreeClassifier : The tree grown on each
+        bootstrap sample.
+    sklink.ensemble.RelationalGradientBoostingClassifier : Shallow trees fitted
+        in sequence, each to the errors of the previous ones.
+
     Notes
     -----
     With scikit-learn 1.9 or later the forest supports scikit-learn's
@@ -1150,10 +1159,30 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
     feature_names_in_ : ndarray of shape (n_features_in_,)
         Column names of ``X`` when it has them.
 
+    See Also
+    --------
+    sklink.ensemble.RelationalRandomForestClassifier : The same forest for
+        class labels.
+    sklink.tree.RelationalDecisionTreeRegressor : The tree grown on each
+        bootstrap sample.
+    sklink.ensemble.RelationalGradientBoostingRegressor : Shallow trees fitted
+        in sequence, each to the errors of the previous ones.
+
     Notes
     -----
     With scikit-learn 1.9 or later, ``set_callbacks`` follows the fit tree by
     tree, as described for :class:`RelationalRandomForestClassifier`.
+
+    Examples
+    --------
+    >>> from sklink.datasets import make_relational_regression
+    >>> from sklink.ensemble import RelationalRandomForestRegressor
+    >>> db, X, y = make_relational_regression(300, output="numpy", random_state=0)
+    >>> forest = RelationalRandomForestRegressor(
+    ...     db, entity="customers", key=0, n_estimators=10, random_state=0
+    ... ).fit(X, y)
+    >>> forest.predict(X).shape
+    (300,)
     """
 
     _tree_class = RelationalDecisionTreeRegressor
