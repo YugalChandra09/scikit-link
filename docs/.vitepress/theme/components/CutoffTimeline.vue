@@ -24,7 +24,7 @@ const kind = (at: number) => (at < CUT ? 'seen' : at < HORIZON ? 'label' : 'late
     </div>
     <div class="legend">
       <p class="seen"><span class="dot"></span><b>Before the cutoff.</b> Features, splits and explanations read these orders.</p>
-      <p class="label"><span class="dot"></span><b>Label window.</b> Only your code that computes <code>y</code> reads these. <code>TemporalCutoffSplit(label_horizon=...)</code> drops training samples whose window reaches the test period.</p>
+      <p class="label"><span class="dot"></span><b>Label window.</b> Only your code that computes <code>y</code> reads these. With <code>label_horizon</code>, <code>TemporalCutoffSplit</code> drops training samples whose window reaches the test period.</p>
       <p class="later"><span class="dot"></span><b>Later.</b> Not used for this sample; a later cutoff of the same customer can read them.</p>
     </div>
     <figcaption id="cutoff-timeline-caption">

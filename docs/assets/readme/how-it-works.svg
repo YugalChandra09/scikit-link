@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="284" viewBox="0 0 880 284" role="img" aria-labelledby="title desc">
+  <title id="title">How scikit-link learns from related tables</title>
+  <desc id="desc">One row of X per customer points into a database of customers, orders and products. A relational tree follows the keys and learns a question about each customer's orders, such as whether any express order is above an amount, and predicts from the answer.</desc>
+  <style>
+    svg { --ink: #36203d; --paper: #ffffff; --soft: #f4eff5; --green: #35877b; --sage: #d3e8e3; --coral: #e8704f; --peach: #fbe1d9; --muted: #7b6b80; }
+    @media (prefers-color-scheme: dark) {
+      svg { --ink: #ead9ec; --paper: #212127; --soft: #2c2a33; --green: #86cbbb; --sage: #2f4943; --coral: #ff9979; --peach: #4a2f2a; --muted: #b3a5b7; }
+    }
+    text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .card { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+    .head { fill: var(--soft); }
+    .cell { fill: none; stroke: var(--ink); stroke-opacity: .18; }
+    .key { fill: var(--sage); }
+    .hit { fill: var(--peach); }
+    .link { fill: none; stroke: var(--green); stroke-width: 2.2; stroke-linecap: round; }
+    .thread { fill: none; stroke: var(--coral); stroke-width: 3; stroke-linecap: round; }
+    .arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .small { font-size: 12px; fill: var(--muted); }
+    .label { font-size: 14px; font-weight: 600; }
+    .step { font-size: 11px; font-weight: 700; letter-spacing: .08em; fill: var(--coral); }
+  </style>
+
+  <!-- 1. X: one row per prediction -->
+  <text class="step" x="24" y="28">1 · X</text>
+  <rect class="card" x="24" y="44" width="104" height="128" rx="8"/>
+  <rect class="head" x="25" y="45" width="102" height="26" rx="7"/>
+  <text class="mono" x="36" y="63" font-size="12">customer_id</text>
+  <rect class="key" x="25" y="104" width="102" height="24"/>
+  <text class="mono" x="66" y="96" font-size="13">17</text>
+  <text class="mono" x="66" y="121" font-size="13" font-weight="700">42</text>
+  <text class="mono" x="66" y="146" font-size="13">58</text>
+  <text class="small" x="24" y="194">one row per prediction</text>
+
+  <!-- 2. Database: tables linked by keys -->
+  <text class="step" x="176" y="28">2 · DATABASE</text>
+  <g>
+    <rect class="card" x="176" y="44" width="128" height="82" rx="8"/>
+    <rect class="head" x="177" y="45" width="126" height="26" rx="7"/>
+    <text class="label" x="188" y="63">customers</text>
+    <rect class="key" x="177" y="84" width="126" height="22"/>
+    <text class="mono" x="188" y="99" font-size="12">42 · CO · 2019</text>
+  </g>
+  <g>
+    <rect class="card" x="176" y="150" width="200" height="118" rx="8"/>
+    <rect class="head" x="177" y="151" width="198" height="26" rx="7"/>
+    <text class="label" x="188" y="169">orders</text>
+    <text class="mono small" x="188" y="196">42 · standard ·  35.0</text>
+    <rect class="hit" x="177" y="204" width="198" height="22"/>
+    <text class="mono" x="188" y="219" font-size="12">42 · express  · 128.5</text>
+    <text class="mono small" x="188" y="244">42 · express  ·  12.9</text>
+    <text class="mono small" x="188" y="262" opacity=".7">… many rows per customer</text>
+  </g>
+  <g>
+    <rect class="card" x="336" y="44" width="112" height="82" rx="8"/>
+    <rect class="head" x="337" y="45" width="110" height="26" rx="7"/>
+    <text class="label" x="348" y="63">products</text>
+    <text class="mono small" x="348" y="99">category</text>
+  </g>
+  <path class="link" d="M240 126 V150"/>
+  <path class="link" d="M376 186 C410 186 410 110 392 126"/>
+  <!-- The key of X reaches its customer and then its orders -->
+  <path class="thread" d="M128 116 C150 116 156 95 177 95"/>
+  <path class="thread" d="M150 116 C160 160 160 215 177 215"/>
+
+  <!-- 3. Fit: a question learned on the related rows -->
+  <text class="step" x="484" y="28">3 · FIT A RELATIONAL MODEL</text>
+  <path class="arrow" d="M392 215 H468 M460 208 L469 215 L460 222"/>
+  <rect class="card" x="484" y="44" width="380" height="224" rx="10"/>
+  <text class="small" x="500" y="72">learned in fit: which rows, which condition, which threshold</text>
+  <rect x="496" y="86" width="358" height="40" rx="7" fill="var(--soft)" stroke="var(--coral)" stroke-width="2"/>
+  <text class="mono" x="506" y="111" font-size="11.5">exists(orders[amount &gt; 100 &amp; type == 'express'])</text>
+  <path class="arrow" d="M674 126 V142 H570 V170 M674 142 H778 V170"/>
+  <text class="small" x="592" y="137">no</text>
+  <text class="small" x="738" y="137">yes</text>
+  <rect x="520" y="172" width="100" height="34" rx="7" fill="var(--sage)"/>
+  <text class="label" x="543" y="194">class 0</text>
+  <rect x="728" y="172" width="100" height="34" rx="7" fill="var(--peach)"/>
+  <text class="label" x="751" y="194">class 1</text>
+  <text class="small" x="500" y="234">Customer 42 has an express order above 100: class 1.</text>
+  <text class="small" x="500" y="252">Same API as scikit-learn: fit, predict, Pipeline, GridSearchCV.</text>
+</svg>
