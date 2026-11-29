@@ -8,7 +8,7 @@
   <a href="https://pypi.org/project/scikit-link/"><img src="https://img.shields.io/pypi/pyversions/scikit-link" alt="Python versions"></a>
   <a href="https://github.com/rodrigo-arenas/scikit-link/actions/workflows/ci.yml"><img src="https://github.com/rodrigo-arenas/scikit-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://scikit-link.rodrigo-arenas.com/stable/"><img src="https://img.shields.io/badge/docs-stable-2f6f5e" alt="Documentation"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/pypi/l/scikit-link" alt="License: MIT"></a>
+  <a href="https://github.com/rodrigo-arenas/scikit-link/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/scikit-link" alt="License: MIT"></a>
   <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
 </p>
 
@@ -205,14 +205,14 @@ scikit-link is young, and contributions of every size help:
   pull request; see [custom primitives](https://scikit-link.rodrigo-arenas.com/stable/tutorials/custom-primitives).
 - **Add a benchmark** dataset or a documentation example.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, the checks
-and the testing policy. Security reports follow [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/CONTRIBUTING.md) covers the development setup, the checks
+and the testing policy. Security reports follow [SECURITY.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/SECURITY.md).
 If scikit-link is useful to you, a star on GitHub helps others find it.
 
 ## Citing
 
 If scikit-link helps your research, please cite it. GitHub's "Cite this
-repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
+repository" button reads [CITATION.cff](https://github.com/rodrigo-arenas/scikit-link/blob/main/CITATION.cff); in BibTeX:
 
 ```bibtex
 @software{arenas_scikit_link,
@@ -226,4 +226,4 @@ repository" button reads [CITATION.cff](CITATION.cff); in BibTeX:
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/rodrigo-arenas/scikit-link/blob/main/LICENSE)
