@@ -32,10 +32,10 @@ def make_forest(**params):
 
 ## Compile the tree loops with Numba {#numba}
 
-Install the extra, for example `pip install "scikit-link[pandas,numba]"`.
-With the default `tree_kernels="auto"`, relational trees, forests and
-gradient boosting then run their inner loops compiled with Numba. The fitted
-models are exactly the same as with NumPy, so you can switch at any time:
+Numba installs with the package. With the default `tree_kernels="auto"`,
+relational trees, forests and gradient boosting run their inner loops
+compiled with Numba. The fitted models are exactly the same as with NumPy, so
+you can switch at any time:
 
 ```python
 import numpy as np
@@ -68,8 +68,9 @@ What to expect:
 - **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
-Intel Macs install nothing with the extra, because Numba has no wheels
-there, and use the NumPy loops.
+Intel Macs and Python versions that Numba does not support yet install the
+package without Numba, because it has no wheels there, and use the NumPy
+loops.
 
 ## Grow forest trees in parallel {#n-jobs}
 

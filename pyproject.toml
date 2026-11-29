@@ -50,6 +50,12 @@ dependencies = [
   "scikit-learn>=1.8",
   "narwhals>=2.0",
   "duckdb>=1.4",
+  # Compiles the inner loops of relational trees, forests and boosting (same
+  # models, faster). Imported only when they fit or predict, and never on
+  # free-threaded builds. Left out where Numba publishes no wheels: Intel macOS
+  # (since 0.63) and Python versions it does not support yet. There, and
+  # wherever its import fails, the NumPy loops are used.
+  "numba>=0.61; (sys_platform != 'darwin' or platform_machine == 'arm64') and python_version < '3.16'",
 ]
 
 [project.optional-dependencies]
@@ -57,11 +63,8 @@ dependencies = [
 pandas = ["pandas>=2.2"]
 polars = ["polars>=1.30"]
 pyarrow = ["pyarrow>=18"]
-# Compiles the inner loops of relational trees and forests (same models, faster).
-# Imported only when trees are fitted or predict, and never on free-threaded builds.
-# Numba publishes no wheels for Intel macOS since 0.63: there the extra installs
-# nothing and the NumPy kernels are used.
-numba = ["numba>=0.61; sys_platform != 'darwin' or platform_machine == 'arm64'"]
+# Kept so that `scikit-link[numba]` still installs: Numba is now a dependency.
+numba = ["numba>=0.61; (sys_platform != 'darwin' or platform_machine == 'arm64') and python_version < '3.16'"]
 
 [project.urls]
 Homepage = "https://scikit-link.rodrigo-arenas.com/"
@@ -385,8 +388,9 @@ ban-relative-imports = "all"
 [tool.codespell]
 # Hidden folders (.venv, .nox, docs/.vitepress) are skipped by default.
 skip = "uv.lock,*/package-lock.json,node_modules,dist"
-# Deliberate non-English identifiers in the tests of hostile table and column names.
-ignore-words-list = "cliente"
+# Deliberate non-English identifiers in the tests of hostile table and column
+# names, and the normalized MAE (nMAE) of RelBench results.
+ignore-words-list = "cliente,nmae"
 
 # --- Types -----------------------------------------------------------------
 

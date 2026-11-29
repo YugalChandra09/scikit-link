@@ -128,7 +128,7 @@ def test_environment_variables_set_the_initial_configuration():
 
 def test_numba_kernels_are_used_only_when_available():
     """``tree_kernels="numba"`` fits with Numba when it is installed and
-    otherwise fails with an error that names the extra to install; ``"auto"``
+    otherwise fails with an error that says how to install it; ``"auto"``
     always fits."""
     from sklink._numba import numba_available  # noqa: PLC2701
     from sklink.tree import RelationalDecisionTreeClassifier
@@ -141,7 +141,7 @@ def test_numba_kernels_are_used_only_when_available():
             model.fit(X, y)
             assert model.tree_.node_count > 1
         else:
-            with pytest.raises(ImportError, match=r"scikit-link\[numba\]"):
+            with pytest.raises(ImportError, match="pip install numba"):
                 model.fit(X, y)
 
 

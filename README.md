@@ -57,8 +57,9 @@ scikit-link requires Python 3.12 or later. Install it from PyPI:
 pip install "scikit-link[pandas]"
 ```
 
-The extra installs pandas, which the examples use; `[polars]`, `[pyarrow]` and
-`[numba]` are the other extras. The distribution is called `scikit-link` and
+The extra installs pandas, which the examples use; `[polars]` and `[pyarrow]`
+are the other table formats. Numba installs with the package and compiles the
+tree loops, with the same models. The distribution is called `scikit-link` and
 the import is `sklink`.
 
 ## Quickstart
@@ -127,7 +128,7 @@ accuracy 0.959
 | Use the tables you already have | A `Database` takes pandas, Polars or PyArrow tables, dictionaries of NumPy columns, or Parquet file paths, read a few columns at a time to keep memory low on large tables. Composite keys, several levels of relationships and dated rows are supported. |
 | Add your own aggregations | Register a custom primitive, such as the spread between the largest and smallest value, and request it by name. |
 | Save and deploy a model | `sklink.detach` drops the tables before pickling, and `sklink.rebind` attaches fresh tables to score new entities. |
-| Fit faster | Install the `numba` extra to compile the tree loops, and set `n_jobs` to grow forest trees in parallel, with the same fitted model. |
+| Fit faster | The tree loops are compiled with Numba, which installs with the package, and `n_jobs` grows forest trees in parallel, with the same fitted model. |
 
 The examples use a small shop, with customers, orders, order items and
 products, because it is easy to follow; the same code applies to any tables

@@ -1,7 +1,8 @@
-"""Optional Numba acceleration of the tree kernels.
+"""Numba acceleration of the tree kernels.
 
-Numba is an optional dependency (``pip install scikit-link[numba]``). This
-module decides once per process whether it can be used, and reads the
+Numba is a dependency where it publishes wheels (not on Intel macOS, nor on
+Python versions it does not support yet); without it the NumPy loops are
+used. This module decides once per process whether it can be used, and reads the
 ``tree_kernels`` option of :func:`sklink.set_config` each time a fit or a
 prediction asks for it. The kernels themselves live in
 ``sklink.tree._numba_kernels``, which is imported only when they are used,
@@ -62,7 +63,7 @@ def use_numba() -> bool:
     if choice == "numba" and reason is not None:
         raise ImportError(
             f"tree_kernels='numba' cannot be used: {reason}. Install Numba with "
-            "`pip install scikit-link[numba]` (on a Python build with the GIL), "
-            "or use tree_kernels='auto'."
+            "`pip install numba` (on a Python build with the GIL), or use "
+            "tree_kernels='auto'."
         )
     return reason is None

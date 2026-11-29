@@ -91,8 +91,8 @@ prediction.
   without its table data, ready to pickle or save with skops, and
   `sklink.rebind` attaches the current tables after loading. Tables can be
   pandas, Polars or PyArrow tables, Parquet files or dictionaries of NumPy
-  arrays, and the optional `numba` extra compiles the inner loops of trees,
-  forests and gradient boosting.
+  arrays, and Numba, which installs with the package, compiles the inner
+  loops of trees, forests and gradient boosting.
 
 The [release notes](https://scikit-link.rodrigo-arenas.com/stable/release-notes)
 list every change.

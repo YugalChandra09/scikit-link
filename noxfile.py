@@ -107,8 +107,21 @@ def tests_browser(session: nox.Session) -> None:
 
 @nox.session(python=MIN_PYTHON)
 def tests_no_extras(session: nox.Session) -> None:
-    """Test suite with only the required dependencies."""
+    """Test suite with only the required dependencies, and without Numba.
+
+    Numba is a dependency, but where it has no wheels (Intel macOS, a Python
+    it does not support yet) it is not installed: the NumPy loops must work
+    alone.
+    """
     sync(session, "test")
+    session.run_install(
+        "uv",
+        "pip",
+        "uninstall",
+        "numba",
+        "llvmlite",
+        f"--python={session.virtualenv.location}",
+    )
     # The session proves nothing if a test dependency pulls an extra in.
     session.run("python", "-c", NO_EXTRAS_CHECK, *EXTRAS)
     session.run("pytest", *session.posargs)

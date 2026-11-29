@@ -128,7 +128,7 @@ def set_config(
         Implementation of the inner loops of relational trees, forests and
         gradient boosting.
         ``"auto"`` (the initial value) compiles them with Numba when it is
-        installed (``pip install scikit-link[numba]``) and supported, and
+        installed (a dependency where Numba has wheels) and supported, and
         uses NumPy otherwise; ``"numpy"`` always uses NumPy; ``"numba"``
         requires Numba. Both give exactly the same models and predictions.
         Forests read it when ``fit`` starts and pass it to their workers.
