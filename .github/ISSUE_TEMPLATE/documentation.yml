@@ -1,0 +1,28 @@
+name: Documentation
+description: Something in the docs is wrong, unclear or missing
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: Link to the page, or the name of the function.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: Quote the passage if it helps, and say what you expected to find.
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI assistance
+      description: Did an AI tool help write this report?
+      options:
+        - "No"
+        - Yes, and I reviewed the text
+    validations:
+      required: true
