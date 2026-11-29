@@ -53,7 +53,7 @@ print(f"accuracy {cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 |--- exists(orders[amount > 100.06 & type == 'express']) >  0.500
 |   |--- class: 1
 
-accuracy 0.960
+accuracy 0.959
 ```
 
 The tree's question is a rule you can read and check: whether the customer
