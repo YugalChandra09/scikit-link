@@ -1,4 +1,6 @@
 {
-  "stable": null,
-  "versions": []
+  "stable": "0.1",
+  "versions": [
+    "0.1"
+  ]
 }

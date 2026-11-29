@@ -6,8 +6,8 @@ scikit-link (import sklink) is an open-source Python library, MIT licensed, for 
 
 ## Documentation
 
-- [Documentation index](https://scikit-link.rodrigo-arenas.com/dev/llms.txt): every page of the user guide and API reference
-- [Full documentation](https://scikit-link.rodrigo-arenas.com/dev/llms-full.txt): all documentation pages in one file
+- [Documentation index](https://scikit-link.rodrigo-arenas.com/stable/llms.txt): every page of the user guide and API reference
+- [Full documentation](https://scikit-link.rodrigo-arenas.com/stable/llms-full.txt): all documentation pages in one file
 
 ## Site
 

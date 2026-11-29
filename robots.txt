@@ -20,4 +20,4 @@ User-agent: Google-Extended
 Allow: /
 
 Sitemap: https://scikit-link.rodrigo-arenas.com/sitemap.xml
-Sitemap: https://scikit-link.rodrigo-arenas.com/dev/sitemap.xml
+Sitemap: https://scikit-link.rodrigo-arenas.com/stable/sitemap.xml
