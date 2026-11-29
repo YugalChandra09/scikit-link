@@ -49,6 +49,7 @@ from sklink.tree._splitter import (
     best_numeric_blocks,
     exact_split,
     numba_criterion,
+    numba_l2,
     score_numeric,
     score_values,
 )
@@ -1697,6 +1698,7 @@ class _Builder:
                         float(p.min_samples_leaf),
                         p.min_weight_leaf,
                         code,
+                        numba_l2(p.criterion),
                     )
                     continue
                 scores[key] = score_values(
@@ -1784,6 +1786,7 @@ class _Builder:
                     float(p.min_samples_leaf),
                     p.min_weight_leaf,
                     code,
+                    numba_l2(p.criterion),
                 )
                 padded = np.append(edges, np.inf)
                 threshold = padded[np.minimum(bins, len(edges))]

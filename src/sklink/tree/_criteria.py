@@ -129,7 +129,8 @@ class RegularizedSquaredError:
     ``sum(w * (z - v) ** 2) + l2 * v ** 2``, and the cost of a node is that
     minimum. With the working response ``z = g / h`` and weights ``w * h``,
     this is the second-order gain and leaf value of XGBoost and LightGBM.
-    Not a subclass of :class:`SquaredError`: the Numba kernels do not know it.
+    Not a subclass of :class:`SquaredError`, which has no penalty: the Numba
+    kernels score it with a code and a penalty of their own.
     """
 
     def __init__(self, l2: float) -> None:

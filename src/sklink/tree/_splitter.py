@@ -14,7 +14,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from sklink.tree._criteria import Criterion, Gini, SquaredError
+from sklink.tree._criteria import (
+    Criterion,
+    Gini,
+    RegularizedSquaredError,
+    SquaredError,
+)
 
 __all__ = [
     "NodeStats",
@@ -25,6 +30,7 @@ __all__ = [
     "best_numeric_splits",
     "exact_split",
     "numba_criterion",
+    "numba_l2",
     "numeric_histograms",
     "score_numeric",
     "score_values",
@@ -317,12 +323,12 @@ def best_numeric_blocks(
         for i in small + full:
             elements = _batch_elements(blocks[i], i in compressed_blocks)
             if group and group_size + elements > _BATCH_ELEMENTS:
-                _score_batch_numba(blocks, code, results, group)
+                _score_batch_numba(blocks, code, results, group, numba_l2(criterion))
                 group, group_size = [], 0
             group.append(i)
             group_size += elements
         if group:
-            _score_batch_numba(blocks, code, results, group)
+            _score_batch_numba(blocks, code, results, group, numba_l2(criterion))
         return results
     for members in (small, full):
         compressed = members is small
@@ -365,12 +371,15 @@ def numba_criterion(
     on the CPU; any order gives the same bits when the class ``weights`` of
     the samples are integers small enough to be added exactly. ``weights``
     holds the statistics of each node (or histogram) scored on its own.
-    Entropy uses NumPy's own logarithm and always stays with NumPy.
+    Entropy uses NumPy's own logarithm and always stays with NumPy. The
+    squared error with an L2 penalty takes its penalty from :func:`numba_l2`.
     """
     from sklink.tree import _numba_kernels as kernels
 
     if isinstance(criterion, SquaredError):
         return kernels.SQUARED_ERROR
+    if isinstance(criterion, RegularizedSquaredError):
+        return kernels.REGULARIZED_SQUARED_ERROR
     if not isinstance(criterion, Gini):
         return -1
     if n_channels <= 2:
@@ -381,8 +390,19 @@ def numba_criterion(
     return kernels.GINI if exact else -1
 
 
+def numba_l2(criterion: Criterion) -> float:
+    """Return the L2 penalty of ``criterion`` for the Numba kernels (0 without one)."""
+    if isinstance(criterion, RegularizedSquaredError):
+        return criterion.l2
+    return 0.0
+
+
 def _score_batch_numba(
-    blocks: Sequence[NumericBlock], code: int, results: list[Any], indices: list[int]
+    blocks: Sequence[NumericBlock],
+    code: int,
+    results: list[Any],
+    indices: list[int],
+    l2: float,
 ) -> None:
     """Score the blocks ``indices`` with the Numba kernel."""
     from sklink.tree import _numba_kernels as kernels
@@ -423,6 +443,7 @@ def _score_batch_numba(
         np.asarray([b.min_weight_leaf for b in chosen], dtype=np.float64),
         code,
         first.n_channels,
+        l2,
     )
     for k, i in enumerate(indices):
         lo, hi = slot_start[k], slot_start[k + 1]

@@ -28,6 +28,9 @@ from sklink._numba import numba_available
 
 GINI = 0
 SQUARED_ERROR = 1
+# The squared error with an L2 penalty on the leaf values (the kernels take
+# the penalty ``l2``; see ``sklink.tree._criteria.RegularizedSquaredError``).
+REGULARIZED_SQUARED_ERROR = 2
 
 
 def _jit[F: Callable[..., Any]](function: F) -> F:
@@ -53,7 +56,7 @@ def _jit[F: Callable[..., Any]](function: F) -> F:
 
 @_jit
 def _weight(x: np.ndarray, criterion: int) -> float:
-    if criterion == SQUARED_ERROR:
+    if criterion != GINI:
         return float(x[0])
     # np.sum of a short row: the first value plus the sum of the others.
     rest = 0.0
@@ -63,11 +66,15 @@ def _weight(x: np.ndarray, criterion: int) -> float:
 
 
 @_jit
-def _cost(x: np.ndarray, criterion: int) -> float:
+def _cost(x: np.ndarray, criterion: int, l2: float) -> float:
     """``Criterion.cost`` of one row, as ``sklink.tree._criteria`` computes it."""
     if criterion == SQUARED_ERROR:
         w = x[0]
         out = x[2] - (x[1] * x[1]) / (w if w > 0 else 1.0)
+        return float(0.0 if out < 0 else out)
+    if criterion == REGULARIZED_SQUARED_ERROR:
+        w = x[0]
+        out = x[2] - (x[1] * x[1]) / (w + l2 if w > 0 else 1.0)
         return float(0.0 if out < 0 else out)
     w = _weight(x, criterion)
     squares = 0.0
@@ -109,6 +116,7 @@ def _score_slot(
     left: np.ndarray,
     right: np.ndarray,
     total: np.ndarray,
+    l2: float,
 ) -> tuple[float, int, bool]:
     """Best threshold of one column, as ``score_numeric`` scores one row.
 
@@ -156,7 +164,7 @@ def _score_slot(
                 left, right, n_l, n_r, min_samples_leaf, min_weight_leaf, criterion
             ):
                 continue
-            g = parent_cost - (_cost(left, criterion) + _cost(right, criterion))
+            g = parent_cost - (_cost(left, criterion, l2) + _cost(right, criterion, l2))
             if g != g:  # np.argmax returns the first NaN
                 if not found_nan:
                     found_nan = True
@@ -179,6 +187,7 @@ def score_histograms(
     min_samples_leaf: float,
     min_weight_leaf: float,
     criterion: int,
+    l2: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``score_numeric`` of histograms ``(n_columns, n_bins, C)``, not modified."""
     n_columns, n_bins, k = hist.shape
@@ -208,6 +217,7 @@ def score_histograms(
             left,
             right,
             total,
+            l2,
         )
         gain[s] = g
         best_bin[s] = t
@@ -224,6 +234,7 @@ def score_values(
     min_samples_leaf: float,
     min_weight_leaf: float,
     criterion: int,
+    l2: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Exact best threshold of every column, as ``_splitter.score_values``.
 
@@ -291,7 +302,7 @@ def score_values(
                     a, b, n_l, n_r, min_samples_leaf, min_weight_leaf, criterion
                 ):
                     continue
-                g = parent_cost - (_cost(a, criterion) + _cost(b, criterion))
+                g = parent_cost - (_cost(a, criterion, l2) + _cost(b, criterion, l2))
                 if g != g:
                     if not found_nan:
                         found_nan = True
@@ -330,6 +341,7 @@ def score_blocks(
     min_weight_leaf: np.ndarray,
     criterion: int,
     n_channels: int,
+    l2: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Best split of every column of every block (see ``best_numeric_blocks``).
 
@@ -395,6 +407,7 @@ def score_blocks(
                 left,
                 right,
                 total,
+                l2,
             )
             gain[s] = g
             best_bin[s] = present[t]

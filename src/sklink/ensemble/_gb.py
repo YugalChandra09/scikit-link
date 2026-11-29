@@ -1004,9 +1004,8 @@ class RelationalGradientBoostingClassifier(
         needs ``c * l2`` for the same model. Larger values shrink the
         leaves of few or confidently predicted samples; a node then splits
         only when the penalized gain of its best split is positive. Only with
-        ``criterion="newton"``. With ``l2_regularization > 0`` the trees
-        score their candidate splits with the NumPy loops, also when Numba
-        is installed (see the ``tree_kernels`` option of
+        ``criterion="newton"``. The Numba kernels score the penalized
+        splits too (see the ``tree_kernels`` option of
         :func:`sklink.set_config`).
     validation_fraction : float, default=0.1
         Fraction of the rows set aside to decide early stopping; used only
@@ -1466,9 +1465,8 @@ class RelationalGradientBoostingRegressor(
         and :class:`~sklearn.ensemble.HistGradientBoostingRegressor`: integer
         weights count as repeated rows, and scaling all the weights by ``c``
         needs ``c * l2`` for the same model. Only with the squared error and
-        ``criterion="newton"``. With ``l2_regularization > 0`` the trees
-        score their candidate splits with the NumPy loops, also when Numba
-        is installed (see the ``tree_kernels`` option of
+        ``criterion="newton"``. The Numba kernels score the penalized
+        splits too (see the ``tree_kernels`` option of
         :func:`sklink.set_config`).
     alpha : float, default=0.9
         Quantile of the ``"quantile"`` loss, and quantile of the absolute

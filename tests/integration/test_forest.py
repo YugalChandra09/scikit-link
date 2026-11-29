@@ -216,6 +216,43 @@ def test_tree_kernels_never_change_what_is_learned(case):
             np.testing.assert_array_equal(numpy_part, auto_part)
 
 
+@pytest.mark.parametrize("task", ["classification", "regression"])
+def test_tree_kernels_never_change_what_boosting_learns_with_l2(task):
+    """CFG-01 for ``tree_kernels`` with ``l2_regularization``: the Numba
+    kernels score the penalized Newton splits and learn bit for bit the
+    boosting of the NumPy code, with weights and missing values."""
+    maker = (
+        make_relational_regression
+        if task == "regression"
+        else make_relational_classification
+    )
+    extra = {} if task == "regression" else {"missing_rate": 0.1}
+    database, X, y = maker(300, signal="mixed", random_state=0, **extra)
+    model = (
+        RelationalGradientBoostingRegressor
+        if task == "regression"
+        else RelationalGradientBoostingClassifier
+    )
+    params = {"n_estimators": 4, "max_depth": 3, "l2_regularization": 5.0}
+    weight = np.random.default_rng(2).integers(0, 3, len(y))
+    models = []
+    for kernels in ("numpy", "auto"):
+        with sklink.config_context(tree_kernels=kernels):
+            fitted = model(database, random_state=0, **params, **ENTITY).fit(
+                X, y, sample_weight=weight
+            )
+            learned = [
+                fitted.predict(X),
+                *(part for t in fitted.estimators_.ravel() for part in _learned(t, X)),
+            ]
+            models.append(learned)
+    for numpy_part, auto_part in zip(*models, strict=True):
+        if isinstance(numpy_part, list):
+            assert numpy_part == auto_part
+        else:
+            np.testing.assert_array_equal(numpy_part, auto_part)
+
+
 def test_trees_grown_in_one_group_are_the_trees_grown_alone():
     """A-ENS-3: each task grows a group of trees side by side and scores their
     nodes in shared batches. Without ``n_jobs`` the forest follows joblib's
