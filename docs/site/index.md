@@ -34,6 +34,11 @@ pip install "scikit-link[pandas]"
 <img class="atlas-plate atlas-dark" :src="withBase('/brand/atlas-latente-dark.svg')" width="560" height="378" alt="A coral thread traces one sample through two related tables to a neighborhood on the feature map.">
 </section>
 
+<section class="atlas-demo" aria-label="scikit-link in thirty seconds">
+  <img class="sl-demo sl-demo-light" :src="withBase('/brand/scikit-link-demo-light.gif')" width="1200" height="675" alt="Animation with real output from the quickstart data: the tables and keys of a shop database; a relational decision tree whose splits read the orders, order items and products tables; customer 4 following its path to class 1; a random forest whose trees learn different relational splits and where 93 of 100 trees vote class 1 for that customer; gradient boosting adding trees one after another, with expression importances that recover the two conditions behind the label; and pip install scikit-link.">
+  <img class="sl-demo sl-demo-dark" :src="withBase('/brand/scikit-link-demo-dark.gif')" width="1200" height="675" loading="lazy" alt="Animation with real output from the quickstart data: the tables and keys of a shop database; a relational decision tree whose splits read the orders, order items and products tables; customer 4 following its path to class 1; a random forest whose trees learn different relational splits and where 93 of 100 trees vote class 1 for that customer; gradient boosting adding trees one after another, with expression importances that recover the two conditions behind the label; and pip install scikit-link.">
+</section>
+
 <section class="atlas-example" aria-labelledby="example-title">
   <div class="atlas-section-intro">
     <p class="atlas-kicker">01 · The idea</p>
