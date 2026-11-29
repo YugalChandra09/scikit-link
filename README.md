@@ -22,7 +22,7 @@ one entity key per row in `X`, describe the tables and their keys in a
 scikit-learn pipelines and cross-validation.
 
 <p align="center">
-  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="One row of X per customer points into a database of customers, orders and products. A relational tree learns a question about each customer's orders, such as whether any express order is above an amount, and predicts from the answer."></a>
+  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree that learned to ask whether a customer has any express order above an amount."></a>
 </p>
 
 <p align="center">
