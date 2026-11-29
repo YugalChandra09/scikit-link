@@ -267,9 +267,24 @@ class NumpySession:
         if data.semantic_type in {"categorical", "id", "text"}:
             if data.semantic_type == "categorical":
                 assert data.categories is not None
-                codes = _category_codes(data.categories, values)
-                present = np.asarray([c for c in codes if c >= 0], dtype=np.int64)
-                hit = np.isin(data.values[rows], present)
+                # Finding the codes of many labels costs more than matching
+                # them, and many expressions repeat a condition: the codes
+                # are cached (a few integers per condition). The rows then
+                # read one flag per category at their code; missing rows
+                # (code -1) read the last flag and are cleared below.
+                present = cached(
+                    (
+                        "numpy.category_codes",
+                        self.db.fingerprint,
+                        table,
+                        condition.column,
+                        values,
+                    ),
+                    partial(_present_codes, data.categories, values),
+                )
+                flags = np.zeros(max(len(data.categories), 1), dtype=bool)
+                flags[present] = True
+                hit = flags[data.values[rows]]
             else:
                 hit = np.isin(data.values[rows], np.asarray(values))
             if condition.op == "!=":
@@ -346,21 +361,29 @@ class NumpySession:
         fingerprint, the implementation of its primitive, the population's
         groups (its token) and the visibility. They and the categories are
         read-only. Nothing learned in ``fit`` is part of them: models that map
-        categories to their own vocabularies do it afterwards.
+        categories to their own vocabularies do it afterwards. Expressions are
+        computed grouped by their conditions and window, so when several are
+        invalid, which one raises first is not specified.
         """
         values: dict[str, np.ndarray] = {}
         masks: dict[str, np.ndarray] = {}
         categories: dict[str, np.ndarray] = {}
-        by_path: dict[Path, list[Expression]] = defaultdict(list)
-        for expression in expressions:
+        names = [expression.name for expression in expressions]
+        by_path: dict[Path, list[tuple[Expression, str]]] = defaultdict(list)
+        for expression, name in zip(expressions, names, strict=True):
             if isinstance(expression, SampleFeature):
-                raise SchemaError(
-                    f"{expression.name} is a column of X, not of the database."
-                )
-            by_path[expression.path].append(expression)
+                raise SchemaError(f"{name} is a column of X, not of the database.")
+            by_path[expression.path].append((expression, name))
         for path, items in by_path.items():
             evaluator = _PathEvaluator(self, path, resolved, visibility)
-            for expression in items:
+            # Expressions with the same conditions and window one after the
+            # other: the rows they select are taken once and then released.
+            selectors: dict[object, list[tuple[Expression, str]]] = defaultdict(list)
+            for expression, name in items:
+                selectors[_selector(expression)].append((expression, name))
+            for expression, key in (
+                item for same in selectors.values() for item in same
+            ):
                 # Values depend only on the data, the expression, the kernel
                 # that computes it and the groups (the token): a repeated
                 # predict, or another model of a meta-estimator that asks for
@@ -382,10 +405,13 @@ class NumpySession:
                 v, m, cats = cached(
                     cache_key, partial(evaluator.evaluate, expression, implementation)
                 )
-                key = expression.name
                 values[key], masks[key] = v, m
                 if cats is not None:
                     categories[key] = cats
+        # In the order of ``expressions``, whatever order they were computed in.
+        values = {n: values[n] for n in names}
+        masks = {n: masks[n] for n in names}
+        categories = {n: categories[n] for n in names if n in categories}
         return values, masks, categories
 
     def _selection(
@@ -436,7 +462,7 @@ class NumpySession:
         expression: Aggregate,
         groups: np.ndarray,
         rows: np.ndarray,
-        selection: np.ndarray | None,
+        selection: tuple[np.ndarray, np.ndarray] | None,
         resolved: ResolvedPopulation,
         implementation: "_Implementation",
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
@@ -448,7 +474,7 @@ class NumpySession:
             )
             all_groups = groups[window_only]
         if selection is not None:
-            groups, rows = groups[selection], rows[selection]
+            groups, rows = selection
         cutoff = None
         if resolved.group_cutoff is not None:
             cutoff = resolved.group_cutoff.astype(np.float64) / _NS
@@ -600,9 +626,11 @@ class _PathEvaluator:
         self.visibility = visibility
         self.table = path.last_table(resolved.entity)
         self._reached: tuple[np.ndarray, np.ndarray] | None = None
-        self._filters: dict[
-            tuple[tuple[Condition, ...], object], np.ndarray | None
-        ] = {}
+        # The groups and rows that pass the last selector asked for, taken
+        # once for the expressions that share it (evaluate_groups asks for
+        # them one after the other).
+        self._selector: object = None
+        self._selected: tuple[np.ndarray, np.ndarray] | None = None
 
     def evaluate(
         self, expression: Expression, implementation: "_Implementation | None"
@@ -619,17 +647,20 @@ class _PathEvaluator:
         else:
             assert isinstance(expression, Aggregate)
             assert implementation is not None
-            selector = (expression.where, expression.window)
-            if selector not in self._filters:
-                self._filters[selector] = session._selection(
+            selector = _selector(expression)
+            if selector != self._selector:
+                self._selected = None  # release the rows of the last selector
+                mask = session._selection(
                     self.table, expression, groups, rows, resolved, self.visibility
                 )
+                self._selector = selector
+                self._selected = None if mask is None else (groups[mask], rows[mask])
             v, m, cats = session._aggregate(
                 self.table,
                 expression,
                 groups,
                 rows,
-                self._filters[selector],
+                self._selected,
                 resolved,
                 implementation,
             )
@@ -639,6 +670,13 @@ class _PathEvaluator:
         v.flags.writeable = False
         m.flags.writeable = False
         return v, m, None if cats is None else _read_only(cats)
+
+
+def _selector(expression: Expression) -> object:
+    """Conditions and window of an aggregate: the rows it selects."""
+    if isinstance(expression, Aggregate):
+        return (expression.where, expression.window)
+    return None
 
 
 class _Implementation:
@@ -698,6 +736,16 @@ def _numeric_view(data: ColumnData, rows: np.ndarray) -> npt.NDArray[np.float64]
         )
     out[data.missing[rows]] = np.nan
     return out
+
+
+def _present_codes(
+    categories: np.ndarray, values: Sequence[object]
+) -> npt.NDArray[np.int64]:
+    """Codes of the ``values`` found in ``categories``, read-only."""
+    codes = _category_codes(categories, values)
+    present = np.asarray([c for c in codes if c >= 0], dtype=np.int64)
+    present.flags.writeable = False
+    return present
 
 
 def _category_codes(categories: np.ndarray, values: Sequence[object]) -> list[int]:
