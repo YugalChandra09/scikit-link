@@ -290,6 +290,22 @@ def test_bootstrap_draws_match_scikit_learn(params, weighted):
     )
 
 
+def test_saved_forest_does_not_grow_with_the_training_rows():
+    """The rows drawn for each tree are drawn again from its seed when asked
+    for, so a saved forest holds no index per training row and tree, and a
+    loaded one gives the same draws."""
+    X, y = make_classification(4000, 4, random_state=0)
+    forest = RelationalRandomForestClassifier(
+        n_estimators=20, max_depth=1, random_state=0
+    ).fit(X, y)
+    blob = pickle.dumps(forest)
+    assert len(blob) < len(X) * forest.n_estimators
+    for drawn, again in zip(
+        forest.estimators_samples_, pickle.loads(blob).estimators_samples_, strict=True
+    ):
+        np.testing.assert_array_equal(drawn, again)
+
+
 def test_sample_weight_sets_how_often_rows_are_drawn():
     """Weights choose the draws, trees weigh rows by draw counts only, a float
     max_samples is a fraction of the total weight, out-of-bag rows are the rows

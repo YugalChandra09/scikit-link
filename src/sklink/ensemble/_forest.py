@@ -9,6 +9,7 @@ the samples it draws.
 
 import warnings
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal, Self
 
@@ -270,13 +271,19 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         rng = check_random_state(self.random_state)
         seeds = rng.randint(_MAX_INT, size=self.n_estimators)
         jobs = []
-        drawn_per_tree = []
-        samples_per_tree = []
+        # The rows drawn for each tree are a function of its seed: they are
+        # drawn again when asked for (see estimators_samples_), so neither
+        # the fit nor the fitted forest holds one index per row and tree.
+        draws = _Draws(
+            seeds,
+            n,
+            n_bootstrap,
+            draw_weight if self.bootstrap else None,
+            bool(self.bootstrap),
+        )
         for seed in seeds:
-            indices = self._bootstrap_indices(int(seed), n, n_bootstrap, draw_weight)
+            indices = draws.of(int(seed))
             counts = np.bincount(indices, minlength=n).astype(np.float64)
-            drawn_per_tree.append(indices)
-            samples_per_tree.append(np.flatnonzero(counts > 0))
             if not self.bootstrap:
                 tree_weight = np.ones(n) if draw_weight is None else draw_weight
                 # In units of the mean weight per distinct sample, as the
@@ -353,25 +360,28 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
                 if hasattr(groups, "close"):
                     groups.close()
         self.estimators_ = trees
-        self.estimators_samples_ = drawn_per_tree[: len(trees)]
-        samples_per_tree = samples_per_tree[: len(trees)]
+        self._draws = replace(draws, seeds=seeds[: len(trees)].copy())
         self._finish_fit(validated, database, data)
         if self.oob_score:
-            self._compute_oob(validated, database, y_checked, samples_per_tree)
+            self._compute_oob(validated, database, y_checked)
         end_fit_task(self, context, X, y, sample_weight)
         return self
 
-    def _bootstrap_indices(
-        self, seed: int, n: int, n_bootstrap: int, draw_weight: np.ndarray | None
-    ) -> np.ndarray:
-        """Rows of ``X`` drawn for one tree, with repetitions, in draw order."""
-        if not self.bootstrap:
-            return np.arange(n, dtype=np.int64)
-        state = np.random.RandomState(seed)
-        if draw_weight is None:
-            return state.randint(0, n, n_bootstrap).astype(np.int64)
-        p = draw_weight / draw_weight.sum()
-        return state.choice(n, n_bootstrap, replace=True, p=p).astype(np.int64)
+    @property
+    def estimators_samples_(self) -> list[np.ndarray]:
+        """Rows of ``X`` drawn for each tree, with repetitions, in draw order.
+
+        Drawn again from the seed of each tree at every access, as in
+        scikit-learn, so that a fitted or saved forest does not hold one
+        index per training row and tree.
+        """
+        draws: _Draws | None = self.__dict__.get("_draws")
+        if draws is None:
+            raise AttributeError(
+                f"This {type(self).__name__} instance is not fitted yet: it has "
+                "no estimators_samples_."
+            )
+        return [draws.of(int(seed)) for seed in draws.seeds]
 
     def _copy_validation_state(self, template: BaseRelationalTree) -> None:
         self.n_features_in_ = template.n_features_in_
@@ -496,15 +506,14 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         validated: ValidatedX,
         database: Database | None,
         y: np.ndarray,
-        samples_per_tree: list[np.ndarray],
     ) -> None:
         n = validated.n_samples
         total: np.ndarray | None = None
         n_pred = np.zeros(n)
         oob_masks = []
-        for inside in samples_per_tree:
+        for seed in self._draws.seeds:
             oob = np.ones(n, dtype=bool)
-            oob[inside] = False
+            oob[self._draws.of(int(seed))] = False
             oob_masks.append(oob)
         for rows in expression_chunks(n, len(self.expressions_)):
             values = self._values_validated(validated.take(rows), database)
@@ -539,6 +548,32 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         self.oob_prediction_ = prediction
         scorer = self.oob_score if callable(self.oob_score) else r2_score
         self.oob_score_ = float(scorer(y, prediction))
+
+
+@dataclass(frozen=True)
+class _Draws:
+    """How the rows of each tree of a forest were drawn, from its seed.
+
+    ``weight`` is the weight each row is drawn with, or ``None`` when rows
+    are drawn uniformly; without ``bootstrap`` every tree gets every row.
+    """
+
+    seeds: np.ndarray
+    n_samples: int
+    n_bootstrap: int
+    weight: np.ndarray | None
+    bootstrap: bool
+
+    def of(self, seed: int) -> npt.NDArray[np.int64]:
+        """Rows of ``X`` drawn for the tree of ``seed``, in draw order."""
+        n = self.n_samples
+        if not self.bootstrap:
+            return np.arange(n, dtype=np.int64)
+        state = np.random.RandomState(seed)
+        if self.weight is None:
+            return state.randint(0, n, self.n_bootstrap).astype(np.int64)
+        p = self.weight / self.weight.sum()
+        return state.choice(n, self.n_bootstrap, replace=True, p=p).astype(np.int64)
 
 
 # Trees grown side by side in one task. More trees score more nodes per
@@ -752,7 +787,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         the fit (see Notes).
     estimators_samples_ : list of ndarray
         Indices of the rows of ``X`` drawn for each tree, with repetitions and
-        in draw order, as in scikit-learn.
+        in draw order, as in scikit-learn. Drawn again from the seed of each
+        tree at every access, so the forest does not store them.
     classes_ : ndarray of shape (n_classes,)
         Class labels.
     n_classes_ : int
@@ -1136,7 +1172,8 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         the fit (see Notes).
     estimators_samples_ : list of ndarray
         Indices of the rows of ``X`` drawn for each tree, with repetitions and
-        in draw order, as in scikit-learn.
+        in draw order, as in scikit-learn. Drawn again from the seed of each
+        tree at every access, so the forest does not store them.
     expressions_ : tuple of Expression
         Distinct questions used by all trees.
     feature_importances_ : ndarray of shape (n_features_in_,)
