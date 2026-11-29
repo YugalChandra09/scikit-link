@@ -193,13 +193,14 @@ def _mode(
     starts = np.flatnonzero(new)
     run_g, run_v = g[starts], v[starts]
     run_n = np.diff(np.append(starts, g.size))
-    # Most frequent first; ties broken by the smallest value.
-    order = np.lexsort((run_v, -run_n, run_g))
-    run_g, run_v = run_g[order], run_v[order]
-    first = np.ones(run_g.size, dtype=bool)
-    first[1:] = run_g[1:] != run_g[:-1]
-    out[run_g[first]] = run_v[first]
-    missing[run_g[first]] = False
+    # Runs are already grouped. Only codes with the maximum count are
+    # eligible, and the smallest of those wins a tie.
+    group_starts, owners = _segments(run_g, n)
+    max_counts = np.empty(n, dtype=run_n.dtype)
+    max_counts[owners] = np.maximum.reduceat(run_n, group_starts)
+    candidates = np.where(run_n == max_counts[run_g], run_v, np.inf)
+    out[owners] = np.minimum.reduceat(candidates, group_starts)
+    missing[owners] = False
     return out, missing
 
 
