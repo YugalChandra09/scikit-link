@@ -22,7 +22,7 @@ one entity key per row in `X`, describe the tables and their keys in a
 scikit-learn pipelines and cross-validation.
 
 <p align="center">
-  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree that learned to ask whether a customer has any express order above an amount."></a>
+  <a href="https://scikit-link.rodrigo-arenas.com/relational-machine-learning"><img src="https://raw.githubusercontent.com/rodrigo-arenas/scikit-link/main/docs/assets/readme/how-it-works.svg" width="100%" alt="Drawn with sklink.plotting: a database of customers, orders, order items and products linked by keys, and a relational decision tree that follows each customer's orders to their products and splits on the share of items that are toys."></a>
 </p>
 
 <p align="center">
@@ -77,7 +77,7 @@ from sklink.tree import RelationalDecisionTreeClassifier
 # A Database of customers, orders, order items and products, and X with one
 # row per customer. Build your own with sklink.Database(tables=...,
 # primary_keys=..., relationships=[("orders.customer_id", "customers.customer_id")]).
-db, X, y = make_relational_classification(1000, signal="conditional", random_state=0)
+db, X, y = make_relational_classification(1000, signal="multihop", random_state=0)
 
 # 1. Relational features for any scikit-learn estimator.
 pipe = make_pipeline(
@@ -95,10 +95,10 @@ print(export_text(tree.fit(X, y)))
 
 <!-- output -->
 ```text
-accuracy 0.960
-|--- exists(orders[amount > 100.06 & type == 'express']) <= 0.500
+accuracy 0.998
+|--- proportion(orders.order_items[products.category == 'toys']) <= 0.102
 |   |--- class: 0
-|--- exists(orders[amount > 100.06 & type == 'express']) >  0.500
+|--- proportion(orders.order_items[products.category == 'toys']) >  0.102
 |   |--- class: 1
 ```
 
