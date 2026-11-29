@@ -516,6 +516,7 @@ def test_extreme_times_distinguish_one_nanosecond():
                 "account": [0, 0, 0, 0, 1, 1, 1, 1],
                 "time": epoch + np.tile([2, 1, 2, 3], 2).astype("timedelta64[ns]"),
                 "amount": [7.0, 1.0, 5.0, -9.0, 10.0, 2.0, 6.0, -8.0],
+                "debit": [-7.0, -1.0, -5.0, 9.0, -10.0, -2.0, -6.0, 8.0],
             },
         },
         primary_keys={"accounts": "id", "events": "id"},
@@ -540,3 +541,9 @@ def test_extreme_times_distinguish_one_nanosecond():
         values[:, names.index("first(events.amount)")], [2, 2]
     )
     np.testing.assert_array_equal(values[:, names.index("last(events.amount)")], [6, 2])
+    np.testing.assert_array_equal(
+        values[:, names.index("first(events.debit)")], [-2, -2]
+    )
+    np.testing.assert_array_equal(
+        values[:, names.index("last(events.debit)")], [-10, -2]
+    )
