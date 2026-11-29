@@ -594,7 +594,8 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     random_state : int, RandomState or None, default=None
-        Controls the sampling of ``max_features``.
+        Controls the sampling of ``max_features`` and the samples drawn for
+        ``max_search_samples``.
 
     Attributes
     ----------
@@ -951,7 +952,8 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     random_state : int, RandomState or None, default=None
-        Controls the sampling of ``max_features``.
+        Controls the sampling of ``max_features`` and the samples drawn for
+        ``max_search_samples``.
 
     Attributes
     ----------

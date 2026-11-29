@@ -1065,8 +1065,8 @@ class RelationalGradientBoostingClassifier(
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     random_state : int, RandomState or None, default=None
-        Controls ``subsample``, the sampling of ``max_features`` and the
-        early-stopping split.
+        Controls ``subsample``, the sampling of ``max_features``, the samples
+        drawn for ``max_search_samples`` and the early-stopping split.
     verbose : int, default=0
         Print the losses of every iteration when positive.
 
@@ -1531,8 +1531,8 @@ class RelationalGradientBoostingRegressor(
     handle_unknown_entity : {"error", "empty"}, default="error"
         What to do with keys that are not in the entity table.
     random_state : int, RandomState or None, default=None
-        Controls ``subsample``, the sampling of ``max_features`` and the
-        early-stopping split.
+        Controls ``subsample``, the sampling of ``max_features``, the samples
+        drawn for ``max_search_samples`` and the early-stopping split.
     verbose : int, default=0
         Print the losses of every iteration when positive.
 

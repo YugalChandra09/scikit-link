@@ -740,7 +740,8 @@ class RelationalRandomForestClassifier(ClassifierMixin, BaseRelationalForest):  
         trees side by side, which scores their nodes in batches. Results do
         not depend on it.
     random_state : int, RandomState or None, default=None
-        Controls bootstrapping and the sampling of ``max_features``.
+        Controls bootstrapping, the sampling of ``max_features`` and the
+        samples drawn for ``max_search_samples``.
     verbose : int, default=0
         Verbosity of the parallel loop.
 
@@ -1123,7 +1124,8 @@ class RelationalRandomForestRegressor(RegressorMixin, BaseRelationalForest):  # 
         trees side by side, which scores their nodes in batches. Results do
         not depend on it.
     random_state : int, RandomState or None, default=None
-        Controls bootstrapping and the sampling of ``max_features``.
+        Controls bootstrapping, the sampling of ``max_features`` and the
+        samples drawn for ``max_search_samples``.
     verbose : int, default=0
         Verbosity of the parallel loop.
 

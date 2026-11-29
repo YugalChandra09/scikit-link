@@ -125,7 +125,8 @@ def set_config(
         Size above which pickling an in-memory database emits a
         :class:`~sklink.exceptions.PerformanceWarning`.
     tree_kernels : {"auto", "numpy", "numba"}, default=None
-        Implementation of the inner loops of relational trees and forests.
+        Implementation of the inner loops of relational trees, forests and
+        gradient boosting.
         ``"auto"`` (the initial value) compiles them with Numba when it is
         installed (``pip install scikit-link[numba]``) and supported, and
         uses NumPy otherwise; ``"numpy"`` always uses NumPy; ``"numba"``
