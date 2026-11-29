@@ -140,6 +140,16 @@ already passed the cutoff. If a child table is reachable without any time
 filter, the estimator warns that its rows are visible at every cutoff. Add a
 time column to event tables whose rows can arrive independently.
 
+The cutoff hides rows, not values. A row is visible once its time column has
+passed the cutoff, and then every column of it is read as stored. A column
+filled in later, such as `orders.returned_at` or `orders.status` updated after
+delivery, shows the model what happened after the cutoff, and no warning can
+tell it from a date scheduled in advance. Leave such columns out with
+`Database(..., exclude={"orders": ["returned_at"]})`, or store the later fact
+as its own event table with its own time column (a `returns` table), so the
+cutoff hides it until it happens. A validation score close to perfect on a
+temporal task is the usual sign of one of these columns.
+
 ## Windows
 
 In temporal mode, `windows` adds features for recent history. A 30-day
