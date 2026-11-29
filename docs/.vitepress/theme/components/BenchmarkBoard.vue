@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
 import { data as benchmarks, type Benchmark, type BenchmarkResult } from '../benchmarks.data'
 
 const metricLabel: Record<string, string> = {
@@ -42,11 +41,6 @@ const name = (r: BenchmarkResult) =>
 // ROC AUC and average precision in percent, as in the reference table below.
 const percent = (b: Benchmark) => ['roc_auc', 'average_precision'].includes(b.metric.name)
 const fmt = (b: Benchmark, v: number) => (percent(b) ? (v * 100).toFixed(2) : v.toFixed(Math.abs(v) < 10 ? 4 : 2))
-// Each board shows the train regime unless the reader switches to train + val.
-const refit = reactive<Record<string, boolean>>({})
-const id = (b: Benchmark) => `${b.dataset.name}/${b.dataset.task}`
-const view = (b: Benchmark) => (refit[id(b)] && b.trainVal ? b.trainVal : b)
-
 const notes = (b: Benchmark) => {
   const n = b.protocol.notes
   return n == null ? [] : Array.isArray(n) ? n : [n]
@@ -56,8 +50,7 @@ const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s'
 
 <template>
   <div v-if="benchmarks.length" class="boards">
-    <section v-for="b0 in benchmarks" :key="b0.dataset.name + b0.dataset.task" class="board">
-      <template v-for="b in [view(b0)]" :key="id(b0)">
+    <section v-for="b in benchmarks" :key="b.dataset.name + b.dataset.task" class="board">
       <header>
         <div>
           <p class="kicker">{{ b.dataset.task }}</p>
@@ -71,11 +64,6 @@ const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s'
           <li>{{ b.protocol.split }} split</li>
         </ul>
       </header>
-      <div v-if="b0.trainVal" class="regime" role="group" :aria-label="'Final fit for ' + b0.dataset.task">
-        <button type="button" :aria-pressed="!refit[id(b0)]" @click="refit[id(b0)] = false">Fitted on train</button>
-        <button type="button" :aria-pressed="!!refit[id(b0)]" @click="refit[id(b0)] = true">Refitted on train + val</button>
-        <span>{{ refit[id(b0)] ? 'Settings chosen on val, then refitted on every row before the test period. Published scores are left out: they train on train only.' : 'Fitted on train, as the published RelBench scores are.' }}</span>
-      </div>
       <div class="legend-row" aria-hidden="true"><span>Method</span><span></span><span>{{ metricLabel[b.metric.name] ?? b.metric.name }}{{ percent(b) ? ' (%)' : '' }}</span><span>Fit time</span></div>
       <ol class="bars">
         <li v-for="r in sorted(b)" :key="r.method" :class="tone(b, r)">
@@ -99,7 +87,6 @@ const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s'
         <span><i class="sw best"></i>best other method</span>
         <span v-if="b.environment.date">Our runs: {{ b.environment.date.slice(0, 10) }}<template v-if="b.environment.sklink_version"> · scikit-link {{ b.environment.sklink_version }}</template></span>
       </footer>
-      </template>
     </section>
   </div>
   <div v-else class="empty">
@@ -144,11 +131,6 @@ h3 { margin: .35rem 0 0 !important; padding: 0 !important; border: 0 !important;
 .score small { color: var(--vp-c-text-3); font-weight: 400; }
 .time { text-align: right; color: var(--vp-c-text-3); font: .76rem/1 var(--vp-font-family-mono); }
 footer { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--vp-c-divider); color: var(--vp-c-text-3); font-size: .75rem; }
-.regime { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: -.3rem 0 1.1rem; font-size: .78rem; color: var(--vp-c-text-2); }
-.regime button { padding: .3rem .7rem; border: 1px solid var(--vp-c-divider); border-radius: 999px; background: var(--vp-c-bg); color: var(--vp-c-text-2); font: inherit; font-weight: 600; cursor: pointer; }
-.regime button[aria-pressed='true'] { border-color: var(--sl-ink); background: var(--sl-ink); color: var(--vp-c-bg); }
-.regime button:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 2px; }
-.regime span { flex: 1 1 16rem; }
 .notes { margin-top: 1rem; font-size: .8rem; color: var(--vp-c-text-2); }
 .notes summary { cursor: pointer; color: var(--vp-c-text-1); font-weight: 600; }
 .notes ul { margin: .6rem 0 0; padding-left: 1.1rem; }

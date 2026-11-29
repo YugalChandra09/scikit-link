@@ -34,32 +34,17 @@ export interface Benchmark {
   protocol: { split: string; n_splits?: number; seeds?: number[] | number; notes?: string | string[] }
   environment: { sklink_version?: string; cpu?: string; date?: string }
   results: BenchmarkResult[]
-  // The same task refitted on train + val (benchmarks/results/train-val/), when published.
-  trainVal?: Benchmark
 }
 
 declare const data: Benchmark[]
 export { data }
 
-const key = (b: Benchmark) => `${b.dataset.name}/${b.dataset.task}`
-
 export default {
-  watch: ['../../../benchmarks/results/*.json', '../../../benchmarks/results/train-val/*.json'],
+  watch: ['../../../benchmarks/results/*.json'],
   load(files: string[]): Benchmark[] {
-    const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Benchmark
-    const isTrainVal = (file: string) => /[\\/]train-val[\\/]/.test(file)
-    const trainVal = new Map(
-      files
-        .filter(isTrainVal)
-        .map(read)
-        .filter((b) => b.format_version === 1)
-        .map((b) => [key(b), b]),
-    )
     return files
-      .filter((file) => !isTrainVal(file))
-      .map(read)
+      .map((file) => JSON.parse(readFileSync(file, 'utf8')) as Benchmark)
       .filter((b) => b.format_version === 1)
-      .map((b) => ({ ...b, trainVal: trainVal.get(key(b)) }))
       .sort((a, b) => (a.dataset.display_name ?? a.dataset.name).localeCompare(b.dataset.display_name ?? b.dataset.name))
   },
 }
