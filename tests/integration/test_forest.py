@@ -476,7 +476,9 @@ def test_flat_mode_scores_like_scikit_learn(load):
 def test_trees_from_workers_share_the_category_labels_of_their_candidates():
     """Trees grown in worker processes keep their split candidates with the
     category labels of the forest, held once, so that a forest with
-    ``n_jobs=2`` pickles about as small as with ``n_jobs=1``."""
+    ``n_jobs=2`` pickles larger than with ``n_jobs=1`` by less than one copy
+    of the labels (a copy per tree would add one for each tree but the
+    first)."""
     rng = np.random.default_rng(0)
     n = 600
     X = np.empty((n, 2), dtype=object)
@@ -491,15 +493,17 @@ def test_trees_from_workers_share_the_category_labels_of_their_candidates():
         for n_jobs in (1, 2)
     }
     labels = {}
+    copy = 0
     for tree in forests[2].estimators_:
         table = tree.tree_.candidates
         for name, vocabulary in zip(table.names, table.vocabularies, strict=True):
             if vocabulary is not None:
                 labels.setdefault(name, set()).add(id(vocabulary))
+                copy = max(copy, len(pickle.dumps(vocabulary)))
     assert labels
     assert all(len(ids) == 1 for ids in labels.values())
     sizes = {k: len(pickle.dumps(f)) for k, f in forests.items()}
-    assert sizes[2] < 1.1 * sizes[1]
+    assert sizes[2] - sizes[1] < copy
 
 
 @pytest.mark.parametrize("chunk_rows", [1, 7])
