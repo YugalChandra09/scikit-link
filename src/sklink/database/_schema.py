@@ -257,9 +257,15 @@ class Schema:
                 if found is None:
                     missing.append(f"column {table.name}.{column.name}")
                 elif found.semantic_type != column.semantic_type:
+                    # Types inferred from the values can differ between two
+                    # sets of rows of the same column: name the declaration
+                    # that settles it.
+                    declared = {table.name: {column.name: column.semantic_type}}
                     missing.append(
                         f"column {table.name}.{column.name} as "
-                        f"{column.semantic_type} (found {found.semantic_type})"
+                        f"{column.semantic_type} (found {found.semantic_type}; "
+                        f"if its type was inferred, declare it with "
+                        f"column_types={declared!r})"
                     )
             if (
                 table.time_column is not None

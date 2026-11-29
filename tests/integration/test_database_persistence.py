@@ -127,6 +127,32 @@ def test_rebind_to_a_database_missing_used_columns_lists_them(shop_db):
     assert "relationship 'order_items.product_id->products'" in message
 
 
+def test_rebind_to_a_column_of_another_type_names_the_declaration(shop_db):
+    """DB-19: a type inferred differently is fixed by declaring it, and says so."""
+    featurizer = RelationalFeaturizer(shop_db, entity="customers", key=0).fit(X)
+    expected = featurizer.transform(X)
+    tables = make_shop_tables()
+    codes = {label: i for i, label in enumerate(["web", "store", "phone", None])}
+    # The same channels as numbers: inferred numeric, declared categorical.
+    tables["orders"]["channel"] = np.array(
+        [float(codes.get(v, len(codes))) for v in tables["orders"]["channel"]]
+    )
+    drifted = Database(tables, **SHOP_OPTIONS)
+    declaration = "column_types={'orders': {'channel': 'categorical'}}"
+    with pytest.raises(SchemaError) as info:
+        sklink.rebind(sklink.detach(featurizer), drifted)
+    message = str(info.value)
+    assert "column orders.channel as categorical (found numeric" in message
+    assert declaration in message
+    declared = Database(
+        make_shop_tables(),
+        **SHOP_OPTIONS,
+        column_types={"orders": {"channel": "categorical"}},
+    )
+    rebound = sklink.rebind(sklink.detach(featurizer), declared)
+    assert_features_equal(rebound.transform(X), expected)
+
+
 def test_rebind_only_needs_what_the_model_reads(shop_db):
     """DB-19: ``schema_`` is the part of the schema the model uses."""
     featurizer = RelationalFeaturizer(
