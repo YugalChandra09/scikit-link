@@ -1026,10 +1026,10 @@ def test_a_name_per_entity_is_not_learned_from_its_samples_at_many_cutoffs():
     """A column with one value per entity, such as a name, reaches each
     category through one entity: with many cutoffs per entity it has enough
     samples per category, yet ordering its categories by their targets only
-    memorizes the entities. Categories that fewer than five entities of a
-    node reach are not ordered, so the tree does not split on the name, while
-    a category shared by many entities still splits."""
-    import pandas as pd
+    memorizes the entities. Categories that fewer than five training entities
+    reach are not ordered, so the tree does not split on the name, while a
+    category shared by many entities still splits."""
+    pd = pytest.importorskip("pandas")
 
     rng = np.random.default_rng(0)
     n_entities, n_cutoffs = 60, 12
@@ -1085,7 +1085,7 @@ def test_keys_missing_from_the_entity_table_count_as_entities_of_their_own():
     entity table is an entity of its own when categories count their
     entities: a categorical column of known and unknown samples still
     splits."""
-    import pandas as pd
+    pd = pytest.importorskip("pandas")
 
     rng = np.random.default_rng(0)
     customers = pd.DataFrame({"customer_id": np.arange(40)})
@@ -1126,7 +1126,7 @@ def test_categories_count_entities_of_weighted_samples_as_of_repeated_rows(keys)
     """A sample of weight 20 is one entity, as its row repeated 20 times is,
     whether its key is in the entity table or not: the two categories of one
     such sample each are not ordered either way."""
-    import pandas as pd
+    pd = pytest.importorskip("pandas")
 
     rng = np.random.default_rng(0)
     database = Database(
