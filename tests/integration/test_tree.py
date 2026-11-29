@@ -296,7 +296,7 @@ def test_the_scale_of_sample_weights_changes_nothing(model):
     """TREE-03: the minimum sizes of the search (categories ordered in a
     categorical split, nodes scored by sorting) and the smoothing of ranked
     categories are in units of the mean weight per distinct sample, so that
-    normalized weights, or uniform weights of 0.01, grow the trees of the
+    normalized weights, or small uniform weights, grow the trees of the
     weights they scale. With sizes in units of weight, every category of
     normalized weights fell below the minimum. Scaling by a power of two is
     exact; another scale can still differ by rounding where two gains or
@@ -317,7 +317,10 @@ def test_the_scale_of_sample_weights_changes_nothing(model):
     assert trees(weight / weight.sum()) == reference
     # The forest draws its samples with probabilities set by any given weights.
     unit = np.ones(len(y)) if hasattr(model, "bootstrap") else None
-    assert trees(np.full(len(y), 0.01)) == trees(unit)
+    # A power of two: a node whose samples share one residual can split on a
+    # gain of rounding alone, and at another scale, such as 0.01, that split
+    # moves or vanishes.
+    assert trees(np.full(len(y), 2.0**-7)) == trees(unit)
 
 
 def test_condition_penalty_takes_conditions_out_of_the_tree():

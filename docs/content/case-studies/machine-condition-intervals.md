@@ -185,7 +185,7 @@ print(f"MAE last reading    {mean_absolute_error(y[test], last[test]):.2f}")
 
 <!-- output -->
 ```text
-MAE median forecast 0.31
+MAE median forecast 0.30
 MAE last reading    0.45
 ```
 
@@ -208,7 +208,7 @@ print(f"coverage {inside.mean():.2f}, mean width {np.mean(high_cal - low_cal):.2
 
 <!-- output -->
 ```text
-coverage 0.74, mean width 0.84
+coverage 0.72, mean width 0.83
 ```
 
 ## Calibrate the width on a later period
@@ -235,8 +235,8 @@ for name, widen in [("raw", 0.0), ("calibrated", margin)]:
 
 <!-- output -->
 ```text
-raw        coverage 0.71, mean width 0.89
-calibrated coverage 0.79, mean width 0.98
+raw        coverage 0.71, mean width 0.88
+calibrated coverage 0.80, mean width 1.01
 ```
 
 ## What drives the forecast
@@ -253,10 +253,10 @@ for expression, share in list(aggregate_importances(quantiles[0.5]).items())[:4]
 
 <!-- output -->
 ```text
-0.17 std(readings.temperature)
-0.16 last(readings.vibration)
-0.15 time_since_last(repairs.started_at)
-0.07 mean(readings.vibration)
+0.17 last(readings.vibration)
+0.14 time_since_last(repairs.started_at)
+0.10 mean(readings.vibration)
+0.08 std(readings.temperature)
 ```
 
 ## What to take from it

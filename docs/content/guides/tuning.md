@@ -37,7 +37,7 @@ print(f"{cross_val_score(baseline, X, y, cv=cv).mean():.3f}")
 
 <!-- output -->
 ```text
-0.963
+0.967
 ```
 
 ## Tune in this order {#order}
@@ -109,8 +109,12 @@ print(f"{search.best_score_:.3f}", best)
 
 <!-- output -->
 ```text
-0.967 {'learning_rate': 0.058, 'max_depth': 3, 'min_samples_leaf': 5}
+0.965 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
 ```
+
+Here the search does not beat the defaults, and the values it finds are close
+to them, so the defaults stay: a search pays only when it wins on held-out
+data.
 
 ## Recipes by situation {#recipes}
 

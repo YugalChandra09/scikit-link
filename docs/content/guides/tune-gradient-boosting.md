@@ -53,9 +53,9 @@ curve(boosting, "learning_rate", [0.03, 0.1, 0.3])
 
 <!-- output -->
 ```text
-learning_rate=0.03   train 0.998  test 0.962
-learning_rate=0.1    train 1.000  test 0.963
-learning_rate=0.3    train 1.000  test 0.958
+learning_rate=0.03   train 0.998  test 0.960
+learning_rate=0.1    train 1.000  test 0.967
+learning_rate=0.3    train 1.000  test 0.960
 ```
 
 ## Stop early instead of searching the number of trees {#early-stopping}
@@ -84,7 +84,7 @@ print(early.n_estimators_)
 
 <!-- output -->
 ```text
-102
+104
 ```
 
 ## Size of each tree {#size}
@@ -105,11 +105,11 @@ curve(boosting, "min_samples_leaf", [1, 10, 40])
 <!-- output -->
 ```text
 max_depth=2      train 1.000  test 0.960
-max_depth=3      train 1.000  test 0.963
-max_depth=5      train 1.000  test 0.928
-min_samples_leaf=1      train 1.000  test 0.963
+max_depth=3      train 1.000  test 0.967
+max_depth=5      train 1.000  test 0.937
+min_samples_leaf=1      train 1.000  test 0.967
 min_samples_leaf=10     train 1.000  test 0.963
-min_samples_leaf=40     train 1.000  test 0.968
+min_samples_leaf=40     train 1.000  test 0.970
 ```
 
 ## Subsampling and L2 regularization {#regularization}
@@ -127,11 +127,11 @@ curve(boosting, "l2_regularization", [0.0, 1.0, 10.0])
 
 <!-- output -->
 ```text
-subsample=0.5    train 1.000  test 0.957
-subsample=0.8    train 1.000  test 0.968
-subsample=1.0    train 1.000  test 0.963
-l2_regularization=0.0    train 1.000  test 0.963
-l2_regularization=1.0    train 1.000  test 0.963
+subsample=0.5    train 1.000  test 0.947
+subsample=0.8    train 1.000  test 0.970
+subsample=1.0    train 1.000  test 0.967
+l2_regularization=0.0    train 1.000  test 0.967
+l2_regularization=1.0    train 1.000  test 0.967
 l2_regularization=10.0   train 0.999  test 0.968
 ```
 
@@ -150,11 +150,11 @@ curve(boosting, "max_conditions", [0, 2])
 
 <!-- output -->
 ```text
-condition_penalty=0      train 1.000  test 0.950
-condition_penalty=2      train 1.000  test 0.963
-condition_penalty=6      train 1.000  test 0.962
+condition_penalty=0      train 1.000  test 0.955
+condition_penalty=2      train 1.000  test 0.967
+condition_penalty=6      train 1.000  test 0.963
 max_conditions=0      train 0.999  test 0.718
-max_conditions=2      train 1.000  test 0.963
+max_conditions=2      train 1.000  test 0.967
 ```
 
 ## Newton or gradient trees {#criterion}
@@ -172,7 +172,7 @@ curve(boosting, "criterion", ["newton", "squared_error"])
 
 <!-- output -->
 ```text
-criterion=newton train 1.000  test 0.963
+criterion=newton train 1.000  test 0.967
 criterion=squared_error train 1.000  test 0.965
 ```
 

@@ -76,13 +76,13 @@ for name, model in [("features", features), ("boosting", boosting), ("vote", vot
 ```text
 features  ROC AUC 0.954
 boosting  ROC AUC 0.962
-vote      ROC AUC 0.962
+vote      ROC AUC 0.960
 ```
 
 Each fold fits the featurizer's catalog and the learned conditions on its
 own training customers, so the scores stay honest inside the ensemble. The
-blend is kept for robustness: it ranks as well as the better member. With a
-tie like this, the simpler boosting model would serve as well.
+blend is kept for robustness: it ranks about as well as the better member.
+With scores this close, the simpler boosting model would serve as well.
 
 ## Choose the threshold from the costs
 
@@ -115,9 +115,9 @@ print("cost tuned: ", -negative_cost(y_test, tuned.predict(X_test)))
 
 <!-- output -->
 ```text
-threshold 0.10
-cost at 0.5: 60
-cost tuned:  38
+threshold 0.13
+cost at 0.5: 61
+cost tuned:  36
 ```
 
 The test customers were never used to fit or to tune, so the two costs

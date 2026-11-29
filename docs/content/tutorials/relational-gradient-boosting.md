@@ -78,10 +78,10 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 
 <!-- output -->
 ```text
-  1 trees  test log loss 0.625
- 10 trees  test log loss 0.339
+  1 trees  test log loss 0.623
+ 10 trees  test log loss 0.336
  50 trees  test log loss 0.213
-100 trees  test log loss 0.222
+100 trees  test log loss 0.211
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -114,7 +114,7 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 
 <!-- output -->
 ```text
-61 of 500 trees, test 0.924
+60 of 500 trees, test 0.928
 ```
 
 `validation_score_` holds the validation loss after each tree.
@@ -139,12 +139,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 
 <!-- output -->
 ```text
-orders       0.663
+orders       0.656
 customers    0.257
-noise_1      0.046
-order_items  0.017
-noise_0      0.010
-products     0.007
+noise_1      0.043
+products     0.017
+noise_0      0.016
+order_items  0.011
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -177,10 +177,10 @@ print(f"class {sample['prediction']}")
 <!-- output -->
 ```text
 baseline +0.18
--1.80  proportion(orders[type == 'pickup']) = 0
-+1.60  x_root_0 = -2
-+0.49  x_root_1 = 0.698
-116 expressions, log-odds -1.90
+-1.98  proportion(orders[type == 'pickup']) = 0
++1.35  x_root_0 = -2
++1.03  mean(orders.noise_child_2) = 0.0583
+117 expressions, log-odds -2.60
 class 0
 ```
 
@@ -188,7 +188,9 @@ No single expression decides for this customer: the three largest effects
 pull in opposite directions, and the many others each move the log-odds a
 little. Many of them come from the noise tables: each is small, but together
 they matter, which is why `aggregate_importances` still gives those tables a
-share. `x_root_0` and `x_root_1` are columns of the `customers` table itself. A positive effect pushes toward the
+share. `x_root_0` is a column of the `customers` table itself, and
+`noise_child_2` a column of `orders` that carries no signal: one customer can
+still be pushed by noise. A positive effect pushes toward the
 last class of `classes_`. With more than two classes, `effect` has one entry
 per class. For a regressor, the effects
 are in the units of the target. `ExplanationDisplay.from_estimator(boosting,
@@ -226,7 +228,7 @@ print(f"{inside:.0%} of the test targets fall in the 10%-90% interval")
 
 <!-- output -->
 ```text
-72% of the test targets fall in the 10%-90% interval
+74% of the test targets fall in the 10%-90% interval
 ```
 
 The two quantiles are 80 percentage points apart, so about 80% of the
