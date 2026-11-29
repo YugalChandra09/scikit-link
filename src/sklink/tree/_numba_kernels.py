@@ -451,6 +451,7 @@ def outer_histograms(
     n_bins: int,
     n_channels: int,
     table: np.ndarray,
+    skip: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Histograms ``(q, n_bins, C)`` and counts ``(q, n_bins)`` of a condition scan.
 
@@ -462,6 +463,11 @@ def outer_histograms(
     above all edges. As ``np.bincount`` over the row-major codes, every bin
     adds its samples in sample order. ``labels``/``stats`` are as for
     :func:`score_blocks`.
+
+    ``skip`` 1 leaves out the values 0 and 2 the NaN values, which most
+    samples of a condition hold, and gives their bin the node's totals minus
+    the other bins. Only for statistics of whole numbers whose sums are exact
+    (the caller checks), so that every sum is the same in any order.
     """
     use_codes = codes.shape[0] > 0
     use_table = table.shape[0] > 0
@@ -471,12 +477,23 @@ def outer_histograms(
     hist = np.zeros((q, n_bins, n_channels))
     counts = np.zeros((q, n_bins))
     classification = labels.shape[0] > 0
+    skipping = skip > 0 and not use_codes
+    skip_bin = n_bins - 1
+    if skip == 1:
+        if use_table:
+            skip_bin = table[0]
+        else:
+            skip_bin = 0
+            for e in range(n_edges):
+                skip_bin += edges[e] < 0.0
     for i in range(m):
         for j in range(q):
             if use_codes:
                 bin_ = codes[i, j]
             else:
                 x = matrix[i, j]
+                if skipping and (x == 0.0 if skip == 1 else x != x):
+                    continue
                 if x != x:
                     bin_ = n_bins - 1
                 elif use_table:
@@ -494,6 +511,27 @@ def outer_histograms(
             else:
                 for c in range(n_channels):
                     hist[j, bin_, c] += stats[i, c]
+    if skipping:
+        total = np.zeros(n_channels)
+        for i in range(m):
+            if classification:
+                total[labels[i]] += stats[i, 0]
+            else:
+                for c in range(n_channels):
+                    total[c] += stats[i, c]
+        for j in range(q):
+            # The skipped bin also holds the other values that fall in it.
+            rest = 0.0
+            for b in range(n_bins):
+                if b != skip_bin:
+                    rest += counts[j, b]
+            counts[j, skip_bin] = m - rest
+            for c in range(n_channels):
+                rest = 0.0
+                for b in range(n_bins):
+                    if b != skip_bin:
+                        rest += hist[j, b, c]
+                hist[j, skip_bin, c] = total[c] - rest
     return hist, counts
 
 

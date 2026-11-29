@@ -2472,6 +2472,16 @@ def _numba_outer_histograms(
         stats = node.stats
     # The values are read only when they are not binned already.
     values = matrix if codes.shape[0] == 0 else np.empty((0, 0))
+    # Most samples hold no row under a condition: a count or sum of 0, a mean
+    # of NaN. With whole statistics whose sums are exact, their bin gets the
+    # totals minus the other bins, the same sums without visiting them.
+    skip = 0
+    if (
+        labels.shape[0]
+        and float(np.abs(stats).sum()) < 2.0**52
+        and np.all(stats == np.floor(stats))
+    ):
+        skip = 2 if key[0] == "mean" else 1
     return kernels.outer_histograms(
         np.ascontiguousarray(values, dtype=np.float64),
         np.ascontiguousarray(edges, dtype=np.float64),
@@ -2481,6 +2491,7 @@ def _numba_outer_histograms(
         n_out,
         node.n_channels,
         table,
+        skip,
     )
 
 
