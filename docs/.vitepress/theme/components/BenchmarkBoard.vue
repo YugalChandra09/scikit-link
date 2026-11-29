@@ -41,7 +41,7 @@ const name = (r: BenchmarkResult) =>
 // ROC AUC and average precision in percent, as in the reference table below.
 const percent = (b: Benchmark) => ['roc_auc', 'average_precision'].includes(b.metric.name)
 const fmt = (b: Benchmark, v: number) => (percent(b) ? (v * 100).toFixed(2) : v.toFixed(Math.abs(v) < 10 ? 4 : 2))
-const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
+const fmtTime = (s?: number | null) => (s == null ? 'n/a' : s < 0.05 ? '< 0.1 s' : s < 60 ? `${s.toFixed(1)} s` : `${(s / 60).toFixed(1)} min`)
 </script>
 
 <template>
