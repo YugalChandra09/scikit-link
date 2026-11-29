@@ -124,6 +124,29 @@ def _max(
     return _reduce(np.maximum, group, values, n)
 
 
+def _centered_std(
+    group: np.ndarray,
+    values: np.ndarray,
+    starts: np.ndarray,
+    lengths: np.ndarray,
+    count: np.ndarray,
+    missing: np.ndarray,
+) -> np.ndarray:
+    """Two-pass sample deviation in the group's local coordinates."""
+    centered = np.repeat(values[starts], lengths)
+    np.subtract(values, centered, out=centered)
+    mean = np.bincount(group, weights=centered, minlength=count.size).astype(
+        np.float64, copy=False
+    )
+    np.divide(mean, count, out=mean, where=count > 0)
+    centered -= mean[group]
+    np.square(centered, out=centered)
+    squares = np.bincount(group, weights=centered, minlength=count.size)
+    out = np.full(count.size, np.nan)
+    out[~missing] = np.sqrt(squares[~missing] / (count[~missing] - 1))
+    return out
+
+
 def _std(
     group: np.ndarray,
     values: np.ndarray,
@@ -132,13 +155,39 @@ def _std(
     ctx: KernelContext,
 ) -> Result:
     count = _counts(group, n)
-    total = np.bincount(group, weights=values, minlength=n)
-    mean = np.divide(total, count, out=np.zeros(n), where=count > 0)
-    centered = values - mean[group]
-    squares = np.bincount(group, weights=centered * centered, minlength=n)
     missing = count < 2
-    out = np.full(n, np.nan)
-    out[~missing] = np.sqrt(squares[~missing] / (count[~missing] - 1))
+    starts, occupied = _segments(group, n)
+    lengths = np.diff(np.append(starts, group.size))
+    try:
+        with np.errstate(over="raise", under="raise", invalid="raise"):
+            out = _centered_std(group, values, starts, lengths, count, missing)
+        # bincount can accumulate infinity without signaling overflow.
+        if not np.isinf(out).any():
+            return out, missing
+    except FloatingPointError:
+        pass  # Retry in bounded coordinates below.
+
+    # In this range binary64 has room both to square a one-ulp difference
+    # and to accumulate squared differences over an intp-sized group.
+    magnitudes = np.maximum.reduceat(np.abs(values), starts)
+    extreme = (lengths > 1) & (
+        (magnitudes > 2.0**400) | ((magnitudes > 0) & (magnitudes < 2.0**-400))
+    )
+    scaled_groups = occupied[extreme]
+    exponents = np.frexp(magnitudes[extreme])[1]
+    if scaled_groups.size:
+        selected = np.repeat(extreme, lengths)
+        values = values.copy()
+        # A power of two preserves adjacent large readings. Tiny readings
+        # beside huge ones may round to zero relative to the group scale.
+        with np.errstate(under="ignore"):
+            values[selected] = np.ldexp(
+                values[selected], -np.repeat(exponents, lengths[extreme])
+            )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        out = _centered_std(group, values, starts, lengths, count, missing)
+        # The result itself may be subnormal or exceed the float64 range.
+        out[scaled_groups] = np.ldexp(out[scaled_groups], exponents)
     return out, missing
 
 

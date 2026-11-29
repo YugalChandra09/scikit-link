@@ -112,7 +112,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.624
+0.636
 ```
 
 Mean cross-validation accuracy is modest without conditional aggregates. The
@@ -142,7 +142,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 
 <!-- output -->
 ```text
-0.960
+0.959
 ```
 
 Mean accuracy rises sharply on this dataset. The extra columns give the model
