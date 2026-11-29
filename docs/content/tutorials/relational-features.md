@@ -258,8 +258,8 @@ print(frame[["count(orders)", "mean(orders.amount)"]].head(3))
 2            4.0             189.8775
 ```
 
-These are two columns of the fitted catalog. For the first row of `X`, the
-customer has 20 orders and their mean amount is 103.4575.
+These are two columns of the fitted catalog: the number of orders of each
+customer and their mean amount.
 
 ## Keys that are not in the entity table
 
@@ -316,7 +316,7 @@ that are not in the database, such as the result of a previous model. Set
 | `passthrough` | `True` | Keep the other columns of `X` |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for keys missing from the entity table |
 | `feature_names` | `"canonical"` | `"canonical"` names or short `"safe"` aliases |
-| `n_jobs` | `None` | Reserved: has no effect yet. Trees and forests do use `n_jobs` |
+| `n_jobs` | `None` | Reserved: has no effect yet. Forests do use `n_jobs` |
 
 Try a [relational decision tree](./relational-decision-trees) to learn the
 conditions and thresholds as part of fitting the model.

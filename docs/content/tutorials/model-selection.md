@@ -78,7 +78,7 @@ ROC AUC 0.989
 ```
 
 `best_params_` gives the combination with the highest mean cross-validation
-ROC AUC. Here it uses conditional aggregates and a learning rate of 0.1.
+ROC AUC.
 
 ## Tune a relational tree
 
@@ -103,8 +103,8 @@ print(f"ROC AUC {search.best_score_:.3f}")
 ROC AUC 0.971
 ```
 
-The best tree in this grid uses two conditions, a depth limit of 4 and at
-least 10 samples per leaf. For a forest, you can also search over
+`best_params_` gives the depth, number of conditions and leaf size of the
+best tree in this grid. For a forest, you can also search over
 `max_features` to vary the number of candidate groups each node considers.
 
 ## Several metrics at once

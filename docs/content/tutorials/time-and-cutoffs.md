@@ -46,7 +46,7 @@ proportion(orders[type == 'express']) >= 0.21
 created_at
 ```
 
-Each of the 2,400 samples represents a customer at one cutoff. On your own
+Each sample represents a customer at one cutoff. On your own
 data, declare a column such as `orders.created_at` with
 `Database(..., time_columns={"orders": "created_at"})`. An order at exactly
 the cutoff is excluded, as are later orders.
@@ -81,9 +81,9 @@ for train, test in cv.split(X):
 1800 600 2024-09-27 < 2024-12-26
 ```
 
-Each fold adds the previous test cutoff to its training data. With 600
-samples per cutoff, this explains why the training set grows by 600 rows
-while the test set stays the same size.
+Each fold adds the previous test cutoff to its training data, so the
+training set grows by one cutoff's samples while the test set stays the same
+size.
 
 | Fold | Mar 31 | Jun 29 | Sep 27 | Dec 26 |
 | --- | --- | --- | --- | --- |
@@ -183,7 +183,8 @@ or a `datetime.timedelta`.
 
 `time_since_first` and `time_since_last` give the number of days between the
 earliest or latest visible row and the cutoff. In temporal mode, the default
-primitives include them for datetime columns. When you pass a list of
+primitives include them for the datetime columns of tables with a time
+column. When you pass a list of
 primitives, name the ones you want to keep.
 
 ```python

@@ -51,7 +51,7 @@ test accuracy: 0.996
 The tree found a single split. Within the brackets, both conditions apply to
 each order. `exists(...)` returns 1 if any order matches and 0 otherwise, so the
 split at 0.5 sends those customers to class 1 and everyone else to class 0.
-The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
+The learned amount cutoff is close to the generator's cutoff of 100.
 
 ## How many conditions to learn
 
@@ -256,7 +256,7 @@ Tree shape and stopping rules work as in scikit-learn:
 | `max_leaf_nodes` | `None` | Grow best-first with at most this many leaves |
 | `min_impurity_decrease` | `0.0` | Minimum impurity decrease to split |
 | `class_weight` | `None` | Class weights, or `"balanced"` (classifier only) |
-| `random_state` | `None` | Seed for the sampling of `max_features` |
+| `random_state` | `None` | Seed for the sampling of `max_features` and of the samples drawn for `max_search_samples` |
 
 The relational search has its own parameters:
 

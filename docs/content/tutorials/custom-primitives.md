@@ -140,7 +140,8 @@ print(features[:3, -1])
 [116.94  78.03 117.62]
 ```
 
-The first customer's largest and smallest order amounts differ by 116.94.
+The last column is the difference between each customer's largest and
+smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
 
 ## Share it as a plugin

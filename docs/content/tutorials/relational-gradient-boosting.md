@@ -18,7 +18,7 @@ and
 the same main parameters and losses. With `criterion="squared_error"`,
 without a database and with `max_bins` at least the number of distinct values
 of each column, the log loss and squared error models make the same
-predictions. By default the trees of these two losses are Newton trees, as in
+predictions as scikit-learn's. By default the trees of these two losses are Newton trees, as in
 XGBoost and LightGBM (see [what the trees ask](#what-the-trees-ask)).
 
 ## Fit a boosted model
@@ -58,7 +58,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 boosting 0.940
 ```
 
-On the same split, the forest of that tutorial scores 0.928. Every tree has
+Compare it with the forest of that tutorial, scored on the same split. Every tree has
 at most `max_depth=3` levels of questions. `learning_rate`
 scales the contribution of each tree: smaller values need more trees and
 usually generalize better.
@@ -268,7 +268,7 @@ for each tree. Choose between them, and tune their parameters, with
 | `condition_penalty` | `2.0` | Gain each learned condition must pay, against conditions that only fit noise; `0` turns it off |
 | `max_search_samples` | `2000` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; lower fits faster on large data, `None` searches on all |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
-| `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
+| `random_state` | `None` | Seed of `subsample`, `max_features`, the samples drawn for `max_search_samples` and the validation split |
 
 The relational parameters (`max_relationship_depth`, `max_lookup_depth`,
 `primitives`, `max_bins`, ...) mean the same as in the

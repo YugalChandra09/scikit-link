@@ -77,7 +77,7 @@ forest 0.928  (out of bag 0.905)
 ```
 
 Both models are scored on the same held-out customers. The forest also
-reports an out-of-bag accuracy of 0.905. For each training sample,
+reports an out-of-bag accuracy. For each training sample,
 `oob_score=True` combines predictions from the trees that left that sample
 out of their bootstrap draws. You can pass a scoring function that accepts
 `y_true` and `y_pred` to use a different metric.
@@ -168,9 +168,9 @@ probabilities: [0.962, 0.038]
 ```
 
 `None` means the customer has no matching orders, so the mean is missing.
-For this customer, pickup-order proportion accounts for about 12% of the
-weighted split usage along their paths. The forest predicts class 0 with
-probability 0.962. The usage share describes how often the forest relies on a
+For this customer, the pickup-order proportion accounts for the largest
+share of the weighted split usage along their paths, and the forest predicts
+class 0. The usage share describes how often the forest relies on a
 question along the paths and carries no direction or probability units.
 
 ## Parallel and reproducible

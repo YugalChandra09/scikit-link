@@ -155,8 +155,9 @@ expected = order_counts.reindex(X_check["customer_id"], fill_value=0)
 np.testing.assert_array_equal(checked["count(orders)"], expected)
 ```
 
-The featurizer also adds counts for frequent categories when `count` is
-selected. To keep a smaller set of columns, use `include` and `exclude`
+The featurizer also adds a count and a proportion for each frequent
+category, whatever `primitives` lists (`max_categories=0` drops them). To
+keep a smaller set of columns, use `include` and `exclude`
 with patterns that match the feature names. See
 [Relational features](../tutorials/relational-features).
 

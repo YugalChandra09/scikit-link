@@ -41,12 +41,12 @@ sklink.show_versions()
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
 
-## Faster trees and forests {#numba}
+## Faster trees, forests and boosting {#numba}
 
 Optional. Skip this until fitting trees feels slow.
 
 Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
-loops of relational trees and forests with [Numba](https://numba.pydata.org/).
+loops of relational trees, forests and gradient boosting with [Numba](https://numba.pydata.org/).
 The models and predictions are exactly the same as without it. The first fit
 in a new environment compiles the loops once and caches them on disk. Each
 worker process loads Numba once, which takes about a second and 100 MB. For a
