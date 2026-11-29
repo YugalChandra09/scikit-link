@@ -31,9 +31,9 @@ const classification: Row[] = [
 ]
 
 const regression: Row[] = [
-  { dataset: 'rel-f1', task: 'driver-position', tables: 9, lightgbm: 4.17, rdl: 4.022 },
-  { dataset: 'rel-hm', task: 'item-sales', tables: 3, lightgbm: 0.076, rdl: 0.056 },
-  { dataset: 'rel-amazon', task: 'user-ltv', tables: 3, lightgbm: 16.783, rdl: 14.313 },
+  { dataset: 'rel-f1', task: 'driver-position', tables: 9, lightgbm: 4.17, rdl: 4.022, relgnn: 3.798 },
+  { dataset: 'rel-hm', task: 'item-sales', tables: 3, lightgbm: 0.076, rdl: 0.056, relgnn: 0.054 },
+  { dataset: 'rel-amazon', task: 'user-ltv', tables: 3, lightgbm: 16.783, rdl: 14.313, relgnn: 14.23 },
 ]
 
 const METHOD = 'sklink_featurizer_lightgbm'
@@ -83,7 +83,7 @@ const groups = [
               <th class="n">Tables</th>
               <th class="n">LightGBM<small>entity table only</small></th>
               <th class="n">RDL<small>graph neural network</small></th>
-              <th v-if="g.higher" class="n">RelGNN<small>graph neural network</small></th>
+              <th class="n">RelGNN<small>graph neural network</small></th>
               <th class="n ours">scikit-link<small>featurizer + LightGBM</small></th>
             </tr>
           </thead>
@@ -94,7 +94,7 @@ const groups = [
               <td class="n">{{ r.tables }}</td>
               <td class="n" :class="{ top: top(r.lightgbm, r, g) }">{{ r.lightgbm.toFixed(g.digits) }}</td>
               <td class="n" :class="{ top: top(r.rdl, r, g) }">{{ r.rdl.toFixed(g.digits) }}</td>
-              <td v-if="g.higher" class="n" :class="{ top: top(r.relgnn, r, g) }">{{ r.relgnn?.toFixed(g.digits) ?? 'n/a' }}</td>
+              <td class="n" :class="{ top: top(r.relgnn, r, g) }">{{ r.relgnn?.toFixed(g.digits) ?? 'n/a' }}</td>
               <td v-if="ours(r, g.higher) != null" class="n ours" :class="{ top: top(ours(r, g.higher), r, g) }">{{ ours(r, g.higher)!.toFixed(g.digits) }}</td>
               <td v-else class="n ours"><span class="pending">pending</span></td>
             </tr>
@@ -105,7 +105,7 @@ const groups = [
     <figcaption>
       Published numbers, except the scikit-link column: LightGBM and RDL from
       <a :href="sources.relbench">RelBench (Robinson et al., 2024)</a>, tables 3 and 4;
-      RelGNN from <a :href="sources.relgnn">Chen et al., 2025</a>, table 1.
+      RelGNN from <a :href="sources.relgnn">Chen et al., 2025</a>, tables 1 and 2.
       The best score in each row is highlighted. The scikit-link column is
       <code>RelationalFeaturizer</code> with tuned LightGBM, from the runs above on the same official
       splits; a pending cell has no run yet.
