@@ -134,6 +134,13 @@ print(predictions.shape)
 (300,)
 ```
 
+For `RelationalRandomForestClassifier.predict_proba` and
+`RelationalRandomForestRegressor.predict`, each tree contributes to a running
+total in fitted order. The temporary storage for averaging depends on rows
+per chunk and output columns (one per class for classification), even as
+the forest grows. The fitted trees and the final output still need memory.
+`ForestDisplay` can retain per-tree outputs to draw its score curves.
+
 When a categorical mode query includes many entities with no matching history,
 the sparse calculation needs temporary counters only for groups and category
 runs that occur. It still returns a result and a missing-value mask for all
