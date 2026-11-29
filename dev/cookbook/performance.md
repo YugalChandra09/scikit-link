@@ -34,10 +34,10 @@ def make_forest(**params):
 
 ## Compile the tree loops with Numba {#numba}
 
-Install the extra, for example `pip install "scikit-link[pandas,numba]"`.
-With the default `tree_kernels="auto"`, relational trees, forests and
-gradient boosting then run their inner loops compiled with Numba. The fitted
-models are exactly the same as with NumPy, so you can switch at any time:
+Numba installs with the package. With the default `tree_kernels="auto"`,
+relational trees, forests and gradient boosting run their inner loops
+compiled with Numba. The fitted models are exactly the same as with NumPy, so
+you can switch at any time:
 
 ```python
 import numpy as np
@@ -63,16 +63,15 @@ What to expect:
 * **Each process that uses Numba** loads it once, about a second and 100 MB.
   A small forest fitted with `n_jobs` pays that in every worker, so it can be
   faster with `tree_kernels="numpy"`.
-* **Gradient boosting with `l2_regularization > 0`** scores its candidate
-  splits with the NumPy loops, with or without Numba.
 * **`tree_kernels="numba"`** requires Numba and raises an error that says
   why when it cannot be used, for example on a free-threaded Python build.
   Use it in production to make sure the compiled loops are in use.
 * **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
-Intel Macs install nothing with the extra, because Numba has no wheels
-there, and use the NumPy loops.
+Intel Macs and Python versions that Numba does not support yet install the
+package without Numba, because it has no wheels there, and use the NumPy
+loops.
 
 ## Grow forest trees in parallel {#n-jobs}
 
@@ -106,14 +105,15 @@ the model. Compare the scores before and after on the same folds, as in
 | `primitives` | `"default"` | A short list, such as `["count", "mean", "max"]` | The other aggregations |
 | `max_bins` | `255` | `64` | Thresholds between the quantiles it keeps |
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |
-| `max_features` (forests) | `"sqrt"` | A smaller fraction | Candidates scored at each node |
+| `max_features` (forests) | `"sqrt"` (classifier), `1.0` (regressor) | A smaller fraction | Candidates scored at each node |
 | `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
 
 `max_relationship_depth` and `max_conditions` usually matter most, because
 each extra hop or condition multiplies the number of candidates. On large
 data, `max_search_samples` matters most: the condition search then costs the
 same at any number of samples, and on RelBench H\&M with 50 000 samples gradient
-boosting fits 6 times faster with it than with `None`, at the same accuracy.
+boosting fits 6 times faster with it than with `None`, with the same accuracy
+within the spread over seeds.
 
 ## Predict on large tables with bounded memory {#memory}
 

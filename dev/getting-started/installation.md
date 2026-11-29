@@ -26,7 +26,7 @@ includes its own setup.
 
 For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
 `[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
-extra. NumPy, SciPy and scikit-learn install with the package.
+extra. NumPy, SciPy, scikit-learn and Numba install with the package.
 
 ## Check the installation
 
@@ -42,16 +42,21 @@ sklink.show_versions()
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
 
-## Faster trees and forests {#numba}
+## Faster trees, forests and boosting {#numba}
 
-Optional. Skip this until fitting trees feels slow.
+Nothing to install: [Numba](https://numba.pydata.org/) comes with the
+package and compiles the inner loops of relational trees, forests and
+gradient boosting. The models and predictions are exactly the same as with
+the NumPy loops. The first fit in a new environment compiles the loops once
+and caches them on disk. Each worker process loads Numba once, which takes
+about a second and 100 MB. For a small forest fitted with `n_jobs`, that cost
+can outweigh the speedup; `sklink.set_config(tree_kernels="numpy")` skips
+Numba.
 
-Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
-loops of relational trees and forests with [Numba](https://numba.pydata.org/).
-The models and predictions are exactly the same as without it. The first fit
-in a new environment compiles the loops once and caches them on disk. Each
-worker process loads Numba once, which takes about a second and 100 MB. For a
-small forest fitted with `n_jobs`, that cost can outweigh the speedup;
-`sklink.set_config(tree_kernels="numpy")` skips Numba. Free-threaded Python builds and
-Intel Macs, where Numba has no wheels, use the NumPy loops. See
+Intel Macs and Python versions that Numba does not support yet install the
+package without it and use the NumPy loops, as do free-threaded Python builds.
+On free-threaded Python 3.13, where Numba has no wheels, pip tries to build it
+from source; install Numba's build requirements first, or install with
+`pip install --no-deps scikit-link` and then its other dependencies. The
+`[numba]` extra still works and adds nothing. See
 [fit faster](../cookbook/performance) for the other ways to save time.

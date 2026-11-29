@@ -52,7 +52,7 @@ test accuracy: 0.996
 The tree found a single split. Within the brackets, both conditions apply to
 each order. `exists(...)` returns 1 if any order matches and 0 otherwise, so the
 split at 0.5 sends those customers to class 1 and everyone else to class 0.
-The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
+The learned amount cutoff is close to the generator's cutoff of 100.
 
 ## How many conditions to learn
 
@@ -251,7 +251,7 @@ Tree shape and stopping rules work as in scikit-learn:
 | `max_leaf_nodes` | `None` | Grow best-first with at most this many leaves |
 | `min_impurity_decrease` | `0.0` | Minimum impurity decrease to split |
 | `class_weight` | `None` | Class weights, or `"balanced"` (classifier only) |
-| `random_state` | `None` | Seed for the sampling of `max_features` |
+| `random_state` | `None` | Seed for the sampling of `max_features` and of the samples drawn for `max_search_samples` |
 
 The relational search has its own parameters:
 
@@ -286,8 +286,10 @@ column of identifiers cannot sort the samples by their own target. A forest
 ranks them again in each tree, on its bootstrap sample, and gradient boosting
 at each iteration, on the residuals. A categorical feature such as
 `mode(orders.merchant)` splits on a set of categories ordered by mean target;
-categories that fewer than 10 samples of the node have are not ordered and go
-right.
+categories that fewer than 10 samples of the node have, or that fewer than 5
+training entities reach, are not ordered and go right, so a column with one
+value per entity, such as a name, does not memorize the entities through their
+samples at many cutoffs.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other

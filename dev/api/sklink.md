@@ -778,9 +778,10 @@ values.
   `predict`.
 * **warn_pickle_bytes** ([int](https://docs.python.org/3/library/functions.html#int)): Size above which pickling an in-memory database emits a
   [`PerformanceWarning`](./sklink.exceptions#sklink.exceptions.PerformanceWarning).
-* **tree_kernels** ((auto, numpy, numba)): Implementation of the inner loops of relational trees and forests.
+* **tree_kernels** ((auto, numpy, numba)): Implementation of the inner loops of relational trees, forests and
+  gradient boosting.
   `"auto"` (the initial value) compiles them with Numba when it is
-  installed (`pip install scikit-link[numba]`) and supported, and
+  installed (a dependency where Numba has wheels) and supported, and
   uses NumPy otherwise; `"numpy"` always uses NumPy; `"numba"`
   requires Numba. Both give exactly the same models and predictions.
   Forests read it when `fit` starts and pass it to their workers.

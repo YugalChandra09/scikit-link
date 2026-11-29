@@ -20,7 +20,7 @@ and
 the same main parameters and losses. With `criterion="squared_error"`,
 without a database and with `max_bins` at least the number of distinct values
 of each column, the log loss and squared error models make the same
-predictions. By default the trees of these two losses are Newton trees, as in
+predictions as scikit-learn's. By default the trees of these two losses are Newton trees, as in
 XGBoost and LightGBM (see [what the trees ask](#what-the-trees-ask)).
 
 ## Fit a boosted model
@@ -59,7 +59,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 boosting 0.940
 ```
 
-On the same split, the forest of that tutorial scores 0.928. Every tree has
+Compare it with the forest of that tutorial, scored on the same split. Every tree has
 at most `max_depth=3` levels of questions. `learning_rate`
 scales the contribution of each tree: smaller values need more trees and
 usually generalize better.
@@ -78,10 +78,10 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 ```
 
 ```text
-  1 trees  test log loss 0.625
- 10 trees  test log loss 0.339
+  1 trees  test log loss 0.623
+ 10 trees  test log loss 0.336
  50 trees  test log loss 0.213
-100 trees  test log loss 0.222
+100 trees  test log loss 0.211
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -113,7 +113,7 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 ```
 
 ```text
-61 of 500 trees, test 0.924
+60 of 500 trees, test 0.928
 ```
 
 `validation_score_` holds the validation loss after each tree.
@@ -137,12 +137,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 ```
 
 ```text
-orders       0.663
+orders       0.656
 customers    0.257
-noise_1      0.046
-order_items  0.017
-noise_0      0.010
-products     0.007
+noise_1      0.043
+products     0.017
+noise_0      0.016
+order_items  0.011
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -174,10 +174,10 @@ print(f"class {sample['prediction']}")
 
 ```text
 baseline +0.18
--1.80  proportion(orders[type == 'pickup']) = 0
-+1.60  x_root_0 = -2
-+0.49  x_root_1 = 0.698
-116 expressions, log-odds -1.90
+-1.98  proportion(orders[type == 'pickup']) = 0
++1.35  x_root_0 = -2
++1.03  mean(orders.noise_child_2) = 0.0583
+117 expressions, log-odds -2.60
 class 0
 ```
 
@@ -185,7 +185,9 @@ No single expression decides for this customer: the three largest effects
 pull in opposite directions, and the many others each move the log-odds a
 little. Many of them come from the noise tables: each is small, but together
 they matter, which is why `aggregate_importances` still gives those tables a
-share. `x_root_0` and `x_root_1` are columns of the `customers` table itself. A positive effect pushes toward the
+share. `x_root_0` is a column of the `customers` table itself, and
+`noise_child_2` a column of `orders` that carries no signal: one customer can
+still be pushed by noise. A positive effect pushes toward the
 last class of `classes_`. With more than two classes, `effect` has one entry
 per class. For a regressor, the effects
 are in the units of the target. `ExplanationDisplay.from_estimator(boosting,
@@ -222,7 +224,7 @@ print(f"{inside:.0%} of the test targets fall in the 10%-90% interval")
 ```
 
 ```text
-72% of the test targets fall in the 10%-90% interval
+74% of the test targets fall in the 10%-90% interval
 ```
 
 The two quantiles are 80 percentage points apart, so about 80% of the
@@ -264,7 +266,7 @@ for each tree. Choose between them, and tune their parameters, with
 | `condition_penalty` | `2.0` | Gain each learned condition must pay, against conditions that only fit noise; `0` turns it off |
 | `max_search_samples` | `2000` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; lower fits faster on large data, `None` searches on all |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
-| `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
+| `random_state` | `None` | Seed of `subsample`, `max_features`, the samples drawn for `max_search_samples` and the validation split |
 
 The relational parameters (`max_relationship_depth`, `max_lookup_depth`,
 `primitives`, `max_bins`, ...) mean the same as in the

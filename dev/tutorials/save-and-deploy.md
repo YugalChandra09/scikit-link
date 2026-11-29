@@ -71,6 +71,23 @@ True
 Extra tables and columns are allowed. Rebinding the original database
 reproduces the original predictions, as the final `True` shows.
 
+A `Database` infers the type of each column from its values, so the same
+column can get another type from other rows: a column of labels read as
+`categorical` during training can be read as `text` from one day of rows in
+which every label is different. `rebind` then raises a `SchemaError` that
+names the declaration to add, such as
+`column_types={"orders": {"type": "categorical"}}`. Declaring the types of
+such columns in the training and in the prediction database avoids the
+difference.
+
+## Load with the same version
+
+A saved model keeps the version of scikit-link that saved it. Loading it with
+another version emits an `InconsistentVersionWarning`, as scikit-learn does
+for its own estimators: the model may fail or give other results. Record
+`sklink.__version__` with the artifact, install that version where the model
+is loaded, and refit the model when you upgrade.
+
 ## Score fresh data
 
 When new data arrives, build a database with the current tables and put the
@@ -129,7 +146,7 @@ current thread. Environment variables with the `SKLINK_` prefix, such as
 | `engine_threads` | Requested thread count for backends that support it. The NumPy backend ignores this setting. |
 | `backend` | Evaluation backend; `"numpy"` is the in-memory reference |
 | `warn_pickle_bytes` | Size above which pickling an in-memory database warns |
-| `tree_kernels` | `"auto"` compiles the inner loops of relational trees and forests with Numba when it is installed (`pip install scikit-link[numba]`), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
+| `tree_kernels` | `"auto"` compiles the inner loops of relational trees, forests and gradient boosting with Numba when it is installed (it installs with the package where Numba has wheels), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
 
 ```python
 with sklink.config_context(chunk_rows=10_000, cache_bytes=0):

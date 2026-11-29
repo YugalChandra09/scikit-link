@@ -25,7 +25,7 @@ Combine relational estimators with scikit-learn transformers of tables.
 TransformedTablesEstimator(estimator: Any = None, *, transformers: Sequence[tuple[str, Any]] = ()) -> None
 ```
 
-Bases: [MetaEstimatorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.MetaEstimatorMixin.html), [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
+Bases: [MetaEstimatorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.MetaEstimatorMixin.html), VersionedStateMixin, [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
 
 Fit scikit-learn transformers on tables of the database, then an estimator.
 

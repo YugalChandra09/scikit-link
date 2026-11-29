@@ -149,7 +149,7 @@ Use the CSV recipe to create `tables` and `db` for this example. If you
 already have Parquet files and a schema, start at `Database.from_parquet_dir`.
 It reads one `<table>.parquet` file for each table named in the schema.
 In `Database(tables=...)`, a table can also be the path of a Parquet file:
-scikit-link then reads it one column at a time, which keeps the memory low
+scikit-link then reads it a few columns at a time, which keeps the memory low
 for large tables.
 
 ```python

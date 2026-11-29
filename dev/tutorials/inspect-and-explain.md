@@ -189,10 +189,10 @@ prediction: 1 [0.006, 0.994]
   0.03 mean(orders.amount[amount > 89.42 & type == 'express']) (2 trees)
 ```
 
-The customer's first value, `0.44`, takes the right branch because it exceeds
-the root threshold. The next two steps end at a leaf that predicts class 1
-with probability 0.994. In the forest, `x_root_1` appears on this customer's
-path in 10 trees and has the largest share of weighted split usage. Use
+The customer's first value takes the right branch because it exceeds the
+root threshold. The next two steps end at a leaf that predicts class 1. In
+the forest, `x_root_1` appears on this customer's paths in the most trees and
+has the largest share of weighted split usage. Use
 `max_samples` to control how many rows are explained. The default is 10.
 
 The figure traces those three splits for the same customer. Each marker

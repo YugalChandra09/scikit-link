@@ -108,7 +108,8 @@ tree on the columns of `X`.
   `None`.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features` and the samples drawn for
+  `max_search_samples`.
 
 **Attributes:**
 
@@ -562,7 +563,8 @@ without `class_weight`; the criterion is `"squared_error"`.
   first, in `tree_.candidates`. `0` keeps none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features` and the samples drawn for
+  `max_search_samples`.
 
 **Attributes:**
 

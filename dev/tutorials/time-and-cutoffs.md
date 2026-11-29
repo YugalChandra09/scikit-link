@@ -47,7 +47,7 @@ proportion(orders[type == 'express']) >= 0.21
 created_at
 ```
 
-Each of the 2,400 samples represents a customer at one cutoff. On your own
+Each sample represents a customer at one cutoff. On your own
 data, declare a column such as `orders.created_at` with
 `Database(..., time_columns={"orders": "created_at"})`. An order at exactly
 the cutoff is excluded, as are later orders.
@@ -79,9 +79,9 @@ for train, test in cv.split(X):
 1800 600 2024-09-27 < 2024-12-26
 ```
 
-Each fold adds the previous test cutoff to its training data. With 600
-samples per cutoff, this explains why the training set grows by 600 rows
-while the test set stays the same size.
+Each fold adds the previous test cutoff to its training data, so the
+training set grows by one cutoff's samples while the test set stays the same
+size.
 
 | Fold | Mar 31 | Jun 29 | Sep 27 | Dec 26 |
 | --- | --- | --- | --- | --- |
@@ -137,6 +137,16 @@ already passed the cutoff. If a child table is reachable without any time
 filter, the estimator warns that its rows are visible at every cutoff. Add a
 time column to event tables whose rows can arrive independently.
 
+The cutoff hides rows, not values. A row is visible once its time column has
+passed the cutoff, and then every column of it is read as stored. A column
+filled in later, such as `orders.returned_at` or `orders.status` updated after
+delivery, shows the model what happened after the cutoff, and no warning can
+tell it from a date scheduled in advance. Leave such columns out with
+`Database(..., exclude={"orders": ["returned_at"]})`, or store the later fact
+as its own event table with its own time column (a `returns` table), so the
+cutoff hides it until it happens. A validation score close to perfect on a
+temporal task is the usual sign of one of these columns.
+
 ## Windows
 
 In temporal mode, `windows` adds features for recent history. A 30-day
@@ -179,7 +189,8 @@ or a `datetime.timedelta`.
 
 `time_since_first` and `time_since_last` give the number of days between the
 earliest or latest visible row and the cutoff. In temporal mode, the default
-primitives include them for datetime columns. When you pass a list of
+primitives include them for the datetime columns of tables with a time
+column. When you pass a list of
 primitives, name the ones you want to keep.
 
 ```python

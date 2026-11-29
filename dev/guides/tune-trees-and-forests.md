@@ -171,12 +171,21 @@ max_features=sqrt   train 1.000  test 0.825
 max_features=0.5    train 1.000  test 0.940
 ```
 
+Forests grow their trees to leaves of one sample by default, as in
+scikit-learn, and averaging keeps that from overfitting on most data. The
+exception is a task where the same entity comes back at many cutoff times,
+such as a driver at every race: leaves of one sample then learn the entity,
+not the pattern. Search `min_samples_leaf` from 5 to 50 there. On RelBench
+rel-f1 driver-dnf (validation split, two seeds), leaves of 20 samples raise
+the AUC of a forest from 0.63 to 0.73, while on synthetic tasks with one
+sample per entity the same leaves lower the score (AUC or R²) by up to 0.06.
+
 ## Where to start a search {#ranges}
 
 | Parameter | Default | Range to search | Notes |
 | --- | --- | --- | --- |
 | `max_depth` | `None` | 3 to 12, or `None` with `min_samples_leaf` | Trees |
-| `min_samples_leaf` | `1` | 1 to 50 | The main regularizer of a single tree |
+| `min_samples_leaf` | `1` | 1 to 50 | The main regularizer of a single tree; in forests, when entities repeat across cutoffs |
 | `max_relationship_depth` | `2` | 1 to 3 | Changes the expressions: costs a full fit per value |
 | `max_conditions` | `2` | 0 to 2 | Compare 0 on small data |
 | `condition_penalty` | `0` | 0 to 6 | Higher on small or noisy data |

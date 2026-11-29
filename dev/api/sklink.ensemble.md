@@ -79,9 +79,8 @@ classifier on the columns of `X`.
   needs `c * l2` for the same model. Larger values shrink the
   leaves of few or confidently predicted samples; a node then splits
   only when the penalized gain of its best split is positive. Only with
-  `criterion="newton"`. With `l2_regularization > 0` the trees
-  score their candidate splits with the NumPy loops, also when Numba
-  is installed (see the `tree_kernels` option of
+  `criterion="newton"`. The Numba kernels score the penalized
+  splits too (see the `tree_kernels` option of
   [`sklink.set_config`](./sklink#sklink.set_config)).
 * **validation_fraction** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of the rows set aside to decide early stopping; used only
   when `n_iter_no_change` is set. The split is stratified by class.
@@ -96,9 +95,8 @@ classifier on the columns of `X`.
   tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
-  condition is searched for the best few first ones, such as
-  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits about
-  twice as fast.
+  condition is searched for the best first one, such as
+  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits faster.
 * **condition_penalty** ([float](https://docs.python.org/3/library/functions.html#float)): Gain each learned condition must pay before it is chosen: this value
   times the gain one condition makes by chance at the node (the node
   impurity for the Gini index and the squared error, a constant for the
@@ -130,8 +128,8 @@ classifier on the columns of `X`.
   none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features` and the
-  early-stopping split.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features`, the samples
+  drawn for `max_search_samples` and the early-stopping split.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Print the losses of every iteration when positive.
 
 **Attributes:**
@@ -631,9 +629,8 @@ columns of `X`.
   and [`HistGradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html): integer
   weights count as repeated rows, and scaling all the weights by `c`
   needs `c * l2` for the same model. Only with the squared error and
-  `criterion="newton"`. With `l2_regularization > 0` the trees
-  score their candidate splits with the NumPy loops, also when Numba
-  is installed (see the `tree_kernels` option of
+  `criterion="newton"`. The Numba kernels score the penalized
+  splits too (see the `tree_kernels` option of
   [`sklink.set_config`](./sklink#sklink.set_config)).
 * **alpha** ([float](https://docs.python.org/3/library/functions.html#float)): Quantile of the `"quantile"` loss, and quantile of the absolute
   residuals where the `"huber"` loss turns linear. In `(0, 1)`.
@@ -650,9 +647,8 @@ columns of `X`.
   tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
-  condition is searched for the best few first ones, such as
-  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits about
-  twice as fast.
+  condition is searched for the best first one, such as
+  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits faster.
 * **condition_penalty** ([float](https://docs.python.org/3/library/functions.html#float)): Gain each learned condition must pay before it is chosen: this value
   times the gain one condition makes by chance at the node (the node
   impurity for the Gini index and the squared error, a constant for the
@@ -684,8 +680,8 @@ columns of `X`.
   none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features` and the
-  early-stopping split.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features`, the samples
+  drawn for `max_search_samples` and the early-stopping split.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Print the losses of every iteration when positive.
 
 **Attributes:**
@@ -1029,7 +1025,7 @@ verbose = verbose
 RelationalIsolationForest(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, max_samples: Literal['auto'] | int | float = 'auto', contamination: Literal['auto'] | float = 'auto', max_features: int | float = 1.0, bootstrap: bool = False, n_jobs: int | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', conditional: bool = False, max_categories: int = 10, windows: Sequence[str | dt.timedelta | np.timedelta64] | None = None, include: Sequence[str] | None = None, exclude: Sequence[str] | None = None, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
 ```
 
-Bases: [OutlierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.OutlierMixin.html), [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
+Bases: [OutlierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.OutlierMixin.html), VersionedStateMixin, [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
 
 Isolation forest that finds unusual entities from their related rows.
 
@@ -1426,15 +1422,17 @@ it is a standard random forest on the columns of `X`.
   joblib backend is configured. Each task grows a group of up to 16
   trees side by side, which scores their nodes in batches. Results do
   not depend on it.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping and the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping, the sampling of `max_features` and the
+  samples drawn for `max_search_samples`.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Verbosity of the parallel loop.
 
 **Attributes:**
 
 * **estimators\_** (list of RelationalDecisionTreeClassifier): Fitted trees: `n_estimators` of them, unless a callback stopped
   the fit (see Notes).
-* **estimators_samples\_** (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
-  in draw order, as in scikit-learn.
+* [**estimators_samples\_**](#sklink.ensemble.RelationalRandomForestClassifier.estimators_samples_) (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
+  in draw order, as in scikit-learn. Drawn again from the seed of each
+  tree at every access, so the forest does not store them.
 * **classes\_** (ndarray of shape (n_classes,)): Class labels.
 * **n\_classes\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of classes.
 * **expressions\_** (tuple of Expression): Distinct questions used by all trees.
@@ -1554,6 +1552,18 @@ database = database
 ```python
 entity = entity
 ```
+
+### `sklink.ensemble.RelationalRandomForestClassifier.estimators_samples_` {#sklink.ensemble.RelationalRandomForestClassifier.estimators_samples\_}
+
+```python
+estimators_samples_: list[np.ndarray]
+```
+
+Rows of `X` drawn for each tree, with repetitions, in draw order.
+
+Drawn again from the seed of each tree at every access, as in
+scikit-learn, so that a fitted or saved forest does not hold one
+index per training row and tree.
 
 ### `sklink.ensemble.RelationalRandomForestClassifier.fit` {#sklink.ensemble.RelationalRandomForestClassifier.fit}
 
@@ -1876,15 +1886,17 @@ defaults to `1.0`, as in scikit-learn.
   joblib backend is configured. Each task grows a group of up to 16
   trees side by side, which scores their nodes in batches. Results do
   not depend on it.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping and the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping, the sampling of `max_features` and the
+  samples drawn for `max_search_samples`.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Verbosity of the parallel loop.
 
 **Attributes:**
 
 * **estimators\_** (list of RelationalDecisionTreeRegressor): Fitted trees: `n_estimators` of them, unless a callback stopped
   the fit (see Notes).
-* **estimators_samples\_** (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
-  in draw order, as in scikit-learn.
+* [**estimators_samples\_**](#sklink.ensemble.RelationalRandomForestRegressor.estimators_samples_) (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
+  in draw order, as in scikit-learn. Drawn again from the seed of each
+  tree at every access, so the forest does not store them.
 * **expressions\_** (tuple of Expression): Distinct questions used by all trees.
 * **feature_importances\_** (ndarray of shape (n_features_in\_,)): Mean impurity-based importance per column of `X`.
 * **expression_importances\_** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): Importance per canonical expression name, averaged over the trees and
@@ -1976,6 +1988,18 @@ database = database
 ```python
 entity = entity
 ```
+
+### `sklink.ensemble.RelationalRandomForestRegressor.estimators_samples_` {#sklink.ensemble.RelationalRandomForestRegressor.estimators_samples\_}
+
+```python
+estimators_samples_: list[np.ndarray]
+```
+
+Rows of `X` drawn for each tree, with repetitions, in draw order.
+
+Drawn again from the seed of each tree at every access, as in
+scikit-learn, so that a fitted or saved forest does not hold one
+index per training row and tree.
 
 ### `sklink.ensemble.RelationalRandomForestRegressor.fit` {#sklink.ensemble.RelationalRandomForestRegressor.fit}
 

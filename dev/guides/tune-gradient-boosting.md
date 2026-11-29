@@ -54,9 +54,9 @@ curve(boosting, "learning_rate", [0.03, 0.1, 0.3])
 ```
 
 ```text
-learning_rate=0.03   train 0.998  test 0.962
-learning_rate=0.1    train 1.000  test 0.963
-learning_rate=0.3    train 1.000  test 0.958
+learning_rate=0.03   train 0.998  test 0.960
+learning_rate=0.1    train 1.000  test 0.967
+learning_rate=0.3    train 1.000  test 0.960
 ```
 
 ## Stop early instead of searching the number of trees {#early-stopping}
@@ -84,7 +84,7 @@ print(early.n_estimators_)
 ```
 
 ```text
-102
+104
 ```
 
 ## Size of each tree {#size}
@@ -104,11 +104,11 @@ curve(boosting, "min_samples_leaf", [1, 10, 40])
 
 ```text
 max_depth=2      train 1.000  test 0.960
-max_depth=3      train 1.000  test 0.963
-max_depth=5      train 1.000  test 0.928
-min_samples_leaf=1      train 1.000  test 0.963
+max_depth=3      train 1.000  test 0.967
+max_depth=5      train 1.000  test 0.937
+min_samples_leaf=1      train 1.000  test 0.967
 min_samples_leaf=10     train 1.000  test 0.963
-min_samples_leaf=40     train 1.000  test 0.968
+min_samples_leaf=40     train 1.000  test 0.970
 ```
 
 ## Subsampling and L2 regularization {#regularization}
@@ -116,8 +116,8 @@ min_samples_leaf=40     train 1.000  test 0.968
 `subsample` below 1.0 fits each tree on a random share of the samples, which
 adds randomness like a forest's bootstrap. `l2_regularization` shrinks the
 leaf values of the Newton trees towards zero, more for leaves with few
-or confidently predicted samples. Above 0, the trees score their splits with
-the NumPy loops even when Numba is installed, so they fit more slowly.
+or confidently predicted samples, and a node splits only when its penalized
+gain is positive.
 
 ```python
 curve(boosting, "subsample", [0.5, 0.8, 1.0])
@@ -125,13 +125,20 @@ curve(boosting, "l2_regularization", [0.0, 1.0, 10.0])
 ```
 
 ```text
-subsample=0.5    train 1.000  test 0.957
-subsample=0.8    train 1.000  test 0.968
-subsample=1.0    train 1.000  test 0.963
-l2_regularization=0.0    train 1.000  test 0.963
-l2_regularization=1.0    train 1.000  test 0.963
+subsample=0.5    train 1.000  test 0.947
+subsample=0.8    train 1.000  test 0.970
+subsample=1.0    train 1.000  test 0.967
+l2_regularization=0.0    train 1.000  test 0.967
+l2_regularization=1.0    train 1.000  test 0.967
 l2_regularization=10.0   train 0.999  test 0.968
 ```
+
+The default stays at 0 because no penalty won consistently in our checks.
+On RelBench F1 (three seeds, validation split), a penalty of 10 raised the
+top 3 AUC from 0.853 to 0.861 and left the DNF AUC and the position MAE
+where they were, while on synthetic data 1 and 10 moved the scores either
+way by less than their spread across seeds. It costs no fit time, so it is
+worth a place in a search, with values such as 1 and 10.
 
 ## Conditions and their penalty {#conditions}
 
@@ -147,11 +154,11 @@ curve(boosting, "max_conditions", [0, 2])
 ```
 
 ```text
-condition_penalty=0      train 1.000  test 0.950
-condition_penalty=2      train 1.000  test 0.963
-condition_penalty=6      train 1.000  test 0.962
+condition_penalty=0      train 1.000  test 0.955
+condition_penalty=2      train 1.000  test 0.967
+condition_penalty=6      train 1.000  test 0.963
 max_conditions=0      train 0.999  test 0.718
-max_conditions=2      train 1.000  test 0.963
+max_conditions=2      train 1.000  test 0.967
 ```
 
 ## Newton or gradient trees {#criterion}
@@ -168,7 +175,7 @@ curve(boosting, "criterion", ["newton", "squared_error"])
 ```
 
 ```text
-criterion=newton train 1.000  test 0.963
+criterion=newton train 1.000  test 0.967
 criterion=squared_error train 1.000  test 0.965
 ```
 

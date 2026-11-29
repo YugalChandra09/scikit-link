@@ -20,6 +20,7 @@ expressions and never contain row values.
 
 * [**BackendError**](#sklink.exceptions.BackendError): The evaluation backend is unavailable or failed.
 * [**DetachedDatabaseError**](#sklink.exceptions.DetachedDatabaseError): An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
+* [**InconsistentVersionWarning**](#sklink.exceptions.InconsistentVersionWarning): A model saved with another version of scikit-link was loaded.
 * [**IntegrityError**](#sklink.exceptions.IntegrityError): The data violates a declared key or relationship.
 * [**LeakageWarning**](#sklink.exceptions.LeakageWarning): A configuration may leak information between samples or from the future.
 * [**PerformanceWarning**](#sklink.exceptions.PerformanceWarning): An operation is likely to be slow or memory hungry.
@@ -40,6 +41,51 @@ The evaluation backend is unavailable or failed.
 Bases: [SklinkError](#sklink.exceptions.SklinkError), [RuntimeError](https://docs.python.org/3/library/exceptions.html#RuntimeError)
 
 An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
+
+## `sklink.exceptions.InconsistentVersionWarning` {#sklink.exceptions.InconsistentVersionWarning}
+
+```python
+InconsistentVersionWarning(*, estimator_name: str, current_version: str, original_version: str) -> None
+```
+
+Bases: [SklinkWarning](#sklink.exceptions.SklinkWarning)
+
+A model saved with another version of scikit-link was loaded.
+
+Fitted estimators keep the version of scikit-link that saved them. Loading
+one with another version may fail or give other results, as with
+scikit-learn's own estimators: refit the model, or load it with the
+version that saved it.
+
+**Parameters:**
+
+* **estimator_name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Class name of the estimator.
+* **current_version** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Version of scikit-link that loads the estimator.
+* **original_version** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Version of scikit-link that saved it.
+
+**Attributes:**
+
+* [**current_version**](#sklink.exceptions.InconsistentVersionWarning.current_version):
+* [**estimator_name**](#sklink.exceptions.InconsistentVersionWarning.estimator_name):
+* [**original_version**](#sklink.exceptions.InconsistentVersionWarning.original_version):
+
+### `sklink.exceptions.InconsistentVersionWarning.current_version` {#sklink.exceptions.InconsistentVersionWarning.current_version}
+
+```python
+current_version = current_version
+```
+
+### `sklink.exceptions.InconsistentVersionWarning.estimator_name` {#sklink.exceptions.InconsistentVersionWarning.estimator_name}
+
+```python
+estimator_name = estimator_name
+```
+
+### `sklink.exceptions.InconsistentVersionWarning.original_version` {#sklink.exceptions.InconsistentVersionWarning.original_version}
+
+```python
+original_version = original_version
+```
 
 ## `sklink.exceptions.IntegrityError` {#sklink.exceptions.IntegrityError}
 

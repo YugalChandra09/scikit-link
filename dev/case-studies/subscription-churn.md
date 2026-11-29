@@ -234,7 +234,7 @@ print(f"{scores.mean():.3f}")
 ```
 
 ```text
-0.426
+0.431
 ```
 
 The pipeline ranks better in these folds. The relational model is still
@@ -268,7 +268,7 @@ for name, model in [
 
 ```text
 featurizer + HGB  AP 0.730  churners in top 100 0.64
-relational GB     AP 0.690  churners in top 100 0.64
+relational GB     AP 0.701  churners in top 100 0.62
 ```
 
 ## Explain the model and one account
@@ -293,15 +293,15 @@ for item in account["contributions"][:3]:
 ```
 
 ```text
-{'sessions': 0.71, 'tickets': 0.29, 'accounts': 0.0}
+{'sessions': 0.71, 'tickets': 0.29, 'accounts': 0.0, 'plans': 0.0}
 0.33 time_since_last(sessions.started_at)
 0.12 all(tickets.resolved)
 0.05 time_since_last(tickets.opened_at)
-0.04 time_since_first(sessions.started_at)
-churn probability 0.466
+0.05 time_since_first(sessions.started_at)
+churn probability 0.459
   time_since_last(sessions.started_at) = 3.8
+  time_since_last(tickets.opened_at) = 34.0
   time_since_first(sessions.started_at) = 270.3
-  all(tickets.resolved) = 0.0
 ```
 
 ## Deploy and score next month

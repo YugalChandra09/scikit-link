@@ -67,7 +67,7 @@ Time of every aggregated row in seconds since the epoch, aligned with
 ## `sklink.primitives.Primitive` {#sklink.primitives.Primitive}
 
 ```python
-Primitive(name: str, input_types: frozenset[str], output_type: str, empty_value: Literal['zero', 'false', 'missing'], decomposable: bool, requires_time: bool = False, params: tuple[str, ...] = (), needs_where: bool = False, defaults: tuple[tuple[str, Any], ...] = ()) -> None
+Primitive(name: str, input_types: frozenset[str], output_type: str, empty_value: Literal['zero', 'false', 'missing'], decomposable: bool, requires_time: bool = False, params: tuple[str, ...] = (), needs_where: bool = False) -> None
 ```
 
 Description of an aggregation primitive.
@@ -94,7 +94,6 @@ Description of an aggregation primitive.
 **Attributes:**
 
 * [**decomposable**](#sklink.primitives.Primitive.decomposable) ([bool](https://docs.python.org/3/library/functions.html#bool)):
-* [**defaults**](#sklink.primitives.Primitive.defaults) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)], ...]):
 * [**empty_value**](#sklink.primitives.Primitive.empty_value) ([Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['zero', 'false', 'missing']):
 * [**input_types**](#sklink.primitives.Primitive.input_types) ([frozenset](https://docs.python.org/3/library/stdtypes.html#frozenset)\[[str](https://docs.python.org/3/library/stdtypes.html#str)]):
 * [**name**](#sklink.primitives.Primitive.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
@@ -108,12 +107,6 @@ Description of an aggregation primitive.
 
 ```python
 decomposable: bool
-```
-
-### `sklink.primitives.Primitive.defaults` {#sklink.primitives.Primitive.defaults}
-
-```python
-defaults: tuple[tuple[str, Any], ...] = field(default=())
 ```
 
 ### `sklink.primitives.Primitive.empty_value` {#sklink.primitives.Primitive.empty_value}

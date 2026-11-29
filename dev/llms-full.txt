@@ -26,7 +26,7 @@ includes its own setup.
 
 For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
 `[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
-extra. NumPy, SciPy and scikit-learn install with the package.
+extra. NumPy, SciPy, scikit-learn and Numba install with the package.
 
 ## Check the installation
 
@@ -42,18 +42,23 @@ sklink.show_versions()
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
 
-## Faster trees and forests {#numba}
+## Faster trees, forests and boosting {#numba}
 
-Optional. Skip this until fitting trees feels slow.
+Nothing to install: [Numba](https://numba.pydata.org/) comes with the
+package and compiles the inner loops of relational trees, forests and
+gradient boosting. The models and predictions are exactly the same as with
+the NumPy loops. The first fit in a new environment compiles the loops once
+and caches them on disk. Each worker process loads Numba once, which takes
+about a second and 100 MB. For a small forest fitted with `n_jobs`, that cost
+can outweigh the speedup; `sklink.set_config(tree_kernels="numpy")` skips
+Numba.
 
-Add the `[numba]` extra, for example `[pandas,numba]`, to compile the inner
-loops of relational trees and forests with [Numba](https://numba.pydata.org/).
-The models and predictions are exactly the same as without it. The first fit
-in a new environment compiles the loops once and caches them on disk. Each
-worker process loads Numba once, which takes about a second and 100 MB. For a
-small forest fitted with `n_jobs`, that cost can outweigh the speedup;
-`sklink.set_config(tree_kernels="numpy")` skips Numba. Free-threaded Python builds and
-Intel Macs, where Numba has no wheels, use the NumPy loops. See
+Intel Macs and Python versions that Numba does not support yet install the
+package without it and use the NumPy loops, as do free-threaded Python builds.
+On free-threaded Python 3.13, where Numba has no wheels, pip tries to build it
+from source; install Numba's build requirements first, or install with
+`pip install --no-deps scikit-link` and then its other dependencies. The
+`[numba]` extra still works and adds nothing. See
 [fit faster](../cookbook/performance) for the other ways to save time.
 
 ---
@@ -727,16 +732,16 @@ happens next. Then choose the example that matches your model.
 
 | If you want to… | Start here |
 | --- | --- |
-| Add a customer's order history to a model you already use | [Relational features](./relational-features) builds a transformer and puts it in a pipeline. |
+| Add an entity's related history, such as a customer's orders, to a model you already use | [Relational features](./relational-features) builds a transformer and puts it in a pipeline. |
 | Learn which orders count toward a split | [Relational decision trees](./relational-decision-trees) fits a tree and reads its rule in terms of orders, amounts and categories. |
 | Combine predictions from several relational trees | [Relational random forests](./relational-random-forests) trains a forest and examines its out-of-bag score. |
 | Add shallow trees that correct each other, with early stopping or quantiles | [Relational gradient boosting](./relational-gradient-boosting) fits a boosted model and watches its loss tree by tree. |
-| Group customers by what they do, without a label | [Cluster entities](./clustering) runs relational k-means and a clustering tree whose clusters read as rules. |
-| Find customers whose orders look unlike anyone else's | [Find unusual entities](./anomaly-detection) ranks them with a relational isolation forest. |
+| Group entities by what they do, without a label | [Cluster entities](./clustering) runs relational k-means and a clustering tree whose clusters read as rules. |
+| Find entities whose related rows look unlike anyone else's | [Find unusual entities](./anomaly-detection) ranks them with a relational isolation forest. |
 
 ## Evaluate and interpret {#real-projects}
 
-* [Model selection](./model-selection) shows how to choose a splitter and tune a model. Group by customer when you need to test on customers the model has never seen.
+* [Model selection](./model-selection) shows how to choose a splitter and tune a model. Group by entity when you need to test on entities the model has never seen.
 * [Time and cutoffs](./time-and-cutoffs) is for predictions made **as of a date**. Use it when later orders exist in the database but would have been unknown at prediction time.
 * [Inspect a fitted model](./inspect-and-explain) to find which columns it reads, trace one prediction and export its rules.
 * [Plot a model](./plotting) to draw the schema it reads, the fitted tree or forest, one prediction and temporal splits.
@@ -1600,8 +1605,8 @@ print(frame[["count(orders)", "mean(orders.amount)"]].head(3))
 2            4.0             189.8775
 ```
 
-These are two columns of the fitted catalog. For the first row of `X`, the
-customer has 20 orders and their mean amount is 103.4575.
+These are two columns of the fitted catalog: the number of orders of each
+customer and their mean amount.
 
 ## Keys that are not in the entity table
 
@@ -1657,7 +1662,7 @@ that are not in the database, such as the result of a previous model. Set
 | `passthrough` | `True` | Keep the other columns of `X` |
 | `handle_unknown_entity` | `"error"` | `"error"` or `"empty"` for keys missing from the entity table |
 | `feature_names` | `"canonical"` | `"canonical"` names or short `"safe"` aliases |
-| `n_jobs` | `None` | Reserved: has no effect yet. Trees and forests do use `n_jobs` |
+| `n_jobs` | `None` | Reserved: has no effect yet. Forests do use `n_jobs` |
 
 Try a [relational decision tree](./relational-decision-trees) to learn the
 conditions and thresholds as part of fitting the model.
@@ -1718,7 +1723,7 @@ test accuracy: 0.996
 The tree found a single split. Within the brackets, both conditions apply to
 each order. `exists(...)` returns 1 if any order matches and 0 otherwise, so the
 split at 0.5 sends those customers to class 1 and everyone else to class 0.
-The learned amount cutoff, 99.935, is close to the generator's cutoff of 100.
+The learned amount cutoff is close to the generator's cutoff of 100.
 
 ## How many conditions to learn
 
@@ -1917,7 +1922,7 @@ Tree shape and stopping rules work as in scikit-learn:
 | `max_leaf_nodes` | `None` | Grow best-first with at most this many leaves |
 | `min_impurity_decrease` | `0.0` | Minimum impurity decrease to split |
 | `class_weight` | `None` | Class weights, or `"balanced"` (classifier only) |
-| `random_state` | `None` | Seed for the sampling of `max_features` |
+| `random_state` | `None` | Seed for the sampling of `max_features` and of the samples drawn for `max_search_samples` |
 
 The relational search has its own parameters:
 
@@ -1952,8 +1957,10 @@ column of identifiers cannot sort the samples by their own target. A forest
 ranks them again in each tree, on its bootstrap sample, and gradient boosting
 at each iteration, on the residuals. A categorical feature such as
 `mode(orders.merchant)` splits on a set of categories ordered by mean target;
-categories that fewer than 10 samples of the node have are not ordered and go
-right.
+categories that fewer than 10 samples of the node have, or that fewer than 5
+training entities reach, are not ordered and go right, so a column with one
+value per entity, such as a name, does not memorize the entities through their
+samples at many cutoffs.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other
@@ -2043,7 +2050,7 @@ forest 0.928  (out of bag 0.905)
 ```
 
 Both models are scored on the same held-out customers. The forest also
-reports an out-of-bag accuracy of 0.905. For each training sample,
+reports an out-of-bag accuracy. For each training sample,
 `oob_score=True` combines predictions from the trees that left that sample
 out of their bootstrap draws. You can pass a scoring function that accepts
 `y_true` and `y_pred` to use a different metric.
@@ -2131,9 +2138,9 @@ probabilities: [0.962, 0.038]
 ```
 
 `None` means the customer has no matching orders, so the mean is missing.
-For this customer, pickup-order proportion accounts for about 12% of the
-weighted split usage along their paths. The forest predicts class 0 with
-probability 0.962. The usage share describes how often the forest relies on a
+For this customer, the pickup-order proportion accounts for the largest
+share of the weighted split usage along their paths, and the forest predicts
+class 0. The usage share describes how often the forest relies on a
 question along the paths and carries no direction or probability units.
 
 ## Parallel and reproducible
@@ -2223,7 +2230,7 @@ and
 the same main parameters and losses. With `criterion="squared_error"`,
 without a database and with `max_bins` at least the number of distinct values
 of each column, the log loss and squared error models make the same
-predictions. By default the trees of these two losses are Newton trees, as in
+predictions as scikit-learn's. By default the trees of these two losses are Newton trees, as in
 XGBoost and LightGBM (see [what the trees ask](#what-the-trees-ask)).
 
 ## Fit a boosted model
@@ -2262,7 +2269,7 @@ print(f"boosting {boosting.score(X_test, y_test):.3f}")
 boosting 0.940
 ```
 
-On the same split, the forest of that tutorial scores 0.928. Every tree has
+Compare it with the forest of that tutorial, scored on the same split. Every tree has
 at most `max_depth=3` levels of questions. `learning_rate`
 scales the contribution of each tree: smaller values need more trees and
 usually generalize better.
@@ -2281,10 +2288,10 @@ for i, proba in enumerate(boosting.staged_predict_proba(X_test), start=1):
 ```
 
 ```text
-  1 trees  test log loss 0.625
- 10 trees  test log loss 0.339
+  1 trees  test log loss 0.623
+ 10 trees  test log loss 0.336
  50 trees  test log loss 0.213
-100 trees  test log loss 0.222
+100 trees  test log loss 0.211
 ```
 
 `train_score_` holds the training loss after each tree. A training loss that
@@ -2316,7 +2323,7 @@ print(f"{early.n_estimators_} of 500 trees, test {early.score(X_test, y_test):.3
 ```
 
 ```text
-61 of 500 trees, test 0.924
+60 of 500 trees, test 0.928
 ```
 
 `validation_score_` holds the validation loss after each tree.
@@ -2340,12 +2347,12 @@ for table, importance in aggregate_importances(boosting, by="table").items():
 ```
 
 ```text
-orders       0.663
+orders       0.656
 customers    0.257
-noise_1      0.046
-order_items  0.017
-noise_0      0.010
-products     0.007
+noise_1      0.043
+products     0.017
+noise_0      0.016
+order_items  0.011
 ```
 
 `estimators_` has one row per iteration. For more than two classes, each
@@ -2377,10 +2384,10 @@ print(f"class {sample['prediction']}")
 
 ```text
 baseline +0.18
--1.80  proportion(orders[type == 'pickup']) = 0
-+1.60  x_root_0 = -2
-+0.49  x_root_1 = 0.698
-116 expressions, log-odds -1.90
+-1.98  proportion(orders[type == 'pickup']) = 0
++1.35  x_root_0 = -2
++1.03  mean(orders.noise_child_2) = 0.0583
+117 expressions, log-odds -2.60
 class 0
 ```
 
@@ -2388,7 +2395,9 @@ No single expression decides for this customer: the three largest effects
 pull in opposite directions, and the many others each move the log-odds a
 little. Many of them come from the noise tables: each is small, but together
 they matter, which is why `aggregate_importances` still gives those tables a
-share. `x_root_0` and `x_root_1` are columns of the `customers` table itself. A positive effect pushes toward the
+share. `x_root_0` is a column of the `customers` table itself, and
+`noise_child_2` a column of `orders` that carries no signal: one customer can
+still be pushed by noise. A positive effect pushes toward the
 last class of `classes_`. With more than two classes, `effect` has one entry
 per class. For a regressor, the effects
 are in the units of the target. `ExplanationDisplay.from_estimator(boosting,
@@ -2425,7 +2434,7 @@ print(f"{inside:.0%} of the test targets fall in the 10%-90% interval")
 ```
 
 ```text
-72% of the test targets fall in the 10%-90% interval
+74% of the test targets fall in the 10%-90% interval
 ```
 
 The two quantiles are 80 percentage points apart, so about 80% of the
@@ -2467,7 +2476,7 @@ for each tree. Choose between them, and tune their parameters, with
 | `condition_penalty` | `2.0` | Gain each learned condition must pay, against conditions that only fit noise; `0` turns it off |
 | `max_search_samples` | `2000` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; lower fits faster on large data, `None` searches on all |
 | `record_candidates` | `0` | Top split candidates saved per node in each tree, for `SearchDisplay` |
-| `random_state` | `None` | Seed of `subsample`, `max_features` and the validation split |
+| `random_state` | `None` | Seed of `subsample`, `max_features`, the samples drawn for `max_search_samples` and the validation split |
 
 The relational parameters (`max_relationship_depth`, `max_lookup_depth`,
 `primitives`, `max_bins`, ...) mean the same as in the
@@ -2614,7 +2623,7 @@ because no column here has more than 10 categories: `max_categories`
 defaults to 10 in `RelationalKMeans` and 32 in the tree, so set it equal in
 both when you compare them on your data. K-means is free
 to draw any boundary, so its clusters are usually tighter; here the tree's
-four rules come within 1% of it. The tree draws
+four rules come close to it. The tree draws
 boundaries that are questions about the database, which you can read, share
 and turn into a SQL filter. A common workflow is to explore with
 `RelationalKMeans`, then check whether a tree with the same number of
@@ -2869,7 +2878,7 @@ ROC AUC 0.989
 ```
 
 `best_params_` gives the combination with the highest mean cross-validation
-ROC AUC. Here it uses conditional aggregates and a learning rate of 0.1.
+ROC AUC.
 
 ## Tune a relational tree
 
@@ -2893,8 +2902,8 @@ print(f"ROC AUC {search.best_score_:.3f}")
 ROC AUC 0.971
 ```
 
-The best tree in this grid uses two conditions, a depth limit of 4 and at
-least 10 samples per leaf. For a forest, you can also search over
+`best_params_` gives the depth, number of conditions and leaf size of the
+best tree in this grid. For a forest, you can also search over
 `max_features` to vary the number of candidate groups each node considers.
 
 ## Several metrics at once
@@ -2995,7 +3004,7 @@ proportion(orders[type == 'express']) >= 0.21
 created_at
 ```
 
-Each of the 2,400 samples represents a customer at one cutoff. On your own
+Each sample represents a customer at one cutoff. On your own
 data, declare a column such as `orders.created_at` with
 `Database(..., time_columns={"orders": "created_at"})`. An order at exactly
 the cutoff is excluded, as are later orders.
@@ -3027,9 +3036,9 @@ for train, test in cv.split(X):
 1800 600 2024-09-27 < 2024-12-26
 ```
 
-Each fold adds the previous test cutoff to its training data. With 600
-samples per cutoff, this explains why the training set grows by 600 rows
-while the test set stays the same size.
+Each fold adds the previous test cutoff to its training data, so the
+training set grows by one cutoff's samples while the test set stays the same
+size.
 
 | Fold | Mar 31 | Jun 29 | Sep 27 | Dec 26 |
 | --- | --- | --- | --- | --- |
@@ -3085,6 +3094,16 @@ already passed the cutoff. If a child table is reachable without any time
 filter, the estimator warns that its rows are visible at every cutoff. Add a
 time column to event tables whose rows can arrive independently.
 
+The cutoff hides rows, not values. A row is visible once its time column has
+passed the cutoff, and then every column of it is read as stored. A column
+filled in later, such as `orders.returned_at` or `orders.status` updated after
+delivery, shows the model what happened after the cutoff, and no warning can
+tell it from a date scheduled in advance. Leave such columns out with
+`Database(..., exclude={"orders": ["returned_at"]})`, or store the later fact
+as its own event table with its own time column (a `returns` table), so the
+cutoff hides it until it happens. A validation score close to perfect on a
+temporal task is the usual sign of one of these columns.
+
 ## Windows
 
 In temporal mode, `windows` adds features for recent history. A 30-day
@@ -3127,7 +3146,8 @@ or a `datetime.timedelta`.
 
 `time_since_first` and `time_since_last` give the number of days between the
 earliest or latest visible row and the cutoff. In temporal mode, the default
-primitives include them for datetime columns. When you pass a list of
+primitives include them for the datetime columns of tables with a time
+column. When you pass a list of
 primitives, name the ones you want to keep.
 
 ```python
@@ -3407,10 +3427,10 @@ prediction: 1 [0.006, 0.994]
   0.03 mean(orders.amount[amount > 89.42 & type == 'express']) (2 trees)
 ```
 
-The customer's first value, `0.44`, takes the right branch because it exceeds
-the root threshold. The next two steps end at a leaf that predicts class 1
-with probability 0.994. In the forest, `x_root_1` appears on this customer's
-path in 10 trees and has the largest share of weighted split usage. Use
+The customer's first value takes the right branch because it exceeds the
+root threshold. The next two steps end at a leaf that predicts class 1. In
+the forest, `x_root_1` appears on this customer's paths in the most trees and
+has the largest share of weighted split usage. Use
 `max_samples` to control how many rows are explained. The default is 10.
 
 The figure traces those three splits for the same customer. Each marker
@@ -3824,6 +3844,23 @@ True
 Extra tables and columns are allowed. Rebinding the original database
 reproduces the original predictions, as the final `True` shows.
 
+A `Database` infers the type of each column from its values, so the same
+column can get another type from other rows: a column of labels read as
+`categorical` during training can be read as `text` from one day of rows in
+which every label is different. `rebind` then raises a `SchemaError` that
+names the declaration to add, such as
+`column_types={"orders": {"type": "categorical"}}`. Declaring the types of
+such columns in the training and in the prediction database avoids the
+difference.
+
+## Load with the same version
+
+A saved model keeps the version of scikit-link that saved it. Loading it with
+another version emits an `InconsistentVersionWarning`, as scikit-learn does
+for its own estimators: the model may fail or give other results. Record
+`sklink.__version__` with the artifact, install that version where the model
+is loaded, and refit the model when you upgrade.
+
 ## Score fresh data
 
 When new data arrives, build a database with the current tables and put the
@@ -3882,7 +3919,7 @@ current thread. Environment variables with the `SKLINK_` prefix, such as
 | `engine_threads` | Requested thread count for backends that support it. The NumPy backend ignores this setting. |
 | `backend` | Evaluation backend; `"numpy"` is the in-memory reference |
 | `warn_pickle_bytes` | Size above which pickling an in-memory database warns |
-| `tree_kernels` | `"auto"` compiles the inner loops of relational trees and forests with Numba when it is installed (`pip install scikit-link[numba]`), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
+| `tree_kernels` | `"auto"` compiles the inner loops of relational trees, forests and gradient boosting with Numba when it is installed (it installs with the package where Numba has wheels), `"numpy"` never does and `"numba"` requires it. Models are the same either way. Numba keeps the compiled code next to the package or in the user's cache; on a read-only file system, point `NUMBA_CACHE_DIR` to a writable directory or each process compiles again |
 
 ```python
 with sklink.config_context(chunk_rows=10_000, cache_bytes=0):
@@ -4011,7 +4048,6 @@ True
 | `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
-| `defaults` | Default values of `params`, as `(name, value)` pairs |
 
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
@@ -4049,7 +4085,8 @@ print(features[:3, -1])
 [116.94  78.03 117.62]
 ```
 
-The first customer's largest and smallest order amounts differ by 116.94.
+The last column is the difference between each customer's largest and
+smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
 
 ## Share it as a plugin
@@ -4374,7 +4411,7 @@ print(f"{scores.mean():.3f}")
 ```
 
 ```text
-0.426
+0.431
 ```
 
 The pipeline ranks better in these folds. The relational model is still
@@ -4408,7 +4445,7 @@ for name, model in [
 
 ```text
 featurizer + HGB  AP 0.730  churners in top 100 0.64
-relational GB     AP 0.690  churners in top 100 0.64
+relational GB     AP 0.701  churners in top 100 0.62
 ```
 
 ## Explain the model and one account
@@ -4433,15 +4470,15 @@ for item in account["contributions"][:3]:
 ```
 
 ```text
-{'sessions': 0.71, 'tickets': 0.29, 'accounts': 0.0}
+{'sessions': 0.71, 'tickets': 0.29, 'accounts': 0.0, 'plans': 0.0}
 0.33 time_since_last(sessions.started_at)
 0.12 all(tickets.resolved)
 0.05 time_since_last(tickets.opened_at)
-0.04 time_since_first(sessions.started_at)
-churn probability 0.466
+0.05 time_since_first(sessions.started_at)
+churn probability 0.459
   time_since_last(sessions.started_at) = 3.8
+  time_since_last(tickets.opened_at) = 34.0
   time_since_first(sessions.started_at) = 270.3
-  all(tickets.resolved) = 0.0
 ```
 
 ## Deploy and score next month
@@ -4571,13 +4608,13 @@ for name, model in [("features", features), ("boosting", boosting), ("vote", vot
 ```text
 features  ROC AUC 0.954
 boosting  ROC AUC 0.962
-vote      ROC AUC 0.962
+vote      ROC AUC 0.960
 ```
 
 Each fold fits the featurizer's catalog and the learned conditions on its
 own training customers, so the scores stay honest inside the ensemble. The
-blend is kept for robustness: it ranks as well as the better member. With a
-tie like this, the simpler boosting model would serve as well.
+blend is kept for robustness: it ranks about as well as the better member.
+With scores this close, the simpler boosting model would serve as well.
 
 ## Choose the threshold from the costs
 
@@ -4609,9 +4646,9 @@ print("cost tuned: ", -negative_cost(y_test, tuned.predict(X_test)))
 ```
 
 ```text
-threshold 0.10
-cost at 0.5: 60
-cost tuned:  38
+threshold 0.13
+cost at 0.5: 61
+cost tuned:  36
 ```
 
 The test customers were never used to fit or to tune, so the two costs
@@ -4818,7 +4855,7 @@ print(f"MAE last reading    {mean_absolute_error(y[test], last[test]):.2f}")
 ```
 
 ```text
-MAE median forecast 0.31
+MAE median forecast 0.30
 MAE last reading    0.45
 ```
 
@@ -4840,7 +4877,7 @@ print(f"coverage {inside.mean():.2f}, mean width {np.mean(high_cal - low_cal):.2
 ```
 
 ```text
-coverage 0.74, mean width 0.84
+coverage 0.72, mean width 0.83
 ```
 
 ## Calibrate the width on a later period
@@ -4866,8 +4903,8 @@ for name, widen in [("raw", 0.0), ("calibrated", margin)]:
 ```
 
 ```text
-raw        coverage 0.71, mean width 0.89
-calibrated coverage 0.79, mean width 0.98
+raw        coverage 0.71, mean width 0.88
+calibrated coverage 0.80, mean width 1.01
 ```
 
 ## What drives the forecast
@@ -4883,10 +4920,10 @@ for expression, share in list(aggregate_importances(quantiles[0.5]).items())[:4]
 ```
 
 ```text
-0.17 std(readings.temperature)
-0.16 last(readings.vibration)
-0.15 time_since_last(repairs.started_at)
-0.07 mean(readings.vibration)
+0.17 last(readings.vibration)
+0.14 time_since_last(repairs.started_at)
+0.10 mean(readings.vibration)
+0.08 std(readings.temperature)
 ```
 
 ## What to take from it
@@ -5289,7 +5326,7 @@ Use the CSV recipe to create `tables` and `db` for this example. If you
 already have Parquet files and a schema, start at `Database.from_parquet_dir`.
 It reads one `<table>.parquet` file for each table named in the schema.
 In `Database(tables=...)`, a table can also be the path of a Parquet file:
-scikit-link then reads it one column at a time, which keeps the memory low
+scikit-link then reads it a few columns at a time, which keeps the memory low
 for large tables.
 
 ```python
@@ -6161,10 +6198,10 @@ def make_forest(**params):
 
 ## Compile the tree loops with Numba {#numba}
 
-Install the extra, for example `pip install "scikit-link[pandas,numba]"`.
-With the default `tree_kernels="auto"`, relational trees, forests and
-gradient boosting then run their inner loops compiled with Numba. The fitted
-models are exactly the same as with NumPy, so you can switch at any time:
+Numba installs with the package. With the default `tree_kernels="auto"`,
+relational trees, forests and gradient boosting run their inner loops
+compiled with Numba. The fitted models are exactly the same as with NumPy, so
+you can switch at any time:
 
 ```python
 import numpy as np
@@ -6190,16 +6227,15 @@ What to expect:
 * **Each process that uses Numba** loads it once, about a second and 100 MB.
   A small forest fitted with `n_jobs` pays that in every worker, so it can be
   faster with `tree_kernels="numpy"`.
-* **Gradient boosting with `l2_regularization > 0`** scores its candidate
-  splits with the NumPy loops, with or without Numba.
 * **`tree_kernels="numba"`** requires Numba and raises an error that says
   why when it cannot be used, for example on a free-threaded Python build.
   Use it in production to make sure the compiled loops are in use.
 * **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
-Intel Macs install nothing with the extra, because Numba has no wheels
-there, and use the NumPy loops.
+Intel Macs and Python versions that Numba does not support yet install the
+package without Numba, because it has no wheels there, and use the NumPy
+loops.
 
 ## Grow forest trees in parallel {#n-jobs}
 
@@ -6233,14 +6269,15 @@ the model. Compare the scores before and after on the same folds, as in
 | `primitives` | `"default"` | A short list, such as `["count", "mean", "max"]` | The other aggregations |
 | `max_bins` | `255` | `64` | Thresholds between the quantiles it keeps |
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |
-| `max_features` (forests) | `"sqrt"` | A smaller fraction | Candidates scored at each node |
+| `max_features` (forests) | `"sqrt"` (classifier), `1.0` (regressor) | A smaller fraction | Candidates scored at each node |
 | `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
 
 `max_relationship_depth` and `max_conditions` usually matter most, because
 each extra hop or condition multiplies the number of candidates. On large
 data, `max_search_samples` matters most: the condition search then costs the
 same at any number of samples, and on RelBench H\&M with 50 000 samples gradient
-boosting fits 6 times faster with it than with `None`, at the same accuracy.
+boosting fits 6 times faster with it than with `None`, with the same accuracy
+within the spread over seeds.
 
 ## Predict on large tables with bounded memory {#memory}
 
@@ -6307,7 +6344,7 @@ print(f"{cross_val_score(baseline, X, y, cv=cv).mean():.3f}")
 ```
 
 ```text
-0.963
+0.967
 ```
 
 ## Tune in this order {#order}
@@ -6378,8 +6415,12 @@ print(f"{search.best_score_:.3f}", best)
 ```
 
 ```text
-0.967 {'learning_rate': 0.058, 'max_depth': 3, 'min_samples_leaf': 5}
+0.965 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
 ```
+
+Here the search does not beat the defaults, and the values it finds are close
+to them, so the defaults stay: a search pays only when it wins on held-out
+data.
 
 ## Recipes by situation {#recipes}
 
@@ -6597,12 +6638,21 @@ max_features=sqrt   train 1.000  test 0.825
 max_features=0.5    train 1.000  test 0.940
 ```
 
+Forests grow their trees to leaves of one sample by default, as in
+scikit-learn, and averaging keeps that from overfitting on most data. The
+exception is a task where the same entity comes back at many cutoff times,
+such as a driver at every race: leaves of one sample then learn the entity,
+not the pattern. Search `min_samples_leaf` from 5 to 50 there. On RelBench
+rel-f1 driver-dnf (validation split, two seeds), leaves of 20 samples raise
+the AUC of a forest from 0.63 to 0.73, while on synthetic tasks with one
+sample per entity the same leaves lower the score (AUC or R²) by up to 0.06.
+
 ## Where to start a search {#ranges}
 
 | Parameter | Default | Range to search | Notes |
 | --- | --- | --- | --- |
 | `max_depth` | `None` | 3 to 12, or `None` with `min_samples_leaf` | Trees |
-| `min_samples_leaf` | `1` | 1 to 50 | The main regularizer of a single tree |
+| `min_samples_leaf` | `1` | 1 to 50 | The main regularizer of a single tree; in forests, when entities repeat across cutoffs |
 | `max_relationship_depth` | `2` | 1 to 3 | Changes the expressions: costs a full fit per value |
 | `max_conditions` | `2` | 0 to 2 | Compare 0 on small data |
 | `condition_penalty` | `0` | 0 to 6 | Higher on small or noisy data |
@@ -6676,9 +6726,9 @@ curve(boosting, "learning_rate", [0.03, 0.1, 0.3])
 ```
 
 ```text
-learning_rate=0.03   train 0.998  test 0.962
-learning_rate=0.1    train 1.000  test 0.963
-learning_rate=0.3    train 1.000  test 0.958
+learning_rate=0.03   train 0.998  test 0.960
+learning_rate=0.1    train 1.000  test 0.967
+learning_rate=0.3    train 1.000  test 0.960
 ```
 
 ## Stop early instead of searching the number of trees {#early-stopping}
@@ -6706,7 +6756,7 @@ print(early.n_estimators_)
 ```
 
 ```text
-102
+104
 ```
 
 ## Size of each tree {#size}
@@ -6726,11 +6776,11 @@ curve(boosting, "min_samples_leaf", [1, 10, 40])
 
 ```text
 max_depth=2      train 1.000  test 0.960
-max_depth=3      train 1.000  test 0.963
-max_depth=5      train 1.000  test 0.928
-min_samples_leaf=1      train 1.000  test 0.963
+max_depth=3      train 1.000  test 0.967
+max_depth=5      train 1.000  test 0.937
+min_samples_leaf=1      train 1.000  test 0.967
 min_samples_leaf=10     train 1.000  test 0.963
-min_samples_leaf=40     train 1.000  test 0.968
+min_samples_leaf=40     train 1.000  test 0.970
 ```
 
 ## Subsampling and L2 regularization {#regularization}
@@ -6738,8 +6788,8 @@ min_samples_leaf=40     train 1.000  test 0.968
 `subsample` below 1.0 fits each tree on a random share of the samples, which
 adds randomness like a forest's bootstrap. `l2_regularization` shrinks the
 leaf values of the Newton trees towards zero, more for leaves with few
-or confidently predicted samples. Above 0, the trees score their splits with
-the NumPy loops even when Numba is installed, so they fit more slowly.
+or confidently predicted samples, and a node splits only when its penalized
+gain is positive.
 
 ```python
 curve(boosting, "subsample", [0.5, 0.8, 1.0])
@@ -6747,13 +6797,20 @@ curve(boosting, "l2_regularization", [0.0, 1.0, 10.0])
 ```
 
 ```text
-subsample=0.5    train 1.000  test 0.957
-subsample=0.8    train 1.000  test 0.968
-subsample=1.0    train 1.000  test 0.963
-l2_regularization=0.0    train 1.000  test 0.963
-l2_regularization=1.0    train 1.000  test 0.963
+subsample=0.5    train 1.000  test 0.947
+subsample=0.8    train 1.000  test 0.970
+subsample=1.0    train 1.000  test 0.967
+l2_regularization=0.0    train 1.000  test 0.967
+l2_regularization=1.0    train 1.000  test 0.967
 l2_regularization=10.0   train 0.999  test 0.968
 ```
+
+The default stays at 0 because no penalty won consistently in our checks.
+On RelBench F1 (three seeds, validation split), a penalty of 10 raised the
+top 3 AUC from 0.853 to 0.861 and left the DNF AUC and the position MAE
+where they were, while on synthetic data 1 and 10 moved the scores either
+way by less than their spread across seeds. It costs no fit time, so it is
+worth a place in a search, with values such as 1 and 10.
 
 ## Conditions and their penalty {#conditions}
 
@@ -6769,11 +6826,11 @@ curve(boosting, "max_conditions", [0, 2])
 ```
 
 ```text
-condition_penalty=0      train 1.000  test 0.950
-condition_penalty=2      train 1.000  test 0.963
-condition_penalty=6      train 1.000  test 0.962
+condition_penalty=0      train 1.000  test 0.955
+condition_penalty=2      train 1.000  test 0.967
+condition_penalty=6      train 1.000  test 0.963
 max_conditions=0      train 0.999  test 0.718
-max_conditions=2      train 1.000  test 0.963
+max_conditions=2      train 1.000  test 0.967
 ```
 
 ## Newton or gradient trees {#criterion}
@@ -6790,7 +6847,7 @@ curve(boosting, "criterion", ["newton", "squared_error"])
 ```
 
 ```text
-criterion=newton train 1.000  test 0.963
+criterion=newton train 1.000  test 0.967
 criterion=squared_error train 1.000  test 0.965
 ```
 
@@ -7255,8 +7312,9 @@ expected = order_counts.reindex(X_check["customer_id"], fill_value=0)
 np.testing.assert_array_equal(checked["count(orders)"], expected)
 ```
 
-The featurizer also adds counts for frequent categories when `count` is
-selected. To keep a smaller set of columns, use `include` and `exclude`
+The featurizer also adds a count and a proportion for each frequent
+category, whatever `primitives` lists (`max_categories=0` drops them). To
+keep a smaller set of columns, use `include` and `exclude`
 with patterns that match the feature names. See
 [Relational features](../tutorials/relational-features).
 
@@ -7595,6 +7653,7 @@ Configuration, versions, errors, warnings and checks for estimator authors.
 | [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print the versions of scikit-link, its dependencies and the platform. |
 | [`BackendError`](./sklink.exceptions#sklink.exceptions.BackendError) | `sklink.exceptions` | The evaluation backend is unavailable or failed. |
 | [`DetachedDatabaseError`](./sklink.exceptions#sklink.exceptions.DetachedDatabaseError) | `sklink.exceptions` | An estimator was used after `detach` without a new database. |
+| [`InconsistentVersionWarning`](./sklink.exceptions#sklink.exceptions.InconsistentVersionWarning) | `sklink.exceptions` | A model saved with another version of scikit-link was loaded. |
 | [`IntegrityError`](./sklink.exceptions#sklink.exceptions.IntegrityError) | `sklink.exceptions` | The data violates a declared key or relationship. |
 | [`LeakageWarning`](./sklink.exceptions#sklink.exceptions.LeakageWarning) | `sklink.exceptions` | A configuration may leak information between samples or from the future. |
 | [`PerformanceWarning`](./sklink.exceptions#sklink.exceptions.PerformanceWarning) | `sklink.exceptions` | An operation is likely to be slow or memory hungry. |
@@ -8061,7 +8120,7 @@ time = time
 RelationalKMeans(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_clusters: int = 8, init: Any = 'k-means++', n_init: Literal['auto'] | int = 'auto', max_iter: int = 300, tol: float = 0.0001, algorithm: Literal['lloyd', 'elkan'] = 'lloyd', n_components: int | float | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', conditional: bool = False, max_categories: int = 10, windows: Sequence[str | dt.timedelta | np.timedelta64] | None = None, include: Sequence[str] | None = None, exclude: Sequence[str] | None = None, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
 ```
 
-Bases: [ClassNamePrefixFeaturesOutMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassNamePrefixFeaturesOutMixin.html), [ClusterMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClusterMixin.html), [TransformerMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.TransformerMixin.html), [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
+Bases: [ClassNamePrefixFeaturesOutMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClassNamePrefixFeaturesOutMixin.html), [ClusterMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.ClusterMixin.html), [TransformerMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.TransformerMixin.html), VersionedStateMixin, [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
 
 K-means clustering of the entities of a multi-table database.
 
@@ -8423,7 +8482,7 @@ Combine relational estimators with scikit-learn transformers of tables.
 TransformedTablesEstimator(estimator: Any = None, *, transformers: Sequence[tuple[str, Any]] = ()) -> None
 ```
 
-Bases: [MetaEstimatorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.MetaEstimatorMixin.html), [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
+Bases: [MetaEstimatorMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.MetaEstimatorMixin.html), VersionedStateMixin, [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
 
 Fit scikit-learn transformers on tables of the database, then an estimator.
 
@@ -10591,9 +10650,8 @@ classifier on the columns of `X`.
   needs `c * l2` for the same model. Larger values shrink the
   leaves of few or confidently predicted samples; a node then splits
   only when the penalized gain of its best split is positive. Only with
-  `criterion="newton"`. With `l2_regularization > 0` the trees
-  score their candidate splits with the NumPy loops, also when Numba
-  is installed (see the `tree_kernels` option of
+  `criterion="newton"`. The Numba kernels score the penalized
+  splits too (see the `tree_kernels` option of
   [`sklink.set_config`](./sklink#sklink.set_config)).
 * **validation_fraction** ([float](https://docs.python.org/3/library/functions.html#float)): Fraction of the rows set aside to decide early stopping; used only
   when `n_iter_no_change` is set. The split is stratified by class.
@@ -10608,9 +10666,8 @@ classifier on the columns of `X`.
   tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
-  condition is searched for the best few first ones, such as
-  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits about
-  twice as fast.
+  condition is searched for the best first one, such as
+  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits faster.
 * **condition_penalty** ([float](https://docs.python.org/3/library/functions.html#float)): Gain each learned condition must pay before it is chosen: this value
   times the gain one condition makes by chance at the node (the node
   impurity for the Gini index and the squared error, a constant for the
@@ -10642,8 +10699,8 @@ classifier on the columns of `X`.
   none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features` and the
-  early-stopping split.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features`, the samples
+  drawn for `max_search_samples` and the early-stopping split.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Print the losses of every iteration when positive.
 
 **Attributes:**
@@ -11143,9 +11200,8 @@ columns of `X`.
   and [`HistGradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html): integer
   weights count as repeated rows, and scaling all the weights by `c`
   needs `c * l2` for the same model. Only with the squared error and
-  `criterion="newton"`. With `l2_regularization > 0` the trees
-  score their candidate splits with the NumPy loops, also when Numba
-  is installed (see the `tree_kernels` option of
+  `criterion="newton"`. The Numba kernels score the penalized
+  splits too (see the `tree_kernels` option of
   [`sklink.set_config`](./sklink#sklink.set_config)).
 * **alpha** ([float](https://docs.python.org/3/library/functions.html#float)): Quantile of the `"quantile"` loss, and quantile of the absolute
   residuals where the `"huber"` loss turns linear. In `(0, 1)`.
@@ -11162,9 +11218,8 @@ columns of `X`.
   tree).
 * **primitives** ("default" or sequence of str): Primitives of the unconditioned aggregates.
 * **max_conditions** ([int](https://docs.python.org/3/library/functions.html#int)): Conditions learned inside an aggregate: 0, 1 or 2. With 2, the second
-  condition is searched for the best few first ones, such as
-  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits about
-  twice as fast.
+  condition is searched for the best first one, such as
+  `count(orders[amount > 100.0 & type == 'express'])`; 1 fits faster.
 * **condition_penalty** ([float](https://docs.python.org/3/library/functions.html#float)): Gain each learned condition must pay before it is chosen: this value
   times the gain one condition makes by chance at the node (the node
   impurity for the Gini index and the squared error, a constant for the
@@ -11196,8 +11251,8 @@ columns of `X`.
   none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features` and the
-  early-stopping split.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls `subsample`, the sampling of `max_features`, the samples
+  drawn for `max_search_samples` and the early-stopping split.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Print the losses of every iteration when positive.
 
 **Attributes:**
@@ -11541,7 +11596,7 @@ verbose = verbose
 RelationalIsolationForest(database: Database | None = None, *, entity: str | None = None, key: str | int | Sequence[str | int] | None = None, time: str | int | None = None, n_estimators: int = 100, max_samples: Literal['auto'] | int | float = 'auto', contamination: Literal['auto'] | float = 'auto', max_features: int | float = 1.0, bootstrap: bool = False, n_jobs: int | None = None, max_relationship_depth: int = 2, max_lookup_depth: int = 1, primitives: Literal['default'] | Sequence[str] = 'default', conditional: bool = False, max_categories: int = 10, windows: Sequence[str | dt.timedelta | np.timedelta64] | None = None, include: Sequence[str] | None = None, exclude: Sequence[str] | None = None, allow_reverse_paths: bool = False, handle_unknown_entity: Literal['error', 'empty'] = 'error', random_state: int | np.random.RandomState | None = None) -> None
 ```
 
-Bases: [OutlierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.OutlierMixin.html), [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
+Bases: [OutlierMixin](https://scikit-learn.org/stable/modules/generated/sklearn.base.OutlierMixin.html), VersionedStateMixin, [BaseEstimator](https://scikit-learn.org/stable/modules/generated/sklearn.base.BaseEstimator.html)
 
 Isolation forest that finds unusual entities from their related rows.
 
@@ -11938,15 +11993,17 @@ it is a standard random forest on the columns of `X`.
   joblib backend is configured. Each task grows a group of up to 16
   trees side by side, which scores their nodes in batches. Results do
   not depend on it.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping and the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping, the sampling of `max_features` and the
+  samples drawn for `max_search_samples`.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Verbosity of the parallel loop.
 
 **Attributes:**
 
 * **estimators\_** (list of RelationalDecisionTreeClassifier): Fitted trees: `n_estimators` of them, unless a callback stopped
   the fit (see Notes).
-* **estimators_samples\_** (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
-  in draw order, as in scikit-learn.
+* [**estimators_samples\_**](#sklink.ensemble.RelationalRandomForestClassifier.estimators_samples_) (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
+  in draw order, as in scikit-learn. Drawn again from the seed of each
+  tree at every access, so the forest does not store them.
 * **classes\_** (ndarray of shape (n_classes,)): Class labels.
 * **n\_classes\_** ([int](https://docs.python.org/3/library/functions.html#int)): Number of classes.
 * **expressions\_** (tuple of Expression): Distinct questions used by all trees.
@@ -12066,6 +12123,18 @@ database = database
 ```python
 entity = entity
 ```
+
+### `sklink.ensemble.RelationalRandomForestClassifier.estimators_samples_` {#sklink.ensemble.RelationalRandomForestClassifier.estimators_samples\_}
+
+```python
+estimators_samples_: list[np.ndarray]
+```
+
+Rows of `X` drawn for each tree, with repetitions, in draw order.
+
+Drawn again from the seed of each tree at every access, as in
+scikit-learn, so that a fitted or saved forest does not hold one
+index per training row and tree.
 
 ### `sklink.ensemble.RelationalRandomForestClassifier.fit` {#sklink.ensemble.RelationalRandomForestClassifier.fit}
 
@@ -12388,15 +12457,17 @@ defaults to `1.0`, as in scikit-learn.
   joblib backend is configured. Each task grows a group of up to 16
   trees side by side, which scores their nodes in batches. Results do
   not depend on it.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping and the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls bootstrapping, the sampling of `max_features` and the
+  samples drawn for `max_search_samples`.
 * **verbose** ([int](https://docs.python.org/3/library/functions.html#int)): Verbosity of the parallel loop.
 
 **Attributes:**
 
 * **estimators\_** (list of RelationalDecisionTreeRegressor): Fitted trees: `n_estimators` of them, unless a callback stopped
   the fit (see Notes).
-* **estimators_samples\_** (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
-  in draw order, as in scikit-learn.
+* [**estimators_samples\_**](#sklink.ensemble.RelationalRandomForestRegressor.estimators_samples_) (list of ndarray): Indices of the rows of `X` drawn for each tree, with repetitions and
+  in draw order, as in scikit-learn. Drawn again from the seed of each
+  tree at every access, so the forest does not store them.
 * **expressions\_** (tuple of Expression): Distinct questions used by all trees.
 * **feature_importances\_** (ndarray of shape (n_features_in\_,)): Mean impurity-based importance per column of `X`.
 * **expression_importances\_** ([dict](https://docs.python.org/3/library/stdtypes.html#dict)): Importance per canonical expression name, averaged over the trees and
@@ -12488,6 +12559,18 @@ database = database
 ```python
 entity = entity
 ```
+
+### `sklink.ensemble.RelationalRandomForestRegressor.estimators_samples_` {#sklink.ensemble.RelationalRandomForestRegressor.estimators_samples\_}
+
+```python
+estimators_samples_: list[np.ndarray]
+```
+
+Rows of `X` drawn for each tree, with repetitions, in draw order.
+
+Drawn again from the seed of each tree at every access, as in
+scikit-learn, so that a fitted or saved forest does not hold one
+index per training row and tree.
 
 ### `sklink.ensemble.RelationalRandomForestRegressor.fit` {#sklink.ensemble.RelationalRandomForestRegressor.fit}
 
@@ -12713,6 +12796,7 @@ expressions and never contain row values.
 
 * [**BackendError**](#sklink.exceptions.BackendError): The evaluation backend is unavailable or failed.
 * [**DetachedDatabaseError**](#sklink.exceptions.DetachedDatabaseError): An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
+* [**InconsistentVersionWarning**](#sklink.exceptions.InconsistentVersionWarning): A model saved with another version of scikit-link was loaded.
 * [**IntegrityError**](#sklink.exceptions.IntegrityError): The data violates a declared key or relationship.
 * [**LeakageWarning**](#sklink.exceptions.LeakageWarning): A configuration may leak information between samples or from the future.
 * [**PerformanceWarning**](#sklink.exceptions.PerformanceWarning): An operation is likely to be slow or memory hungry.
@@ -12733,6 +12817,51 @@ The evaluation backend is unavailable or failed.
 Bases: [SklinkError](#sklink.exceptions.SklinkError), [RuntimeError](https://docs.python.org/3/library/exceptions.html#RuntimeError)
 
 An estimator was used after [`sklink.detach`](./sklink#sklink.detach) without a new database.
+
+## `sklink.exceptions.InconsistentVersionWarning` {#sklink.exceptions.InconsistentVersionWarning}
+
+```python
+InconsistentVersionWarning(*, estimator_name: str, current_version: str, original_version: str) -> None
+```
+
+Bases: [SklinkWarning](#sklink.exceptions.SklinkWarning)
+
+A model saved with another version of scikit-link was loaded.
+
+Fitted estimators keep the version of scikit-link that saved them. Loading
+one with another version may fail or give other results, as with
+scikit-learn's own estimators: refit the model, or load it with the
+version that saved it.
+
+**Parameters:**
+
+* **estimator_name** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Class name of the estimator.
+* **current_version** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Version of scikit-link that loads the estimator.
+* **original_version** ([str](https://docs.python.org/3/library/stdtypes.html#str)): Version of scikit-link that saved it.
+
+**Attributes:**
+
+* [**current_version**](#sklink.exceptions.InconsistentVersionWarning.current_version):
+* [**estimator_name**](#sklink.exceptions.InconsistentVersionWarning.estimator_name):
+* [**original_version**](#sklink.exceptions.InconsistentVersionWarning.original_version):
+
+### `sklink.exceptions.InconsistentVersionWarning.current_version` {#sklink.exceptions.InconsistentVersionWarning.current_version}
+
+```python
+current_version = current_version
+```
+
+### `sklink.exceptions.InconsistentVersionWarning.estimator_name` {#sklink.exceptions.InconsistentVersionWarning.estimator_name}
+
+```python
+estimator_name = estimator_name
+```
+
+### `sklink.exceptions.InconsistentVersionWarning.original_version` {#sklink.exceptions.InconsistentVersionWarning.original_version}
+
+```python
+original_version = original_version
+```
 
 ## `sklink.exceptions.IntegrityError` {#sklink.exceptions.IntegrityError}
 
@@ -15222,9 +15351,10 @@ values.
   `predict`.
 * **warn_pickle_bytes** ([int](https://docs.python.org/3/library/functions.html#int)): Size above which pickling an in-memory database emits a
   [`PerformanceWarning`](./sklink.exceptions#sklink.exceptions.PerformanceWarning).
-* **tree_kernels** ((auto, numpy, numba)): Implementation of the inner loops of relational trees and forests.
+* **tree_kernels** ((auto, numpy, numba)): Implementation of the inner loops of relational trees, forests and
+  gradient boosting.
   `"auto"` (the initial value) compiles them with Numba when it is
-  installed (`pip install scikit-link[numba]`) and supported, and
+  installed (a dependency where Numba has wheels) and supported, and
   uses NumPy otherwise; `"numpy"` always uses NumPy; `"numba"`
   requires Numba. Both give exactly the same models and predictions.
   Forests read it when `fit` starts and pass it to their workers.
@@ -17457,7 +17587,7 @@ Time of every aggregated row in seconds since the epoch, aligned with
 ## `sklink.primitives.Primitive` {#sklink.primitives.Primitive}
 
 ```python
-Primitive(name: str, input_types: frozenset[str], output_type: str, empty_value: Literal['zero', 'false', 'missing'], decomposable: bool, requires_time: bool = False, params: tuple[str, ...] = (), needs_where: bool = False, defaults: tuple[tuple[str, Any], ...] = ()) -> None
+Primitive(name: str, input_types: frozenset[str], output_type: str, empty_value: Literal['zero', 'false', 'missing'], decomposable: bool, requires_time: bool = False, params: tuple[str, ...] = (), needs_where: bool = False) -> None
 ```
 
 Description of an aggregation primitive.
@@ -17484,7 +17614,6 @@ Description of an aggregation primitive.
 **Attributes:**
 
 * [**decomposable**](#sklink.primitives.Primitive.decomposable) ([bool](https://docs.python.org/3/library/functions.html#bool)):
-* [**defaults**](#sklink.primitives.Primitive.defaults) ([tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[tuple](https://docs.python.org/3/library/stdtypes.html#tuple)\[[str](https://docs.python.org/3/library/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)], ...]):
 * [**empty_value**](#sklink.primitives.Primitive.empty_value) ([Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['zero', 'false', 'missing']):
 * [**input_types**](#sklink.primitives.Primitive.input_types) ([frozenset](https://docs.python.org/3/library/stdtypes.html#frozenset)\[[str](https://docs.python.org/3/library/stdtypes.html#str)]):
 * [**name**](#sklink.primitives.Primitive.name) ([str](https://docs.python.org/3/library/stdtypes.html#str)):
@@ -17498,12 +17627,6 @@ Description of an aggregation primitive.
 
 ```python
 decomposable: bool
-```
-
-### `sklink.primitives.Primitive.defaults` {#sklink.primitives.Primitive.defaults}
-
-```python
-defaults: tuple[tuple[str, Any], ...] = field(default=())
 ```
 
 ### `sklink.primitives.Primitive.empty_value` {#sklink.primitives.Primitive.empty_value}
@@ -17731,7 +17854,8 @@ tree on the columns of `X`.
   `None`.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features` and the samples drawn for
+  `max_search_samples`.
 
 **Attributes:**
 
@@ -18185,7 +18309,8 @@ without `class_weight`; the criterion is `"squared_error"`.
   first, in `tree_.candidates`. `0` keeps none.
 * **allow_reverse_paths** ([bool](https://docs.python.org/3/library/functions.html#bool)): Allow paths that read rows of other entities through shared tables.
 * **handle_unknown_entity** ((error, empty)): What to do with keys that are not in the entity table.
-* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features`.
+* **random_state** (([int](https://docs.python.org/3/library/functions.html#int), RandomState or None)): Controls the sampling of `max_features` and the samples drawn for
+  `max_search_samples`.
 
 **Attributes:**
 
@@ -19739,3 +19864,40 @@ upcoming changes are collected in the repository's
 [`changelog.d` folder](https://github.com/rodrigo-arenas/scikit-link/tree/main/changelog.d).
 Use the documentation version selector to read the guides for your installed
 release.
+
+## 0.1.0 (2026-11-29)
+
+The first release. scikit-link trains scikit-learn models on data spread over
+several tables linked by keys: features for any estimator, relational trees,
+forests and gradient boosting, clustering and anomaly detection, cutoff dates
+against leakage, explanations and figures. The
+[launch post](https://scikit-link.rodrigo-arenas.com/blog/scikit-link-0-1-0)
+walks through a first model.
+
+### Features
+
+* **Anomaly detection.** `RelationalIsolationForest` in `sklink.ensemble` describes each entity by aggregates of its related rows and isolates the unusual ones with scikit-learn's `IsolationForest`, with `score_samples`, `decision_function`, `predict` and `fit_predict`.
+* **Clustering.** `sklink.cluster` has `RelationalKMeans`, k-means on standardized relational features (optionally on their principal components with `n_components`), and `RelationalClusteringTree`, whose `n_clusters` leaves are each defined by questions about the related tables, such as `count(orders) > 2.5`. `export_text`, `export_dict`, `explain`, `TreeDisplay` and `ExplanationDisplay` name the cluster of each leaf and sample.
+* **Data.** `sklink.Database` is an immutable database of tables linked by primary and foreign keys, declared with `Schema` and `Relationship` and passed to estimators as the `database` hyperparameter. It reads pandas, Polars and PyArrow tables, Parquet files and dictionaries of NumPy arrays, keeps datetime units and nullable integers, and refuses values it would silently change, such as datetimes outside 1678 to 2261 or integers beyond 2\*\*53 inferred as numeric. Free text (strings that average 30 characters or more and are nearly all distinct, at least 100 of them, such as reviews) is inferred as `text` and feeds no feature, unless declared `categorical`. Time columns are optional. `Database.table` returns a table as pandas, Polars, PyArrow or NumPy; `Database.describe(statistics=True)` adds the children per parent row and the orphans of each relationship. Stored arrays are read-only views, so no model or cache can change the data. `sklink.detach` and `sklink.rebind` separate a fitted model from its data for persistence; when a column of the new database got another inferred type, the `SchemaError` of `rebind` names the `column_types` declaration that settles it. Parquet files and data frames are read and encoded one column at a time (Parquet in small groups of columns, with the rows of every group in the file's order), and tables are sorted one column at a time, which lowers the peak while building a database (RelBench H\&M: 1.9 GB for 0.75 GB of tables).
+* **Datasets.** `sklink.datasets` has `make_relational_classification` and `make_relational_regression`, synthetic databases with a known rule, and the small `load_shop` database.
+* **Extending.** `sklink.expressions` gives every relational feature a canonical, parseable name, `sklink.primitives` is a registry of aggregation primitives you can add to (kernels of primitives with `requires_time=True` receive each aggregated row's time in `KernelContext.row_seconds`), and `sklink.engine` a pluggable evaluation engine with an in-memory NumPy backend. `sklink.utils.estimator_checks` (`check_relational_estimator`, `parametrize_with_relational_checks`) tests a relational estimator for leakage, batch independence, row order invariance and persistence, and `sklink.utils.validation` has `check_relational_X` and `check_temporal_setup`, which warns when a temporal split is combined with a static model or another cutoff column.
+* **Features for any estimator.** `sklink.feature_extraction.RelationalFeaturizer` turns the population table into one column per relational expression, such as `mean(orders.amount)` or `count(orders[type == 'express'])`, in front of any scikit-learn estimator. It learns its frequent categories in `fit`, from the related rows of the training samples only. By default it also builds conditional aggregates, the `mean` and `sum` of each numeric column over the rows of each category of columns with at most `max_categories` categories, such as `sum(orders.amount[type == 'express'])` (`conditional=False` gives a smaller catalog; with an explicit `primitives=[...]` only the `mean` and `sum` the list names are used), and it aggregates the columns of the tables that the rows of the longest paths look up, such as `mean(orders.order_items.products.price)`, without counting a hop (`max_lookup_depth`). With `set_output(transform="pandas")` or `"polars"`, categorical features come out with a native categorical dtype and booleans as nullable booleans, so `HistGradientBoosting*(categorical_features="from_dtype")` works without extra setup. Time windows take duration strings such as `"30D"` or `"1D12h"`.
+* **Figures.** `sklink.plotting` draws `SchemaDisplay` (tables, relationships and the columns a model reads), `TreeDisplay`, `ExplanationDisplay`, `ImportanceDisplay`, `ForestDisplay` (score as trees or boosting iterations are added), `SearchDisplay` (the questions scored at a node, from `record_candidates`), `CutoffSplitDisplay` and `LiveFit`, a callback for `set_callbacks` (scikit-learn 1.9 or later) that draws the progress of `fit` while it runs. They need no plotting library: interactive HTML in notebooks, SVG where scripts do not run, text in terminals, and `save` writes HTML, SVG or JSON. In a notebook, a `Database` shows its tables and relationships.
+* **Gradient boosting.** `RelationalGradientBoostingClassifier` and `RelationalGradientBoostingRegressor` in `sklink.ensemble` boost relational regression trees with the main parameters and losses of scikit-learn's `GradientBoosting*` (`log_loss`; `squared_error`, `absolute_error`, `huber` and `quantile`), `subsample`, early stopping with `n_iter_no_change`, `staged_predict`, `staged_predict_proba` and `train_score_`. For the squared error and the log loss the trees are Newton trees by default, as in XGBoost and LightGBM: they split on the second-order gain of gradients and Hessians and set each leaf to the Newton step, which `l2_regularization` can shrink (a node then splits only when its penalized gain is positive; the Numba kernels score the penalized splits too, with the same models as the NumPy loops: RelBench F1 driver DNF with a penalty of 1 fits in 580 s instead of 661 s). The default penalty is 0: on RelBench F1 and synthetic data no value won consistently over three seeds. Their trees take up to two learned conditions per aggregate (`max_conditions=2`), each paying `condition_penalty=2` times its chance gain (see the trees), and rank high-cardinality categories by the residuals (negative gradients) of each iteration, in every task. Boosting searches the second condition of an aggregate after the best first condition only, where trees and forests extend their best four: it fits in about a third less time, and its scores stay within the spread over seeds (PKDD'99 loans, 5-fold AUC over three seeds: 0.921 ± 0.002 with one first condition, 0.919 ± 0.004 with four). With `criterion="squared_error"`, without related tables and with `max_bins` at least the number of distinct values of each column, the squared error and log loss models give scikit-learn's predictions. `explain` gives each expression a signed effect, and the baseline plus the effects equal the raw prediction.
+* **Inspection.** `sklink.inspection` has `export_text`, `export_dict`, `export_json`, `explain`, `aggregate_importances` and `describe_expressions`, which describe fitted trees, forests and boosting models with canonical expression names. With `record_candidates`, each split node keeps its best scored questions in `tree_.candidates`. `aggregate_importances` and `ImportanceDisplay` accept a pipeline that puts a `RelationalFeaturizer` in front of any scikit-learn model, nested pipelines and searches included. They group the model's `feature_importances_`, or the importances passed with the new `importances` parameter (such as the absolute coefficients of a linear model or permutation importances of the featurizer's output), by expression, table, column, relationship or primitive. `describe_expressions` and `SchemaDisplay` describe the featurizer of such a pipeline.
+* **Performance.** Numba installs with the package, and the inner loops of relational trees, forests and boosting are compiled with it, with exactly the same models and predictions. Intel macOS and Python versions that Numba does not support yet install the package without it; the `numba` extra still works and adds nothing. Without Numba, the split search sums many targets at once, so a clustering tree fits about three times faster. The `tree_kernels` option of `sklink.set_config` (`"auto"`, `"numpy"` or `"numba"`) chooses the implementation; the first fit in a new environment compiles for a few seconds, and each process loads Numba once (about 1 s and 100 MB), so a small forest with `n_jobs` can be faster with `"numpy"`. Free-threaded Python builds use the NumPy loops. `set_config`, `get_config` and `config_context` also bound memory with `chunk_rows` and `cache_bytes`, and the errors of `sklink.exceptions` derive from the standard `ValueError` and `RuntimeError`. Relational forests and gradient boosting predict (`predict`, `predict_proba`, `decision_function`, `apply`, the OOB score) a chunk of rows at a time, with about 256 MB of expression values per chunk and exactly the same results, so that thousands of expressions over many rows fit in memory. On large data, `max_search_samples` bounds the cost of the condition search: a node with more samples searches its aggregates with learned conditions on that many, drawn at random once per tree and with the leaf limits scaled to that share, and scores the best few on all its samples. It is `2000` for gradient boosting, which fits several times faster on large data with the same accuracy within the spread over seeds (RelBench H\&M user churn, 50 000 samples and 10 trees, three seeds: 6 times faster, AUC 0.572 ± 0.003 against 0.574 ± 0.005), and `None` (all samples) for trees and forests. The training data of trees, forests and boosting keeps a column with few distinct values, such as one of a parent table that many rows reach, as those values and an index of one or two bytes per row, and the (sample, category) pairs of ranked categories in 32-bit integers, with the same models (RelBench H\&M, 200 000 samples: 1.0 GB to 0.59 GB). The Numba kernels of the condition scan bin counts through a table and other values by comparisons, fill the condition matrices without temporaries, skip empty bins when scoring and, for classification, give the bin of the samples without rows (a count or sum of 0, a mean of NaN) the node's totals minus the other bins, with the same models (RelBench H\&M user churn: a decision tree on 8000 samples and a 3-tree boosting on 20 000 samples fit about a quarter faster, and a decision tree on RelBench F1 driver DNF, 11 411 samples, about 15 % faster). Evaluating expressions finds the codes of a category condition once and takes the rows selected by the same conditions and window once for all the expressions that share them, which makes predictions and featurizer transforms faster and lighter with the same values (RelBench H\&M, a 10-tree forest predicting 74 575 customers: 154 s and 2.8 GB to 110 s and 2.4 GB).
+* **Random forests.** `RelationalRandomForestClassifier` and `RelationalRandomForestRegressor` evaluate candidate expressions once and share them between all trees, grow trees in worker processes with `n_jobs`, and give the same results for any `n_jobs`. Each tree ranks high-cardinality categories on its own bootstrap sample, so out-of-bag scores stay unbiased. Bootstrapping with `sample_weight` follows scikit-learn 1.9 whatever scikit-learn version is installed. `estimators_samples_` is drawn again from the seed of each tree when read, as in scikit-learn, so a fitted or saved forest does not hold one index per training row and tree.
+* **Time.** With a cutoff column in `X` named by `time=`, features and splits see only rows dated before each sample's cutoff. The `last`, `first` and `trend` primitives give the latest or earliest non-missing value among those rows (the smallest one when several share that time) and the least-squares slope over time, per day; `last` and `trend` are default primitives of the numeric columns of tables with a time column. `sklink.model_selection.TemporalCutoffSplit` keeps every training cutoff before the test cutoffs, with an optional gap and label horizon.
+* **Trees.** `RelationalDecisionTreeClassifier` and `RelationalDecisionTreeRegressor` ask questions about aggregates of related tables with up to two conditions learned during fit (`max_conditions`, default 2; `1` fits about twice as fast), such as `exists(orders[amount > 99.98 & type == 'express'])`. The best of many candidate conditions gains by chance alone, so each learned condition must pay `condition_penalty` times the gain one condition makes by chance at the node (its impurity for the Gini index and the squared error, a constant for the entropy, times the mean sample weight per row) and the log of the number of conditions its path offers, a Bonferroni-style correction as in CHAID; a question whose conditions do not pay for themselves is not asked, and improvements and importances stay the impurity decrease itself (default 0, off, for trees and forests). A condition can read a column of the row each aggregated row points to, such as `proportion(orders.order_items[products.category == 'toys'])`, without counting as a hop (`max_lookup_depth` of the featurizer and every relational model, default 1; `0` turns it off). In regression and binary classification, the categories of a column with more than `max_categories` of them are ranked by the mean target of the training samples whose rows have them, so a condition can keep a set of them, such as `proportion(orders[merchant in ('m017', 'm203')])`; categories that fewer than 5 training entities reach are not ranked (an entity counts once at any number of cutoffs), so that a column of identifiers does not sort the samples by their own target. A split on a categorical feature, such as `mode(orders.merchant)`, orders only the categories that at least 10 samples of the node have, as scikit-learn's `HistGradientBoosting*` does, and that at least 5 training entities reach (sample weights count in units of their mean, so integer weights act as repeated rows and the scale of the weights changes nothing); the others go right, so that categories of one or two samples each, or a column with one value per entity such as a name, do not give a split that only memorizes them (RelBench F1 with the drivers' names, gradient boosting with its defaults, three seeds, validation split: driver DNF AUC 0.746 ± 0.014 to 0.785 ± 0.001, position MAE 3.30 to 2.92 ± 0.02, and top 3 AUC 0.824 to 0.853 with every seed; fit time unchanged). With `database=None` they are standard CART trees.
+* **scikit-learn interoperability.** Every estimator works in pipelines, grid searches and cross-validation, and is tested with scikit-learn's estimator checks. Repeated `fit`, `predict` and `transform` calls on the same entities reuse the evaluated expressions from a cache (`sklink.set_config(cache_bytes=...)`), so tools such as `permutation_importance` and `GridSearchCV` do not recompute them; nothing learned in `fit` is cached. Models fitted in joblib workers come back sharing the caller's `Database`, and models save with pickle or skops, the default format of MLflow's scikit-learn flavor; when loading with skops, pass the sklink types as trusted types. A saved model keeps the version of scikit-link that saved it, and loading it with another version emits an `InconsistentVersionWarning` (in `sklink.exceptions`), as scikit-learn does for its own estimators. With scikit-learn 1.9 or later, trees, forests and gradient boosting models report progress to scikit-learn's callbacks, such as `ProgressBar`, and stop when a callback asks. The error raised when the key or time column of `X` cannot be found explains the usual scikit-learn causes: a `ColumnTransformer` that renamed it to `remainder__<name>` (fixed with `verbose_feature_names_out=False`), or a step that passed `X` on as an array (fixed with `set_output(transform="pandas")` or a column position).
+
+  **scikit-learn transformers on the tables of a database.** The new `sklink.compose.TransformedTablesEstimator` wraps a relational estimator, a featurizer or a pipeline that starts with one, and fits scikit-learn transformers, such as a scaler, a discretizer or a text embedding, on the columns of chosen tables. Each transformer learns only from the rows that the training samples reach, before their cutoffs in temporal mode, and every row is then transformed. The transformers' parameters tune in searches as `<table>__<parameter>`, and a model rebound to new tables transforms them with what it learned in fit.
+
+### Documentation
+
+* The documentation has a quickstart on a small shop database, the core concepts, tutorials from describing a database to boosting, clustering, anomaly detection and figures, a tutorial on building `X` and `y` from your own tables, a cookbook of short recipes (including lookalike customers, skrub, SHAP, skops, MLflow and joblib), a Colab quickstart notebook, a guide to migrate from Featuretools, a page of common errors and an API reference grouped by task. Every example that shows output is run, and its output checked, each time the documentation is built.
+* The website explains relational machine learning, compares scikit-link with Featuretools, getML, skrub and relational deep learning, and has a FAQ, a glossary, the roadmap, the benchmark protocol and blog tutorials. The documentation of each release stays online, with a version selector.
+
+### Maintenance
+
+* A benchmark harness under `benchmarks/` compares scikit-link with flattened-table baselines (manual features and deep feature synthesis with tuned gradient boosting) on public relational datasets under shared folds and tuning budgets.

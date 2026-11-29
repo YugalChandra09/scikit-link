@@ -101,7 +101,6 @@ True
 | `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
-| `defaults` | Default values of `params`, as `(name, value)` pairs |
 
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
@@ -139,7 +138,8 @@ print(features[:3, -1])
 [116.94  78.03 117.62]
 ```
 
-The first customer's largest and smallest order amounts differ by 116.94.
+The last column is the difference between each customer's largest and
+smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
 
 ## Share it as a plugin

@@ -137,7 +137,7 @@ because no column here has more than 10 categories: `max_categories`
 defaults to 10 in `RelationalKMeans` and 32 in the tree, so set it equal in
 both when you compare them on your data. K-means is free
 to draw any boundary, so its clusters are usually tighter; here the tree's
-four rules come within 1% of it. The tree draws
+four rules come close to it. The tree draws
 boundaries that are questions about the database, which you can read, share
 and turn into a SQL filter. A common workflow is to explore with
 `RelationalKMeans`, then check whether a tree with the same number of

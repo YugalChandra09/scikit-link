@@ -169,6 +169,7 @@ Configuration, versions, errors, warnings and checks for estimator authors.
 | [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print the versions of scikit-link, its dependencies and the platform. |
 | [`BackendError`](./sklink.exceptions#sklink.exceptions.BackendError) | `sklink.exceptions` | The evaluation backend is unavailable or failed. |
 | [`DetachedDatabaseError`](./sklink.exceptions#sklink.exceptions.DetachedDatabaseError) | `sklink.exceptions` | An estimator was used after `detach` without a new database. |
+| [`InconsistentVersionWarning`](./sklink.exceptions#sklink.exceptions.InconsistentVersionWarning) | `sklink.exceptions` | A model saved with another version of scikit-link was loaded. |
 | [`IntegrityError`](./sklink.exceptions#sklink.exceptions.IntegrityError) | `sklink.exceptions` | The data violates a declared key or relationship. |
 | [`LeakageWarning`](./sklink.exceptions#sklink.exceptions.LeakageWarning) | `sklink.exceptions` | A configuration may leak information between samples or from the future. |
 | [`PerformanceWarning`](./sklink.exceptions#sklink.exceptions.PerformanceWarning) | `sklink.exceptions` | An operation is likely to be slow or memory hungry. |
