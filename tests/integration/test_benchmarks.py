@@ -568,6 +568,12 @@ def test_relbench_task_runs_on_its_official_split(tmp_path, monkeypatch):
     assert np.array_equal(split.inner_train, split.fit)
     assert np.array_equal(split.inner_valid, np.arange(n_train, n_train + n_val))
     assert np.array_equal(split.test, np.arange(n_train + n_val, len(data.X)))
+    # train+val refits on every row before the test period, tuning stays on val.
+    config = run.RunConfig(seeds=1, refit="train+val")
+    (late,) = run.make_splits(spec, data, config)
+    assert np.array_equal(late.fit, np.arange(n_train + n_val))
+    assert np.array_equal(late.inner_valid, split.inner_valid)
+    assert np.array_equal(late.test, split.test)
 
     argv = [
         "rel-f1",

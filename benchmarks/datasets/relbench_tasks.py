@@ -299,8 +299,9 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
         official=official,
         prediction_columns=(task.entity_col, task.time_col, task.target_col),
         notes=[
-            "RelBench: official train/val/test tables; models are fitted on "
-            "train, tuned and early stopped on val, scored on test.",
+            "RelBench: official train/val/test tables; models are tuned and "
+            "early stopped on val, refitted as the refit regime note says and "
+            "scored on test.",
             "RelBench: rows are visible when their timestamp is strictly before "
             "the sample's cutoff (sklink's rule), for every method.",
             *(

@@ -120,6 +120,13 @@ def _parser() -> argparse.ArgumentParser:
         "instead of failing",
     )
     parser.add_argument(
+        "--refit",
+        choices=("train", "train+val"),
+        default="train",
+        help="rows of the final fit on official splits: train (RelBench's "
+        "baselines) or train+val, with the configuration chosen on val (train)",
+    )
+    parser.add_argument(
         "--predictions",
         type=Path,
         metavar="DIR",
@@ -291,6 +298,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         n_jobs=args.n_jobs,
         overrides=_overrides(args.set),
         predictions=args.predictions,
+        refit=args.refit,
     )
     options = LoadOptions(
         cache_dir=args.cache or _default_cache(),

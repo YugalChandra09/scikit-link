@@ -58,6 +58,11 @@ class RunConfig:
     predictions : Path or None
         Folder for the test predictions of official splits, written in the
         RelBench leaderboard format (see :func:`write_predictions`).
+    refit : {"train", "train+val"}
+        Rows of the final fit on official splits. ``"train+val"`` refits the
+        configuration and boosting rounds found on val on train and val
+        together, so the model sees every row up to the test period; test
+        stays out of every fit either way.
     """
 
     seeds: int = 5
@@ -68,6 +73,7 @@ class RunConfig:
     inner_fraction: float = 0.2
     overrides: Mapping[str, Mapping[str, dict[str, Any]]] = field(default_factory=dict)
     predictions: Path | None = None
+    refit: str = "train"
 
 
 @dataclass(frozen=True)
@@ -176,7 +182,8 @@ def make_splits(spec: TaskSpec, data: TaskData, config: RunConfig) -> list[Split
             if data.official is None:
                 raise ValueError(f"{spec.dataset} declares no official split.")
             train, valid, test = data.official
-            splits.append(Split(seed, 0, train, test, train, valid))
+            fit = train if config.refit == "train" else np.concatenate([train, valid])
+            splits.append(Split(seed, 0, fit, test, train, valid))
             continue
         if spec.split == "temporal":
             if data.time is None:
@@ -703,6 +710,17 @@ def protocol_notes(spec: TaskSpec, data: TaskData, config: RunConfig) -> list[st
         "Every method uses the same splits; params.splits_digest fingerprints "
         "their rows and labels.",
     ]
+    if spec.split == "official":
+        notes.append(
+            "Refit regime: the final model is fitted on the official train table "
+            "only, as in RelBench's own baselines."
+            if config.refit == "train"
+            else "Refit regime: train + val. The configuration and boosting rounds "
+            "are chosen on val as above, then the final model (features, encoders "
+            "and learner) is refitted on train and val together with those rounds, "
+            "so it sees every row up to the test period; test stays out of every "
+            "fit and choice."
+        )
     if spec.split == "temporal":
         horizon = spec.label_horizon or "0 (labels known at the cutoff)"
         notes.append(

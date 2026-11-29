@@ -104,6 +104,7 @@ uv run python -m benchmarks.run --validate
 | `--dataset-option KEY=VALUE` | | Dataset options, such as `n_entities=500` for `synthetic` |
 | `--set METHOD.PARAM=VALUE` | | Feature parameter, such as `sklink_featurizer_*.conditional=true`, or model parameter, such as `sklink_forest.n_estimators=300` (fixed and removed from the search); `METHOD.learner.PARAM=VALUE` fixes a learner parameter and removes it from the search |
 | `--predictions DIR` | off | Write the test predictions of official splits in the RelBench leaderboard format (see [RelBench leaderboard](#relbench-leaderboard)) |
+| `--refit {train,train+val}` | `train` | Rows of the final fit on official splits. `train+val` refits the configuration and rounds chosen on val on train and val together, so the model sees every row up to the test period; results of the two regimes go to separate files |
 | `--replace-protocol` | off | Drop stored run entries that are not comparable with this run (see below) instead of failing; reported entries are kept |
 
 Each method is written as soon as it finishes, so a long run can be stopped and
