@@ -196,9 +196,9 @@ def _mode(
     # Runs are already grouped. Only codes with the maximum count are
     # eligible, and the smallest of those wins a tie.
     group_starts, owners = _segments(run_g, n)
-    max_counts = np.empty(n, dtype=run_n.dtype)
-    max_counts[owners] = np.maximum.reduceat(run_n, group_starts)
-    candidates = np.where(run_n == max_counts[run_g], run_v, np.inf)
+    max_counts = np.maximum.reduceat(run_n, group_starts)
+    runs_per_group = np.diff(np.append(group_starts, run_n.size))
+    candidates = np.where(run_n == np.repeat(max_counts, runs_per_group), run_v, np.inf)
     out[owners] = np.minimum.reduceat(candidates, group_starts)
     missing[owners] = False
     return out, missing

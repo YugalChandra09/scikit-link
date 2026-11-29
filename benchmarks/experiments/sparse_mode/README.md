@@ -13,7 +13,8 @@ four populations: 8,192 entities × 64 events with a uniform vocabulary of
 4,096, the same fanout with a skewed vocabulary (Zipf exponent 1.5 capped
 at 4,096), and the existing wide classification and history regression
 generators with their default catalogs. The first two cases exercise a public
-mode-only featurizer with three independent categorical columns. Fit it on
+featurizer requesting mode on three categorical columns. The category catalog
+also contributes its usual count and proportion features (63 columns in total). Fit it on
 the training entities and transform reserved entities separately. Compare
 all feature and prediction fingerprints exactly. For the mixed catalogs,
 use the project's existing phase runner and its unmodified fixed learner,
@@ -82,3 +83,5 @@ taskset -c 2 .venv/bin/python -m benchmarks.experiments.sparse_mode.replay ../mo
 ```
 
 [Raw measurements](observations.jsonl)
+
+[Peak RSS with mostly empty query groups and bounded scratch space](empty-groups.md)

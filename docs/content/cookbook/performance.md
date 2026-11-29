@@ -134,6 +134,12 @@ print(predictions.shape)
 (300,)
 ```
 
+When a categorical mode query includes many entities with no matching history,
+the sparse calculation needs temporary counters only for groups and category
+runs that occur. It still returns a result and a missing-value mask for all
+query groups. The final feature matrix also contains one row per input sample.
+Measure peak process RSS around the full transformation when sizing a batch.
+
 Neither option changes the predictions. Before you pickle a model, detach the
 tables with `sklink.detach` so the file holds only the model: see
 [save and deploy](../tutorials/save-and-deploy).
