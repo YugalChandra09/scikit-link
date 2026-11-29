@@ -4,7 +4,7 @@ import difflib
 import re
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Any, Literal
 
@@ -79,7 +79,6 @@ class Primitive:
     requires_time: bool = False
     params: tuple[str, ...] = ()
     needs_where: bool = False
-    defaults: tuple[tuple[str, Any], ...] = field(default=())
 
     @property
     def takes_column(self) -> bool:

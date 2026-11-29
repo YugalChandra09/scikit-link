@@ -101,7 +101,6 @@ True
 | `requires_time` | Needs temporal mode and a time column on the aggregated table; the kernel gets `ctx.row_seconds` |
 | `params` | Names of its parameters, such as `("q",)` for `quantile` |
 | `needs_where` | Meaningless without a condition, like `proportion` |
-| `defaults` | Default values of `params`, as `(name, value)` pairs |
 
 A `"numpy"` kernel is required: it is the reference every backend can fall
 back on.
