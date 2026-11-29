@@ -17,10 +17,11 @@ def main() -> None:
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[7341, 7342, 7343])
     args = parser.parse_args()
     sources = [("base", args.baseline), ("candidate", args.candidate)]
     with args.output.open("x", encoding="utf-8") as stream:
-        for seed in (7341, 7342, 7343):
+        for seed in args.seeds:
             for i, case in enumerate(("uniform", "skew", "wide", "history")):
                 driver = (
                     (HERE.parent / "aggregation" / "phases.py")
