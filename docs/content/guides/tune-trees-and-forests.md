@@ -44,6 +44,11 @@ tree = RelationalDecisionTreeClassifier(
 )
 ```
 
+The examples try two to four values per parameter so that the page runs
+quickly. On your own data, search wider ranges with more values, such as
+those [at the end of this page](#ranges): a wider search usually finds
+better settings, at the cost of more fits.
+
 ## Size of the tree {#size}
 
 `max_depth` and `min_samples_leaf` bound how many questions a tree asks. A

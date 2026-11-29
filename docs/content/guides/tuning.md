@@ -26,18 +26,18 @@ from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalGradientBoostingClassifier
 
 db, X, y = make_relational_classification(
-    600, signal="mixed", n_noise_tables=2, random_state=0
+    400, signal="mixed", n_noise_tables=2, random_state=0
 )
 cv = StratifiedKFold(3, shuffle=True, random_state=0)
 baseline = RelationalGradientBoostingClassifier(
     db, entity="customers", key="customer_id", random_state=0
 )
-print(f"{cross_val_score(baseline, X, y, cv=cv).mean():.3f}")
+print(f"{cross_val_score(baseline, X, y, cv=cv, n_jobs=-1).mean():.3f}")
 ```
 
 <!-- output -->
 ```text
-0.967
+0.955
 ```
 
 ## Tune in this order {#order}
@@ -96,7 +96,7 @@ search = RandomizedSearchCV(
         "max_depth": [2, 3, 4],
         "min_samples_leaf": [1, 5, 20],
     },
-    n_iter=6,
+    n_iter=4,
     cv=cv,
     n_jobs=-1,
     random_state=0,
@@ -110,12 +110,16 @@ print(f"{search.best_score_:.3f}", best)
 
 <!-- output -->
 ```text
-0.965 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
+0.960 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
 ```
 
-Here the search does not beat the defaults, and the values it finds are close
-to them, so the defaults stay: a search pays only when it wins on held-out
-data.
+Here the values the search finds are close to the defaults, and its score is
+within the noise of the baseline (half a point, on 400 samples and three
+folds), so the defaults stay: a search pays only when it wins clearly on
+held-out data. Four iterations keep this example quick to run. On your own
+data, run a few dozen over the wider ranges of the model pages, such as
+those for [gradient boosting](./tune-gradient-boosting#ranges): a larger
+search usually finds better settings, at the cost of more fits.
 
 ## Recipes by situation {#recipes}
 

@@ -21,7 +21,7 @@ from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalGradientBoostingClassifier
 
 db, X, y = make_relational_classification(
-    600, signal="mixed", n_noise_tables=2, random_state=0
+    400, signal="mixed", n_noise_tables=2, random_state=0
 )
 cv = StratifiedKFold(3, shuffle=True, random_state=0)
 
@@ -34,17 +34,24 @@ def curve(model, name, values):
         print(f"{name}={value!s:<6} train {a:.3f}  test {b:.3f}")
 
 
+# 30 trees instead of the default 100 keep this guide quick to run.
 boosting = RelationalGradientBoostingClassifier(
-    db, entity="customers", key="customer_id", random_state=0
+    db, entity="customers", key="customer_id", n_estimators=30, random_state=0
 )
 ```
+
+To run in a few minutes, the examples use 400 samples, 30 trees and two or
+three values per parameter. On your own data, search wider ranges with more
+values, such as those [at the end of this page](#ranges), and let early
+stopping choose the number of trees: a wider search usually finds better
+settings, at the cost of more fits.
 
 ## Learning rate and number of trees {#learning-rate}
 
 Each tree's contribution is multiplied by `learning_rate`. A smaller rate
 needs more trees to reach the same training loss and usually generalizes
-better; halving the rate needs about twice the trees. With a fixed 100
-trees, a small rate may stop before it catches up, so compare rates with
+better; halving the rate needs about twice the trees. With a fixed 30
+trees, as here, a small rate may stop before it catches up, so compare rates with
 early stopping, as in the next section.
 
 ```python
@@ -53,9 +60,9 @@ curve(boosting, "learning_rate", [0.03, 0.1, 0.3])
 
 <!-- output -->
 ```text
-learning_rate=0.03   train 0.998  test 0.960
-learning_rate=0.1    train 1.000  test 0.967
-learning_rate=0.3    train 1.000  test 0.960
+learning_rate=0.03   train 0.978  test 0.938
+learning_rate=0.1    train 1.000  test 0.950
+learning_rate=0.3    train 1.000  test 0.940
 ```
 
 ## Stop early instead of searching the number of trees {#early-stopping}
@@ -74,7 +81,7 @@ early = RelationalGradientBoostingClassifier(
     db,
     entity="customers",
     key="customer_id",
-    learning_rate=0.05,
+    learning_rate=0.1,
     n_estimators=1000,
     n_iter_no_change=10,
     random_state=0,
@@ -84,7 +91,7 @@ print(early.n_estimators_)
 
 <!-- output -->
 ```text
-104
+55
 ```
 
 ## Size of each tree {#size}
@@ -104,12 +111,12 @@ curve(boosting, "min_samples_leaf", [1, 10, 40])
 
 <!-- output -->
 ```text
-max_depth=2      train 1.000  test 0.960
-max_depth=3      train 1.000  test 0.967
-max_depth=5      train 1.000  test 0.937
-min_samples_leaf=1      train 1.000  test 0.967
-min_samples_leaf=10     train 1.000  test 0.963
-min_samples_leaf=40     train 1.000  test 0.970
+max_depth=2      train 0.990  test 0.937
+max_depth=3      train 1.000  test 0.950
+max_depth=5      train 1.000  test 0.858
+min_samples_leaf=1      train 1.000  test 0.950
+min_samples_leaf=10     train 0.999  test 0.945
+min_samples_leaf=40     train 0.994  test 0.950
 ```
 
 ## Subsampling and L2 regularization {#regularization}
@@ -127,12 +134,12 @@ curve(boosting, "l2_regularization", [0.0, 1.0, 10.0])
 
 <!-- output -->
 ```text
-subsample=0.5    train 1.000  test 0.947
-subsample=0.8    train 1.000  test 0.970
-subsample=1.0    train 1.000  test 0.967
-l2_regularization=0.0    train 1.000  test 0.967
-l2_regularization=1.0    train 1.000  test 0.967
-l2_regularization=10.0   train 0.999  test 0.968
+subsample=0.5    train 0.997  test 0.908
+subsample=0.8    train 1.000  test 0.940
+subsample=1.0    train 1.000  test 0.950
+l2_regularization=0.0    train 1.000  test 0.950
+l2_regularization=1.0    train 1.000  test 0.942
+l2_regularization=10.0   train 0.999  test 0.943
 ```
 
 The default stays at 0 because no penalty won consistently in our checks.
@@ -157,11 +164,11 @@ curve(boosting, "max_conditions", [0, 2])
 
 <!-- output -->
 ```text
-condition_penalty=0      train 1.000  test 0.955
-condition_penalty=2      train 1.000  test 0.967
-condition_penalty=6      train 1.000  test 0.963
-max_conditions=0      train 0.999  test 0.718
-max_conditions=2      train 1.000  test 0.967
+condition_penalty=0      train 1.000  test 0.907
+condition_penalty=2      train 1.000  test 0.950
+condition_penalty=6      train 1.000  test 0.880
+max_conditions=0      train 0.961  test 0.748
+max_conditions=2      train 1.000  test 0.950
 ```
 
 ## Leaf weights of related rows {#leaf-weights}
@@ -194,8 +201,8 @@ curve(boosting, "criterion", ["newton", "squared_error"])
 
 <!-- output -->
 ```text
-criterion=newton train 1.000  test 0.967
-criterion=squared_error train 1.000  test 0.965
+criterion=newton train 1.000  test 0.950
+criterion=squared_error train 1.000  test 0.950
 ```
 
 ## Where to start a search {#ranges}
