@@ -9,6 +9,7 @@ from sklink.expressions._ast import (
     Attribute,
     Condition,
     Expression,
+    LeafSum,
     SampleFeature,
 )
 from sklink.primitives import get_primitive
@@ -68,6 +69,10 @@ def validate_expression(
     if isinstance(expression, Attribute):
         table.column(expression.column)
         return
+    if isinstance(expression, LeafSum):
+        for term, _ in expression.terms:
+            validate_expression(term, schema, entity, temporal=temporal)
+        return
     assert isinstance(expression, Aggregate)
     primitive = get_primitive(expression.primitive)
     if primitive.takes_column:
@@ -113,6 +118,8 @@ def output_type(
     table = schema.table(expression.path.last_table(entity))
     if isinstance(expression, Attribute):
         return table.column(expression.column).semantic_type
+    if isinstance(expression, LeafSum):
+        return "numeric"
     assert isinstance(expression, Aggregate)
     primitive = get_primitive(expression.primitive)
     input_type = (

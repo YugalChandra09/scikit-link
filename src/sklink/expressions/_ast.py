@@ -470,6 +470,71 @@ class Aggregate(Expression):
         return f"Aggregate({self.name!r})"
 
 
+@dataclass(frozen=True, repr=False)
+class LeafSum(Expression):
+    """Learned weights of the rows reached through a ``to_many`` path, summed.
+
+    The value of an entity is ``sum_l weight_l * count(path[where_l])`` over
+    the ``terms`` (an ``Aggregate`` of primitive ``"count"`` on ``path`` and
+    its weight), divided by ``count(path)`` for the primitive ``"mean"`` (and
+    missing without rows). The terms of a fitted model are the leaves of a
+    small tree over the rows of the path, as in getML's Relboost: each row
+    gets the weight of its leaf, and the entity the sum or mean of them.
+    Its name, such as ``mean_weights(orders: +0.4 [type == 'pickup'] -0.1
+    [type in ('economy', 'express', 'standard')])``, is written to be read:
+    :func:`~sklink.expressions.parse` does not read it back, and
+    :func:`expression_from_dict` rebuilds it from :meth:`to_dict`.
+    """
+
+    primitive: str
+    path: Path
+    terms: tuple[tuple[Aggregate, float], ...]
+
+    def __post_init__(self) -> None:
+        if self.primitive not in {"sum", "mean"}:
+            raise SchemaError("A LeafSum sums or averages: primitive 'sum' or 'mean'.")
+        if not self.terms:
+            raise SchemaError("A LeafSum needs at least one term.")
+        for term, _ in self.terms:
+            if term.primitive != "count" or term.path != self.path or term.column:
+                raise SchemaError("The terms of a LeafSum count rows of its path.")
+        terms = tuple((term, float(weight)) for term, weight in self.terms)
+        object.__setattr__(self, "terms", terms)
+
+    def columns(self, entity: str) -> frozenset[tuple[str, str]]:
+        """Return the condition columns of the terms."""
+        out: set[tuple[str, str]] = set()
+        for term, _ in self.terms:
+            out |= term.columns(entity)
+        return frozenset(out)
+
+    def tables(self, entity: str) -> frozenset[str]:
+        """Tables of the path and of the condition lookups."""
+        out: set[str] = set(self.path.tables(entity))
+        for term, _ in self.terms:
+            out |= term.tables(entity)
+        return frozenset(out)
+
+    def relationships(self) -> frozenset[str]:
+        """Relationships of the path and of the condition lookups."""
+        out: set[str] = set()
+        for term, _ in self.terms:
+            out |= term.relationships()
+        return frozenset(out)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serializable form."""
+        return {
+            "kind": "leaf_sum",
+            "primitive": self.primitive,
+            "path": self.path.to_list(),
+            "terms": [[term.to_dict(), weight] for term, weight in self.terms],
+        }
+
+    def __repr__(self) -> str:
+        return f"LeafSum({self.name!r})"
+
+
 def expression_from_dict(data: Mapping[str, Any]) -> Expression:
     """Rebuild an expression from :meth:`Expression.to_dict` output."""
     kind = data.get("kind")
@@ -487,4 +552,11 @@ def expression_from_dict(data: Mapping[str, Any]) -> Expression:
             window=None if window is None else Window(dt.timedelta(seconds=window)),
             params=tuple((k, _value_from_json(v)) for k, v in data["params"]),
         )
+    if kind == "leaf_sum":
+        terms = []
+        for term, weight in data["terms"]:
+            aggregate = expression_from_dict(term)
+            assert isinstance(aggregate, Aggregate)
+            terms.append((aggregate, float(weight)))
+        return LeafSum(data["primitive"], Path.from_list(data["path"]), tuple(terms))
     raise ValueError(f"Unknown expression kind {kind!r}.")

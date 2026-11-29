@@ -38,6 +38,7 @@ from sklink.expressions._ast import (
     Condition,
     Expression,
     Hop,
+    LeafSum,
     Path,
     SampleFeature,
     Window,
@@ -138,6 +139,14 @@ def format_expression(expression: Expression) -> str:
         for key, value in expression.params:
             text += f", {format_identifier(key)}={format_value(value)}"
         return f"{expression.primitive}({text})"
+    if isinstance(expression, LeafSum):
+        terms = []
+        for term, weight in expression.terms:
+            where = " & ".join(format_condition(c) for c in term.where) or "*"
+            sign = "+" if weight >= 0 else ""
+            terms.append(f"{sign}{format_value(weight)} [{where}]")
+        text = ".".join(_format_path(expression.path))
+        return f"{expression.primitive}_weights({text}: {' '.join(terms)})"
     raise TypeError(f"Unknown expression type {type(expression).__name__}.")
 
 

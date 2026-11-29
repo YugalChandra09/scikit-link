@@ -417,6 +417,7 @@ class BaseRelationalGradientBoosting(
         max_conditions: int = 2,
         condition_penalty: float = 2.0,
         max_search_samples: int | None = 2000,
+        leaf_weights: int = 0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -453,6 +454,7 @@ class BaseRelationalGradientBoosting(
         self.max_conditions = max_conditions
         self.condition_penalty = condition_penalty
         self.max_search_samples = max_search_samples
+        self.leaf_weights = leaf_weights
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
@@ -467,6 +469,8 @@ class BaseRelationalGradientBoosting(
         state.setdefault("condition_penalty", 0.0)
         # Models pickled before ``max_search_samples`` searched on all samples.
         state.setdefault("max_search_samples", None)
+        # Models pickled before ``leaf_weights`` existed learned without them.
+        state.setdefault("leaf_weights", 0)
         super().__setstate__(state)
 
     def __sklearn_tags__(self) -> Any:
@@ -503,6 +507,10 @@ class BaseRelationalGradientBoosting(
             raise ValueError(
                 "n_iter_no_change must be None or an integer >= 1, got "
                 f"{self.n_iter_no_change!r}."
+            )
+        if not _is_int(self.leaf_weights) or not 0 <= self.leaf_weights <= 4:
+            raise ValueError(
+                f"leaf_weights must be an integer in [0, 4], got {self.leaf_weights!r}."
             )
         if self.criterion not in ("newton", "squared_error"):
             raise ValueError(
@@ -751,7 +759,9 @@ class BaseRelationalGradientBoosting(
         # Each tree corrects the errors of the ones before it, so the pair of
         # conditions of an aggregate grows from the best first condition alone,
         # not from the best few (same accuracy, a third less fitting time).
-        params = dataclasses.replace(params, beam_width=_BEAM_WIDTH)
+        params = dataclasses.replace(
+            params, beam_width=_BEAM_WIDTH, leaf_weights=int(self.leaf_weights)
+        )
         if l2 > 0:
             # The penalized gain of a split can be negative, as when both
             # children push the same way: a split whose gain is below the
@@ -1049,6 +1059,19 @@ class RelationalGradientBoostingClassifier(
         ``record_candidates``, such a node records only those few among the
         questions with learned conditions. Lower values fit faster on large data;
         ``None`` searches on all samples.
+    leaf_weights : int, default=0
+        Depth, from 0 (none) to 4, of a small tree over the rows of each path
+        whose leaf weights are candidates, as in getML's Relboost. Each
+        boosting tree fits one such tree per path, at the first node that
+        searches the path (the root, unless ``max_features`` leaves the path
+        out there) and on a random half of the node's samples: the rows carry
+        the working response of their sample, and the sum and the mean of the
+        leaf weights of each sample's rows are then candidate questions at
+        every node, each split paying
+        ``condition_penalty`` like a learned condition. Such a question is a
+        :class:`~sklink.expressions.LeafSum`, as
+        ``mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+        ('economy', 'express', 'standard')])``.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -1190,6 +1213,7 @@ class RelationalGradientBoostingClassifier(
         max_conditions: int = 2,
         condition_penalty: float = 2.0,
         max_search_samples: int | None = 2000,
+        leaf_weights: int = 0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -1225,6 +1249,7 @@ class RelationalGradientBoostingClassifier(
         self.max_conditions = max_conditions
         self.condition_penalty = condition_penalty
         self.max_search_samples = max_search_samples
+        self.leaf_weights = leaf_weights
         self.max_bins = max_bins
         self.max_condition_bins = max_condition_bins
         self.max_categories = max_categories
@@ -1513,6 +1538,19 @@ class RelationalGradientBoostingRegressor(
         ``record_candidates``, such a node records only those few among the
         questions with learned conditions. Lower values fit faster on large data;
         ``None`` searches on all samples.
+    leaf_weights : int, default=0
+        Depth, from 0 (none) to 4, of a small tree over the rows of each path
+        whose leaf weights are candidates, as in getML's Relboost. Each
+        boosting tree fits one such tree per path, at the first node that
+        searches the path (the root, unless ``max_features`` leaves the path
+        out there) and on a random half of the node's samples: the rows carry
+        the working response of their sample, and the sum and the mean of the
+        leaf weights of each sample's rows are then candidate questions at
+        every node, each split paying
+        ``condition_penalty`` like a learned condition. Such a question is a
+        :class:`~sklink.expressions.LeafSum`, as
+        ``mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in
+        ('economy', 'express', 'standard')])``.
     max_bins : int, default=255
         Thresholds per base feature.
     max_condition_bins : int, default=32
@@ -1630,6 +1668,7 @@ class RelationalGradientBoostingRegressor(
         max_conditions: int = 2,
         condition_penalty: float = 2.0,
         max_search_samples: int | None = 2000,
+        leaf_weights: int = 0,
         max_bins: int = 255,
         max_condition_bins: int = 32,
         max_categories: int = 32,
@@ -1667,6 +1706,7 @@ class RelationalGradientBoostingRegressor(
             max_conditions=max_conditions,
             condition_penalty=condition_penalty,
             max_search_samples=max_search_samples,
+            leaf_weights=leaf_weights,
             max_bins=max_bins,
             max_condition_bins=max_condition_bins,
             max_categories=max_categories,

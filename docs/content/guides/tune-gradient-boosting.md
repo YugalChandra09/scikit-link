@@ -164,6 +164,21 @@ max_conditions=0      train 0.999  test 0.718
 max_conditions=2      train 1.000  test 0.967
 ```
 
+## Leaf weights of related rows {#leaf-weights}
+
+`leaf_weights=2` adds a Relboost-style question, as in getML: each tree fits
+a small tree of that depth over the rows each path reaches, on the
+working responses of a random half of its samples, and asks about the sum or
+the mean of the leaf weights of each sample's rows, such as
+`mean_weights(orders: +0.4 [type == 'pickup'] -0.1 [type in ('economy', 'express', 'standard')])`. One
+question then combines several filters of the same rows, where a learned
+condition holds at most two. Each split of the small tree pays
+`condition_penalty` like a learned condition. It is off by default: over
+three seeds it raised the AUC on PKDD'99 loans from 0.921 to 0.924 and on a
+synthetic ratio task from 0.936 to 0.945, left seven other synthetic tasks
+unchanged, and moved RelBench F1 driver DNF by one seed up and one down.
+Compare it with your own validation split; it fits about 10% slower.
+
 ## Newton or gradient trees {#criterion}
 
 With the default `criterion="newton"`, each tree uses the gradient and the
@@ -195,6 +210,7 @@ criterion=squared_error train 1.000  test 0.965
 | `l2_regularization` | `0.0` | 1e-8 to 10, log scale | Needs `criterion="newton"`, and the squared error loss for the regressor |
 | `condition_penalty` | `2.0` | 0 to 6 | Higher on small or noisy data |
 | `max_conditions` | `2` | 0 to 2 | |
+| `leaf_weights` | `0` | 0 or 2 | Off by default; compare it on your own validation split |
 | `max_features` | `None` | 0.3 to 1.0 | Mostly a speed setting: faster, usually a little less accurate |
 | `max_search_samples` | `2000` | 1000 to 5000, or `None` | A speed setting that only acts on nodes with more samples; `None` searches on all of them |
 

@@ -1159,3 +1159,99 @@ def test_categories_count_entities_of_weighted_samples_as_of_repeated_rows(keys)
     repeated = fit(X.iloc[repeat], y[repeat]).predict_proba(X.iloc[:2])
     np.testing.assert_allclose(weighted, repeated)
     np.testing.assert_allclose(weighted[0], weighted[1])
+
+
+def test_leaf_weights_are_questions_that_predict_as_they_were_fitted():
+    """ENS: with ``leaf_weights``, boosting trees ask about the sum or mean of
+    the leaf weights of a small tree over related rows. Predicting from the
+    database routes the training rows to the leaves they were grown in, also
+    with missing values and with categories beyond ``max_categories`` (which
+    match neither side of a split on their column), integer weights grow
+    the trees of repeated rows, the expression survives ``to_dict``,
+    pickling and ``detach``, and inspection describes it. Without the
+    parameter, no such question is asked."""
+    import pandas as pd
+
+    from sklink import rebind
+    from sklink.expressions import LeafSum, expression_from_dict
+    from sklink.inspection import describe_expressions
+
+    rng = np.random.default_rng(0)
+    n = 300
+    customer = np.repeat(np.arange(n), rng.integers(0, 15, n))
+    labels = np.array([f"c{i:02d}" for i in range(60)], dtype=object)
+    category = labels[np.minimum(rng.geometric(0.08, len(customer)) - 1, 59)]
+    category[rng.random(len(customer)) < 0.1] = None
+    amount = rng.normal(size=len(customer))
+    amount[rng.random(len(customer)) < 0.2] = np.nan
+    orders = pd.DataFrame(
+        {
+            "order_id": np.arange(len(customer)),
+            "customer_id": customer,
+            "category": category,
+            "amount": amount,
+        }
+    )
+    database = Database(
+        {"customers": pd.DataFrame({"customer_id": np.arange(n)}), "orders": orders},
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+        column_types={"orders": {"category": "categorical"}},
+    )
+    score = np.zeros(n)
+    np.add.at(
+        score,
+        customer,
+        np.isin(category, labels[:3])
+        - 0.5 * (category == None)  # noqa: E711
+        + 0.3 * np.nan_to_num(amount),
+    )
+    X = pd.DataFrame({"customer_id": np.arange(n)})
+    y = (score + rng.normal(size=n) > np.median(score)).astype(int)
+    params = {
+        "entity": "customers",
+        "key": "customer_id",
+        "random_state": 0,
+        "condition_penalty": 0.0,
+        "max_categories": 8,
+    }
+    boosting = RelationalGradientBoostingClassifier(
+        database, n_estimators=15, leaf_weights=2, **params
+    ).fit(X, y)
+    leaf_sums = [e for e in boosting.expressions_ if isinstance(e, LeafSum)]
+    assert leaf_sums
+    # The side opposite to a category is the other categories with a code.
+    assert any(c.op == "in" for e in leaf_sums for t, _ in e.terms for c in t.where)
+    leaves = boosting.apply(X)[:, :, 0]
+    for i, tree in enumerate(boosting.estimators_[:, 0]):
+        structure = tree.tree_
+        at_leaves = np.flatnonzero(structure.children_left == -1)
+        counts = np.bincount(leaves[:, i], minlength=structure.node_count)
+        np.testing.assert_array_equal(
+            counts[at_leaves], structure.n_node_samples[at_leaves]
+        )
+    weight = np.ones(n)
+    weight[:100] = 2
+    repeated = np.concatenate([np.arange(100), np.arange(n)])
+    small = {**params, "n_estimators": 5, "leaf_weights": 2}
+    np.testing.assert_allclose(
+        RelationalGradientBoostingClassifier(database, **small)
+        .fit(X, y, sample_weight=weight)
+        .predict_proba(X),
+        RelationalGradientBoostingClassifier(database, **small)
+        .fit(X.iloc[repeated], y[repeated])
+        .predict_proba(X),
+        rtol=0,
+        atol=1e-12,
+    )
+    for expression in leaf_sums:
+        assert expression_from_dict(expression.to_dict()) == expression
+        assert expression.name.startswith(("sum_weights(", "mean_weights("))
+    kinds = {d["name"]: d["kind"] for d in describe_expressions(boosting)}
+    assert {kinds[e.name] for e in leaf_sums} == {"leaf_sum"}
+    restored = rebind(pickle.loads(pickle.dumps(detach(boosting))), database)
+    np.testing.assert_array_equal(restored.predict_proba(X), boosting.predict_proba(X))
+    plain = RelationalGradientBoostingClassifier(
+        database, n_estimators=5, **params
+    ).fit(X, y)
+    assert not any(isinstance(e, LeafSum) for e in plain.expressions_)

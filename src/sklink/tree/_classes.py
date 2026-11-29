@@ -23,7 +23,8 @@ from sklink._config import get_config
 from sklink._numba import use_numba
 from sklink.database import Database
 from sklink.engine import ResolvedPopulation, Session, Visibility
-from sklink.expressions import Expression, SampleFeature
+from sklink.engine._leafsum import evaluate_groups_with_leaf_sums
+from sklink.expressions import Expression, LeafSum, SampleFeature
 from sklink.tree._builder import GrowParams, grow_tree
 from sklink.tree._criteria import CRITERIA
 from sklink.tree._data import TrainingData, build_training_data, take_rows
@@ -1212,7 +1213,11 @@ def predict_in_chunks(
             estimator, rows, database, expressions, estimator.categories_
         )
 
-    chunks = expression_chunks(validated.n_samples, len(expressions))
+    # A LeafSum is computed from the counts of its terms and of its path.
+    n_columns = sum(
+        len(e.terms) + 2 if isinstance(e, LeafSum) else 1 for e in expressions
+    )
+    chunks = expression_chunks(validated.n_samples, n_columns)
     if len(chunks) <= 1:
         return compute(values(validated))
     if (
@@ -1255,8 +1260,8 @@ def evaluate_expressions(
     visibility = getattr(estimator, "visibility_", Visibility())
     with estimator._open(database) as session:
         resolved = estimator._resolve(session, validated)
-        values, masks, cats = session.evaluate_groups(
-            [e for _, e in relational], resolved, visibility
+        values, masks, cats = evaluate_groups_with_leaf_sums(
+            session, [e for _, e in relational], resolved, visibility
         )
     index = resolved.sample_to_group
     for j, expression in relational:

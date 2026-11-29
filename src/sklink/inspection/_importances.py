@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from sklink.expressions import Aggregate, Expression, SampleFeature
+from sklink.expressions import Aggregate, Expression, LeafSum, SampleFeature
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection._common import (
     BOOSTINGS,
@@ -428,9 +428,15 @@ def _parts(expression: Expression, by: str, entity: str | None) -> list[str]:
         hops = list(expression.path.hops)
         if isinstance(expression, Aggregate):
             hops += [h for c in expression.where for h in c.lookup.hops]
+        if isinstance(expression, LeafSum):
+            hops += [
+                h for t, _ in expression.terms for c in t.where for h in c.lookup.hops
+            ]
         names = list(dict.fromkeys(h.relationship for h in hops))
         return names or [NO_RELATIONSHIP]
     if by == "primitive":
+        if isinstance(expression, LeafSum):
+            return [f"{expression.primitive}_weights"]
         return [
             expression.primitive if isinstance(expression, Aggregate) else "attribute"
         ]
@@ -457,8 +463,10 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
     expressions : list of dict
         One dictionary per entry of ``expressions_``, in order, with keys
         ``"name"`` (canonical name), ``"kind"`` (``"sample_feature"``,
-        ``"attribute"`` or ``"aggregate"``), ``"primitive"`` (``None`` unless
-        an aggregate), ``"table"`` (last table of the path; ``None`` for
+        ``"attribute"``, ``"aggregate"`` or ``"leaf_sum"``), ``"primitive"``
+        (``None`` unless an aggregate; ``"sum_weights"`` or ``"mean_weights"``
+        for a leaf sum, whose ``"conditions"`` are those of all its terms),
+        ``"table"`` (last table of the path; ``None`` for
         columns of ``X``), ``"path"`` (relationship names, in order),
         ``"column"``, ``"conditions"`` (dictionaries with ``"table"`` and
         ``"column"`` of the column the condition reads, ``"op"``, ``"value"``
@@ -517,7 +525,7 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
         else:
             entry["table"] = expression.path.last_table(entity)
             entry["path"] = [h.relationship for h in expression.path.hops]
-            entry["column"] = expression.column
+            entry["column"] = getattr(expression, "column", None)
         if isinstance(expression, Aggregate):
             entry["primitive"] = expression.primitive
             table = expression.path.last_table(entity)
@@ -533,5 +541,20 @@ def describe_expressions(estimator: Any) -> list[dict[str, Any]]:
             ]
             if expression.window is not None:
                 entry["window"] = expression.window.duration.total_seconds()
+        if isinstance(expression, LeafSum):
+            # The conditions of all its terms, each once.
+            entry["primitive"] = f"{expression.primitive}_weights"
+            table = expression.path.last_table(entity)
+            seen = dict.fromkeys(c for t, _ in expression.terms for c in t.where)
+            entry["conditions"] = [
+                {
+                    "table": c.table(table),
+                    "column": c.column,
+                    "op": c.op,
+                    "value": jsonable(c.value),
+                    "lookup": [h.relationship for h in c.lookup.hops],
+                }
+                for c in seen
+            ]
         out.append(entry)
     return out

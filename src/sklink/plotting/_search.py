@@ -60,11 +60,15 @@ def _bare(name: str) -> str:
 def _kind(name: str, definition: Mapping[str, Any] | None) -> str:
     """Whether a question filters the rows it aggregates."""
     if definition is not None:
+        if definition.get("kind") == "leaf_sum":
+            return "conditioned"
         if definition.get("kind") != "aggregate":
             return "column"
         return "conditioned" if definition.get("where") else "aggregate"
     # Candidates the tree does not use have only their canonical name.
     bare = _bare(name)
+    if bare.startswith(("sum_weights(", "mean_weights(")):
+        return "conditioned"
     if "(" not in bare:
         return "column"
     return "conditioned" if "[" in bare[bare.index("(") :] else "aggregate"

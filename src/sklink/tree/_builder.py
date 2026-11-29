@@ -517,6 +517,10 @@ class GrowParams:
     n_refine: int = 3
     refine_bins: int = 64
     record_candidates: int = 0
+    # Depth of the trees over related rows whose leaf weights are candidates
+    # (0: none; see _Builder.leaf_candidates), fitted on half of the samples.
+    leaf_weights: int = 0
+    leaf_honest: bool = True
     # Score nodes with the Numba kernels (same results; see sklink._numba).
     numba: bool = False
 
@@ -901,6 +905,8 @@ class _Builder:
     _n_conditions: dict[int, int] = field(default_factory=dict)
     _node_cost: "tuple[_Node, float] | None" = None
     _priority: np.ndarray | None = None
+    _row_trees: dict[int, Any] = field(default_factory=dict)
+    _leaf_values: dict[tuple[int, bool], np.ndarray] = field(default_factory=dict)
     _proportion_tables: dict[int, tuple[np.ndarray, np.ndarray]] = field(
         default_factory=dict
     )
@@ -1197,6 +1203,11 @@ class _Builder:
                 pool.append(refined)
             if _better(refined, best, tol):
                 best = refined
+        for candidate in self.leaf_candidates(node, stats, parent_cost, groups, tol):
+            if pool is not None:
+                pool.append(candidate)
+            if _better(candidate, best, tol):
+                best = candidate
         if pool is not None and not screened:
             # Screened questions were scored on some samples only: not recorded.
             refined_ones = set(chosen)
@@ -1210,6 +1221,114 @@ class _Builder:
         if best is None or not np.isfinite(best.gain):
             return None
         return best
+
+    def leaf_candidates(
+        self,
+        node: _Node,
+        stats: NodeStats,
+        parent_cost: float,
+        groups: dict[tuple[Any, ...], set[Any] | None],
+        tol: float,
+    ) -> list[_Candidate]:
+        """Return the sums and means of leaf weights of related rows (``_leafsum``).
+
+        A tree over the rows of each path is fitted once per tree, at the
+        first node that searches that path (the root unless ``max_features``
+        leaves the path out there), and its questions are offered at every
+        node from then on.
+        """
+        p = self.params
+        if p.leaf_weights <= 0:
+            return []
+        from sklink.tree import _leafsum
+
+        out: list[_Candidate] = []
+        samples = node.samples
+        for f, family in enumerate(self.data.families):
+            if groups and groups.get(("family", f)) is None:
+                continue
+            if f not in self._row_trees:
+                self._row_trees[f] = self._fit_row_tree(family, samples)
+            tree = self._row_trees[f]
+            if tree is None:
+                continue
+            cost = self.condition_cost(family, node) * tree.n_splits
+            if (f, False) not in self._leaf_values:
+                # A sample's value does not depend on the node: computed once
+                # for all the samples, then read at each node.
+                total = _leafsum.leaf_values(
+                    family, tree, np.arange(self.data.n_samples), False
+                )
+                self._leaf_values[f, False] = total
+                rows = family.total_rows
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    self._leaf_values[f, True] = np.where(
+                        rows > 0, total / rows, np.nan
+                    )
+            for mean in (False, True):
+                every = self._leaf_values[f, mean]
+                values = every[samples]
+                gain, threshold, missing_left = exact_split(
+                    values,
+                    stats,
+                    p.criterion,
+                    parent_cost,
+                    min_samples_leaf=p.min_samples_leaf,
+                    min_weight_leaf=p.min_weight_leaf,
+                )
+                if not np.isfinite(gain):
+                    continue
+                threshold = short_threshold(threshold, values)
+                candidate = _Candidate(
+                    gain - cost,
+                    family.path.depth,
+                    tree.n_splits,
+                    None,
+                    threshold,
+                    missing_left,
+                    functools.partial(_leafsum.leaf_expression, family, tree, mean),
+                    functools.partial(np.take, every, samples),
+                    refined=True,
+                    penalty=cost,
+                )
+                if cost > 0.0 and not candidate.gain > tol:
+                    continue
+                out.append(candidate)
+        return out
+
+    def _fit_row_tree(self, family: Family, samples: np.ndarray) -> Any:
+        """Row tree of ``family`` on the working responses of half of ``samples``.
+
+        The half is drawn per group of identical samples (repeated rows),
+        from a stream of its own, so that integer weights and repeated rows
+        give the same tree; rows weigh as much as their sample and count as
+        many rows as it stands for.
+        """
+        from sklink.tree import _leafsum
+
+        p = self.params
+        groups = self.data.sample_groups
+        ids = samples if groups is None else groups[samples]
+        if p.leaf_honest and np.unique(ids).size >= 4:
+            # Not the stream of ``screening``, whose priorities set the
+            # screened samples: a seed drawn from it goes through SeedSequence.
+            seed = _independent_stream(self.rng).integers(2**63, size=2)
+            coin = np.random.default_rng(seed).random(int(ids.max()) + 1) < 0.5
+            samples = samples[coin[ids]]
+        rows, local = _gather(family.offsets, samples)
+        if rows.size == 0:
+            return None
+        s0 = self.stats[samples, 0]
+        s1 = self.stats[samples, 1]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z = np.where(s0 > 0, s1 / s0, 0.0)
+        n_rows = np.bincount(local, minlength=len(samples)).astype(np.float64)
+        weight = (s0 / np.maximum(n_rows, 1.0))[local]
+        sizes = self.sizes[samples][local].astype(np.float64)
+        min_rows = max(20.0, float(sizes.sum()) / 100)
+        return _leafsum.fit_row_tree(
+            family, rows, z[local], weight, sizes, p.leaf_weights, min_rows
+        )
 
     def screening(self, node: _Node) -> "_Screen":
         """Return the samples a large node searches its learned conditions on.
