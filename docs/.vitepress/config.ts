@@ -334,6 +334,9 @@ function articleJsonLd(
 
 export default defineConfig({
   lang: 'en-US',
+  // Light by default; the switch in the nav still offers dark. VitePress types
+  // only list 'dark' as an initial value, but the runtime accepts 'light'.
+  appearance: { initialValue: 'light' as 'dark' },
   title: 'scikit-link',
   // The canonical copy carries the plain brand; other versions name themselves.
   titleTemplate: IN_SITEMAP ? ':title | scikit-link' : `:title | scikit-link ${VERSION}`,
@@ -395,7 +398,9 @@ export default defineConfig({
 
   themeConfig: {
     docsHome: DOCS_HOME,
-    logo: '/brand/atlas-mark.svg',
+    // Static light and dark variants: an <img> SVG follows the system theme,
+    // not the theme chosen on the site.
+    logo: { light: '/brand/atlas-mark-light.svg', dark: '/brand/atlas-mark-dark.svg' },
     siteTitle: 'scikit-link',
     nav: IS_ROOT
       ? [

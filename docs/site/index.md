@@ -30,7 +30,8 @@ pip install "scikit-link[pandas]"
 
 </div>
 </div>
-<img class="atlas-plate" :src="withBase('/brand/atlas-latente.svg')" width="560" height="378" alt="A coral thread traces one sample through two related tables to a neighborhood on the feature map.">
+<img class="atlas-plate atlas-light" :src="withBase('/brand/atlas-latente-light.svg')" width="560" height="378" alt="A coral thread traces one sample through two related tables to a neighborhood on the feature map.">
+<img class="atlas-plate atlas-dark" :src="withBase('/brand/atlas-latente-dark.svg')" width="560" height="378" alt="A coral thread traces one sample through two related tables to a neighborhood on the feature map.">
 </section>
 
 <section class="atlas-example" aria-labelledby="example-title">
