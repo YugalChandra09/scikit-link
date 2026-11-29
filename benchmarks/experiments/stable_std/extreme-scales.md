@@ -23,3 +23,19 @@ paired fit + predict slowdown above 15% per family, unchanged from the
 original protocol. Report phase timings and absolute sampled peak RSS.
 Use separate std-only transforms for ordinary and mixed extreme groups to
 describe the isolated cost. Do not select variants from these results.
+
+## First candidate and follow-up protocol
+
+The eager per-group magnitude scan at 02854fb corrected every extreme group,
+but missed the wide-family runtime criterion (+15.41% median). The historical
+and mixed results remain in [all 48 observations](extreme-eager.jsonl).
+The wide learner timing also increased despite identical training matrices.
+No cause for that timing variation was established.
+
+For a second implementation, try the usual centered reduction first. Inspect
+group scales only on a floating-point range error or a sum of squares that
+has already saturated. The motivation is to avoid a per-row magnitude array
+and a per-group maximum on ordinary inputs. Compare against the same f73b0f8
+revision on new population seeds 48781, 48782 and 48783. Reuse all four cases,
+two reversed-order repetitions, CPU affinity, numerical tolerances and the
+15% per-family runtime criterion above. Keep the earlier run in the record.

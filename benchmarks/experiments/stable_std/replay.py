@@ -17,27 +17,45 @@ def main() -> None:
     parser.add_argument("base", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--extreme-scales", action="store_true")
     args = parser.parse_args()
+    cases: list[tuple[str, str | None]] = [
+        ("classification", "zero"),
+        ("classification", "large"),
+        ("regression", "zero"),
+        ("regression", "large"),
+        ("wide", None),
+        ("history", None),
+    ]
+    seeds = (14651, 14652, 14653)
+    if args.extreme_scales:
+        cases = [(case, None) for case in ("wide", "history", "ordinary", "mixed")]
+        seeds = (37171, 37172, 37173)
     with args.output.open("x", encoding="utf-8") as stream:
-        for seed in (14651, 14652, 14653):
-            for case, origin in (
-                ("classification", "zero"),
-                ("classification", "large"),
-                ("regression", "zero"),
-                ("regression", "large"),
-                ("wide", None),
-                ("history", None),
-            ):
-                command = (
-                    [sys.executable, str(HERE / "offsets.py"), case, str(seed), origin]
-                    if origin
-                    else [
+        for seed in seeds:
+            for case, origin in cases:
+                if origin:
+                    command = [
+                        sys.executable,
+                        str(HERE / "offsets.py"),
+                        case,
+                        str(seed),
+                        origin,
+                    ]
+                elif case in {"ordinary", "mixed"}:
+                    command = [
+                        sys.executable,
+                        str(HERE / "extremes.py"),
+                        case,
+                        str(seed),
+                    ]
+                else:
+                    command = [
                         sys.executable,
                         str(HERE.parent / "aggregation" / "phases.py"),
                         case,
                         str(seed),
                     ]
-                )
                 for repeat in range(2):
                     variants = [("base", args.base), ("candidate", args.candidate)]
                     if (repeat + seed) % 2:
