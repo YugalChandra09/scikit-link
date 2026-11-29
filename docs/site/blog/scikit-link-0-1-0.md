@@ -1,7 +1,7 @@
 ---
 title: "What's new in scikit-link 0.1.0, the first release"
 description: "The first release of scikit-link: features, trees, forests, gradient boosting, clustering and anomaly detection on related tables, with the scikit-learn API."
-date: 2026-12-01
+date: 2026-11-29
 ---
 
 # scikit-link 0.1.0 is out
