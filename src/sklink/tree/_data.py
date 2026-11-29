@@ -202,6 +202,10 @@ class TrainingData:
     # Same id for samples with the same entity, cutoff and sample features,
     # as repeated rows are (None: every sample is distinct).
     sample_groups: npt.NDArray[np.int64] | None = None
+    # Per base feature, the categories that fewer than _RANK_MIN_ENTITIES
+    # training entities reach, which best_categorical_split does not order
+    # (None for a numeric feature; empty when no two samples share an entity).
+    sparse_categories: tuple[npt.NDArray[np.bool_] | None, ...] = ()
 
     @property
     def n_groups(self) -> int:
@@ -405,7 +409,77 @@ def build_training_data(
         visibility=visibility,
         weight_unit=unit,
         sample_groups=sample_groups,
+        sparse_categories=_sparse_categories(
+            resolved, validated, code_columns, base, sample_weight
+        ),
     )
+
+
+def _sparse_categories(
+    resolved: ResolvedPopulation | None,
+    validated: ValidatedX,
+    code_columns: list[np.ndarray],
+    base: list[BaseFeature],
+    sample_weight: np.ndarray | None,
+) -> tuple[npt.NDArray[np.bool_] | None, ...]:
+    """``TrainingData.sparse_categories``.
+
+    The samples of one entity at several cutoffs share its rows and, often,
+    its target, so a column with one value per entity, such as a name, would
+    otherwise give a split that sorts the entities by their target through
+    their samples and only memorizes them. Entities, not samples, as
+    categories are ranked (``_RANK_MIN_ENTITIES``): an entity counts once,
+    among the samples of positive weight, so that integer weights act as
+    repeated rows. A key that is not in the entity table is an entity too.
+    """
+    if resolved is None or not any(feature.categorical for feature in base):
+        return ()
+    entity = _sample_entity(resolved, validated)
+    if sample_weight is not None:
+        positive = np.asarray(sample_weight) > 0
+        entity = entity[positive]
+    else:
+        positive = None
+    out: list[npt.NDArray[np.bool_] | None] = []
+    for feature, code in zip(base, code_columns, strict=True):
+        if not feature.categorical:
+            out.append(None)
+            continue
+        # The missing code is the last one; codes in the low part of a pair.
+        stride = len(feature.vocabulary) + 1
+        kept = code if positive is None else code[positive]
+        pairs = np.unique(entity * stride + kept)
+        reached = np.bincount(pairs % stride, minlength=stride)[: stride - 1]
+        out.append(reached < _RANK_MIN_ENTITIES)
+    return tuple(out)
+
+
+def _sample_entity(
+    resolved: ResolvedPopulation, validated: ValidatedX
+) -> npt.NDArray[np.int64]:
+    """Entity of each sample: its row, or a number per key not in the table.
+
+    Samples without a key (a missing key) count as an entity each.
+    """
+    rows = resolved.group_row[resolved.sample_to_group]
+    entity: npt.NDArray[np.int64] = rows.astype(np.int64)
+    unknown = np.flatnonzero(entity < 0)
+    if unknown.size == 0:
+        return entity
+    parts = [
+        np.unique(key[unknown], return_inverse=True)[1].reshape(-1)
+        for key in validated.keys or []
+    ]
+    if validated.key_missing is not None:
+        missing = validated.key_missing[unknown]
+        parts.append(np.where(missing, np.arange(unknown.size), -1))
+    if parts:
+        ids = np.unique(np.stack(parts, axis=1), axis=0, return_inverse=True)[1]
+        ids = ids.reshape(-1).astype(np.int64)
+    else:
+        ids = np.arange(unknown.size, dtype=np.int64)
+    entity[unknown] = int(entity.max(initial=-1)) + 1 + ids
+    return entity
 
 
 def _families(

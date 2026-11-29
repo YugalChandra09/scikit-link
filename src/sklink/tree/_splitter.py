@@ -687,6 +687,7 @@ def best_categorical_split(
     min_weight_leaf: float,
     classification: bool,
     sizes: Array | None = None,
+    sparse: npt.NDArray[np.bool_] | None = None,
 ) -> SplitResult:
     """Best subset split of one categorical column (missing code ``n_categories``).
 
@@ -701,6 +702,8 @@ def best_categorical_split(
     Ordered by their own targets, categories of a sample or two each would
     otherwise give a split that sorts the samples by their target and only
     memorizes them, such as the merchant most of a customer's orders are at.
+    The categories that ``sparse`` marks, which too few training entities
+    reach (see ``TrainingData.sparse_categories``), go right too.
     """
     hist, counts = _histograms(
         codes.reshape(-1, 1).astype(np.int64), n_categories + 1, node
@@ -717,6 +720,11 @@ def best_categorical_split(
         # A relative margin: sizes summed in another order must not move a
         # category across the limit.
         few = (cat_n > 0) & (support < _MIN_CATEGORY_SIZE * (1 - 1e-9))
+    else:
+        few = np.zeros(n_categories, dtype=bool)
+    if sparse is not None:
+        few |= (cat_n > 0) & sparse
+    if few.any():
         rare, rare_n = cats[few].sum(axis=0), float(cat_n[few].sum())
         cat_n = np.where(few, 0.0, cat_n)
     present = np.flatnonzero(cat_n > 0)

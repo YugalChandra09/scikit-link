@@ -1020,3 +1020,142 @@ def test_numeric_lookup_columns_keep_memory_low():
         finally:
             tracemalloc.stop()
     assert peaks[1] < 1.1 * peaks[0]
+
+
+def test_a_name_per_entity_is_not_learned_from_its_samples_at_many_cutoffs():
+    """A column with one value per entity, such as a name, reaches each
+    category through one entity: with many cutoffs per entity it has enough
+    samples per category, yet ordering its categories by their targets only
+    memorizes the entities. Categories that fewer than five entities of a
+    node reach are not ordered, so the tree does not split on the name, while
+    a category shared by many entities still splits."""
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    n_entities, n_cutoffs = 60, 12
+    group = rng.integers(0, 3, n_entities)
+    customers = pd.DataFrame(
+        {
+            "customer_id": np.arange(n_entities),
+            "name": [f"customer {i}" for i in range(n_entities)],
+            "segment": np.array(["a", "b", "c"])[group],
+        }
+    )
+    orders = pd.DataFrame(
+        {
+            "order_id": np.arange(n_entities * 4),
+            "customer_id": np.repeat(np.arange(n_entities), 4),
+            "placed_at": pd.Timestamp("2024-01-01")
+            + pd.to_timedelta(rng.integers(0, 300, n_entities * 4), unit="D"),
+        }
+    )
+    database = Database(
+        {"customers": customers, "orders": orders},
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+        time_columns={"orders": "placed_at"},
+        column_types={"customers": {"name": "categorical"}},
+    )
+    entity = np.repeat(np.arange(n_entities), n_cutoffs)
+    X = pd.DataFrame(
+        {
+            "customer_id": entity,
+            "cutoff": pd.Timestamp("2024-06-01")
+            + pd.to_timedelta(np.tile(np.arange(n_cutoffs) * 7, n_entities), unit="D"),
+        }
+    )
+    # Every entity has its own random target, the same at every cutoff, plus
+    # a shift per segment.
+    y = ((rng.random(n_entities) < 0.5) | (group == 0))[entity].astype(int)
+    model = RelationalDecisionTreeClassifier(
+        database,
+        entity="customers",
+        key="customer_id",
+        time="cutoff",
+        max_lookup_depth=0,
+        random_state=0,
+    ).fit(X, y)
+    used = {model.expressions_[i].name for i in model.tree_.expression if i >= 0}
+    assert not any("name" in name for name in used)
+    assert any("segment" in name for name in used)
+
+
+def test_keys_missing_from_the_entity_table_count_as_entities_of_their_own():
+    """With ``handle_unknown_entity="empty"``, every key that is not in the
+    entity table is an entity of its own when categories count their
+    entities: a categorical column of known and unknown samples still
+    splits."""
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    customers = pd.DataFrame({"customer_id": np.arange(40)})
+    orders = pd.DataFrame(
+        {
+            "order_id": np.arange(120),
+            "customer_id": np.repeat(np.arange(40), 3),
+            "amount": rng.random(120),
+        }
+    )
+    database = Database(
+        {"customers": customers, "orders": orders},
+        primary_keys={"customers": "customer_id", "orders": "order_id"},
+        relationships=[("orders.customer_id", "customers.customer_id")],
+    )
+    color = np.array(["x", "y", "z"])[rng.integers(0, 3, 120)]
+    X = pd.DataFrame(
+        {
+            "customer_id": np.concatenate(
+                [rng.integers(0, 40, 60), 1000 + np.arange(60)]
+            ),
+            "color": pd.Categorical(color),
+        }
+    )
+    y = (color == "x").astype(int)
+    model = RelationalDecisionTreeClassifier(
+        database,
+        entity="customers",
+        key="customer_id",
+        handle_unknown_entity="empty",
+        random_state=0,
+    ).fit(X, y)
+    assert model.score(X, y) == 1.0
+
+
+@pytest.mark.parametrize("keys", [(70, 71), (1000, 1001)], ids=["known", "unknown"])
+def test_categories_count_entities_of_weighted_samples_as_of_repeated_rows(keys):
+    """A sample of weight 20 is one entity, as its row repeated 20 times is,
+    whether its key is in the entity table or not: the two categories of one
+    such sample each are not ordered either way."""
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    database = Database(
+        {"customers": pd.DataFrame({"customer_id": np.arange(100)})},
+        primary_keys={"customers": "customer_id"},
+    )
+    n = 60
+    key = np.arange(n)
+    key[0], key[1] = keys
+    color = np.array(["a", "b"], dtype=object)[rng.integers(0, 2, n)]
+    color[0], color[1] = "q", "r"
+    y = (rng.random(n) < 0.5).astype(int)
+    y[0], y[1] = 1, 0
+    X = pd.DataFrame({"customer_id": key, "color": pd.Categorical(color)})
+    weight = np.ones(n)
+    weight[:2] = 20
+    repeat = np.concatenate([np.repeat([0, 1], 20), np.arange(2, n)])
+
+    def fit(X, y, sample_weight=None):
+        return RelationalDecisionTreeClassifier(
+            database,
+            entity="customers",
+            key="customer_id",
+            handle_unknown_entity="empty",
+            max_depth=1,
+            random_state=0,
+        ).fit(X, y, sample_weight=sample_weight)
+
+    weighted = fit(X, y, weight).predict_proba(X.iloc[:2])
+    repeated = fit(X.iloc[repeat], y[repeat]).predict_proba(X.iloc[:2])
+    np.testing.assert_allclose(weighted, repeated)
+    np.testing.assert_allclose(weighted[0], weighted[1])

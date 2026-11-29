@@ -291,8 +291,10 @@ column of identifiers cannot sort the samples by their own target. A forest
 ranks them again in each tree, on its bootstrap sample, and gradient boosting
 at each iteration, on the residuals. A categorical feature such as
 `mode(orders.merchant)` splits on a set of categories ordered by mean target;
-categories that fewer than 10 samples of the node have are not ordered and go
-right.
+categories that fewer than 10 samples of the node have, or that fewer than 5
+training entities reach, are not ordered and go right, so a column with one
+value per entity, such as a name, does not memorize the entities through their
+samples at many cutoffs.
 
 Only aggregates that can be computed from running sums, such as `count`,
 `sum`, `mean`, `exists` and `proportion`, carry learned conditions. Other

@@ -1383,6 +1383,7 @@ class _Builder:
                 min_weight_leaf=p.min_weight_leaf,
                 classification=p.classification,
                 sizes=self.sizes[samples],
+                sparse=(data.sparse_categories[j] if data.sparse_categories else None),
             )
             if not np.isfinite(result.gain):
                 continue
