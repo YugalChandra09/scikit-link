@@ -109,11 +109,28 @@ FREE_TEXT: dict[str, dict[str, tuple[str, ...]]] = {
     "rel-hm": {"article": ("detail_desc",)},
 }
 
+# Names of the entity itself are left out for every method too: they are not
+# attributes but other spellings of its primary key, and as categories they
+# let a model memorize individual drivers (driverRef alone took 30 to 46 % of
+# the gradient boosting importance on rel-f1, measured on val, not test).
+NAMES: dict[str, dict[str, tuple[str, ...]]] = {
+    "rel-f1": {"drivers": ("driverRef", "code", "forename", "surname")},
+}
+
+
+def _left_out(dataset: str) -> dict[str, tuple[str, ...]]:
+    """Columns left out of a dataset: :data:`FREE_TEXT` plus :data:`NAMES`."""
+    tables = FREE_TEXT.get(dataset, {}).keys() | NAMES.get(dataset, {}).keys()
+    return {
+        t: FREE_TEXT.get(dataset, {}).get(t, ()) + NAMES.get(dataset, {}).get(t, ())
+        for t in sorted(tables)
+    }
+
 
 def _write_db(loaded: Any, dataset: str, cache_dir: Path) -> Any:
     """Write a RelBench 3 database as Parquet files ready for the harness.
 
-    The files hold what ``loaded.get_db()`` gives minus :data:`FREE_TEXT`:
+    The files hold what ``loaded.get_db()`` gives minus :func:`_left_out`:
     rows up to the test timestamp (inclusive, as RelBench's ``upto``) and
     foreign keys to rows removed by that cut set to null (as RelBench's
     ``validate_and_correct_db``). DuckDB streams them from the hosted files,
@@ -128,7 +145,7 @@ def _write_db(loaded: Any, dataset: str, cache_dir: Path) -> Any:
     import duckdb
     import pyarrow.parquet as pq
 
-    dropped = FREE_TEXT.get(dataset, {})
+    dropped = _left_out(dataset)
     test = loaded.test_timestamp
     specs = loaded.manifest.tables
     stats = {name: (loaded.db_dir / f"{name}.parquet").stat() for name in sorted(specs)}
@@ -254,7 +271,7 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
     primary_keys: dict[str, str | None] = {}
     relationships: list[tuple[str, str, str, str]] = []
     time_columns: dict[str, str] = {}
-    dropped = FREE_TEXT.get(dataset, {})
+    dropped = _left_out(dataset)
     for name, table in db.table_dict.items():
         if getattr(table, "path", None) is not None:
             paths[name] = table.path  # Prepared by _write_db, text already out.
@@ -288,14 +305,20 @@ def _load(dataset: str, task_name: str, options: LoadOptions) -> TaskData:
             "the sample's cutoff (sklink's rule), for every method.",
             *(
                 [
-                    "RelBench: free-text columns left out for every method: "
+                    f"RelBench: {kind} left out for every method: "
                     + ", ".join(
-                        f"{t}.{c}" for t, cols in sorted(dropped.items()) for c in cols
+                        f"{t}.{c}" for t, cols in sorted(left.items()) for c in cols
                     )
                     + "."
+                    for kind, left in (
+                        ("free-text columns", FREE_TEXT.get(dataset, {})),
+                        (
+                            "names of the entity (spellings of its key)",
+                            NAMES.get(dataset, {}),
+                        ),
+                    )
+                    if left
                 ]
-                if dropped
-                else []
             ),
         ],
     )
