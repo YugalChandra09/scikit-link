@@ -225,6 +225,9 @@ npm --prefix docs run docs:build:all
 - The handoff or PR states the problem, the resulting behavior, the exact checks
   run with their outcomes, checks not run, and remaining risks. Never claim an
   unrun check passed. List each unit test added with its justification code.
+- Fill the AI assistance section of the pull request template: name the tool and
+  the parts it produced. The human contributor reviews the change and ticks the
+  review boxes; an agent never ticks them.
 - Stage only intended paths and inspect the staged diff. Do not revert unrelated
   work, bypass hooks, force-push, publish or deploy without explicit authorization.
 - Never commit credentials, local agent settings, logs or temporary artifacts.
