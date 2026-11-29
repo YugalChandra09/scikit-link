@@ -2,6 +2,12 @@ name: Bug report
 description: Something does not work as documented
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: >
+        Thanks for reporting. Please search the open issues first. The
+        [troubleshooting page](https://scikit-link.rodrigo-arenas.com/stable/getting-started/troubleshooting)
+        covers the most common errors.
   - type: textarea
     id: what-happened
     attributes:
@@ -15,7 +21,7 @@ body:
       label: Minimal reproducible example
       description: >
         Self-contained code that shows the problem, preferably on a synthetic
-        database. Do not paste private data.
+        database from `sklink.datasets`. Do not paste private data.
       render: python
     validations:
       required: true
@@ -32,3 +38,22 @@ body:
       render: text
     validations:
       required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI assistance
+      description: Did an AI tool help write this report or the example?
+      options:
+        - "No"
+        - Yes, the text of the report
+        - Yes, the example code
+        - Yes, both
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran the example myself and it shows the problem with the versions above
+          required: true

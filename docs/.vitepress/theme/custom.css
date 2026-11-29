@@ -277,3 +277,9 @@ html.has-version-banner {
   letter-spacing: .08em;
   text-transform: uppercase;
 }
+
+/* Animated demo on the landing page and the docs home, one file per theme. */
+.sl-demo { display: block; width: 100%; height: auto; margin: 1.5rem 0; border: 1px solid var(--vp-c-divider); border-radius: 6px; }
+html:not(.dark) .sl-demo-dark, html.dark .sl-demo-light { display: none; }
+.atlas-demo { padding-bottom: 2.3rem; }
+.atlas-demo .sl-demo { margin: 0; }
