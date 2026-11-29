@@ -574,3 +574,39 @@ def test_sample_std_is_invariant_to_a_representable_offset():
             db, entity="owners", key=0, primitives=["std"], conditional=False
         )
         np.testing.assert_allclose(feature.fit_transform(X)[:, 0], expected, rtol=1e-14)
+
+
+def test_sample_std_with_mixed_float64_scales():
+    from statistics import stdev
+
+    largest = float(np.finfo(np.float64).max)
+    smallest = float(np.nextafter(0.0, 1.0))
+    histories = [
+        [-1e308, 1e308],
+        [-1e155, 1e155],
+        [-1e-200, 1e-200],
+        [0.0, smallest],
+        [1e308, np.nextafter(1e308, 0.0)],
+        [1e16, 1e16 + 2.0],
+        [1e308, 1e308],
+        [-largest, largest],
+        [1e-200],
+        [],
+    ]
+    values = np.array([x for history in histories for x in history])
+    owners = np.repeat(np.arange(len(histories)), [len(h) for h in histories])
+    db = Database(
+        {
+            "owners": {"id": np.arange(len(histories))},
+            "events": {"id": np.arange(len(values)), "owner": owners, "value": values},
+        },
+        primary_keys={"owners": "id", "events": "id"},
+        relationships=[("events.owner", "owners.id")],
+    )
+    feature = RelationalFeaturizer(
+        db, entity="owners", key=0, primitives=["std"], conditional=False
+    )
+    query = np.array([*range(len(histories)), 0])
+    actual = feature.fit_transform(query[:, None])[:, 0]
+    expected = [stdev(map(float, h)) for h in histories[:7]] + [np.inf, np.nan, np.nan]
+    np.testing.assert_allclose(actual, np.asarray(expected)[query], rtol=1e-14, atol=0)

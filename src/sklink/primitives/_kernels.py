@@ -134,8 +134,25 @@ def _std(
     count = _counts(group, n)
     # Work in local coordinates so summing a large common offset cannot
     # erase small, representable differences within the group.
-    starts, _ = _segments(group, n)
+    starts, occupied = _segments(group, n)
     lengths = np.diff(np.append(starts, group.size))
+    # In this range binary64 has room both to square a one-ulp difference
+    # and to accumulate squared differences over an intp-sized group.
+    magnitudes = np.maximum.reduceat(np.abs(values), starts)
+    extreme = (lengths > 1) & (
+        (magnitudes > 2.0**400) | ((magnitudes > 0) & (magnitudes < 2.0**-400))
+    )
+    scaled_groups = occupied[extreme]
+    exponents = np.frexp(magnitudes[extreme])[1]
+    if scaled_groups.size:
+        selected = np.repeat(extreme, lengths)
+        values = values.copy()
+        # A power of two preserves adjacent large readings. Tiny readings
+        # beside huge ones may round to zero relative to the group scale.
+        with np.errstate(under="ignore"):
+            values[selected] = np.ldexp(
+                values[selected], -np.repeat(exponents, lengths[extreme])
+            )
     centered = np.repeat(values[starts], lengths)
     np.subtract(values, centered, out=centered)
     mean = np.bincount(group, weights=centered, minlength=n).astype(
@@ -148,6 +165,10 @@ def _std(
     missing = count < 2
     out = np.full(n, np.nan)
     out[~missing] = np.sqrt(squares[~missing] / (count[~missing] - 1))
+    if scaled_groups.size:
+        # The result itself may be subnormal or exceed the float64 range.
+        with np.errstate(over="ignore", under="ignore"):
+            out[scaled_groups] = np.ldexp(out[scaled_groups], exponents)
     return out, missing
 
 
