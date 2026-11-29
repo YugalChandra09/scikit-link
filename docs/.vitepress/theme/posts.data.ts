@@ -8,6 +8,8 @@ export interface Post {
   description: string
   date: string
   url: string
+  // File name of the post, the key of its thumbnail in blogThumbs.ts.
+  slug: string
 }
 
 declare const data: Post[]
@@ -24,6 +26,7 @@ export default createContentLoader('blog/*.md', {
         description: page.frontmatter.description ?? '',
         date: new Date(page.frontmatter.date).toISOString().slice(0, 10),
         url: page.url,
+        slug: page.url.replace(/\/$/, '').split('/').pop()!.replace(/\.html$/, ''),
       }))
       .sort((a, b) => b.date.localeCompare(a.date))
   },
