@@ -32,6 +32,12 @@ what the featurizer chooses for a semantic type; `last` and `trend` apply only
 in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
+The built-in `std` returns the sample standard deviation of the visible,
+nonmissing values, in the original measurement units. With fewer than two
+values it returns a missing result. It measures spread relative to a local
+reading, so a large shared offset can coexist with small variations. The
+variations must still be representable in the input values.
+
 ## Write a kernel
 
 A kernel gets the rows that matched the expression's path, visibility rules
