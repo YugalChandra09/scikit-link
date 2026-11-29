@@ -14,6 +14,7 @@ from sklearn.base import (
 from sklearn.cluster import KMeans
 from sklearn.utils.validation import check_is_fitted
 
+from sklink._base import VersionedStateMixin
 from sklink.cluster._common import (
     check_sample_weight,
     featurize,
@@ -49,6 +50,7 @@ class RelationalKMeans(
     ClassNamePrefixFeaturesOutMixin,  # type: ignore[misc]
     ClusterMixin,  # type: ignore[misc]
     TransformerMixin,  # type: ignore[misc]
+    VersionedStateMixin,
     BaseEstimator,  # type: ignore[misc]
 ):
     """K-means clustering of the entities of a multi-table database.

@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 
 from sklink._config import get_config
+from sklink._metadata import __version__
 from sklink.database import Database, Schema, TableSchema
 from sklink.database._columns import RawColumn
 from sklink.engine import (
@@ -24,6 +25,7 @@ from sklink.engine import (
     get_backend,
 )
 from sklink.exceptions import (
+    InconsistentVersionWarning,
     LeakageWarning,
     SchemaError,
     SklinkWarning,
@@ -47,7 +49,7 @@ from sklink.primitives import get_primitive
 from sklink.utils._dates import to_nanoseconds
 from sklink.utils.validation import ValidatedX, check_database, check_relational_X
 
-__all__ = ["RelationalMixin", "encode_labels", "lookup_keywords"]
+__all__ = ["RelationalMixin", "VersionedStateMixin", "encode_labels", "lookup_keywords"]
 
 
 def lookup_keywords(lookup: Path) -> dict[str, Any]:
@@ -108,7 +110,33 @@ def _sample_kind(raw: RawColumn) -> str:
     return "categorical"
 
 
-class RelationalMixin:
+class VersionedStateMixin:
+    """Keep the version of scikit-link in the pickled state of an estimator.
+
+    scikit-learn stamps its version only on its own estimators, so a model of
+    this package saved by one version would load silently in another. Goes
+    left of ``BaseEstimator``. A state without the version loads silently.
+    """
+
+    def __getstate__(self) -> dict[str, Any]:
+        state: dict[str, Any] = super().__getstate__()  # type: ignore[assignment]
+        return {**state, "_sklink_version": __version__}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        saved = state.pop("_sklink_version", None)
+        if saved is not None and saved != __version__:
+            _warn(
+                InconsistentVersionWarning(
+                    estimator_name=type(self).__name__,
+                    current_version=__version__,
+                    original_version=saved,
+                ),
+                InconsistentVersionWarning,
+            )
+        super().__setstate__(state)  # type: ignore[misc]
+
+
+class RelationalMixin(VersionedStateMixin):
     """Helpers for estimators whose ``X`` is a population table.
 
     Subclasses define the parameters ``database``, ``entity``, ``key``,

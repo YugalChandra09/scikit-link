@@ -19,6 +19,7 @@ from sklearn.utils.metadata_routing import (
 from sklearn.utils.metaestimators import available_if
 from sklearn.utils.validation import check_is_fitted
 
+from sklink._base import VersionedStateMixin
 from sklink.database import Database, DetachedDatabase, Schema, TableSchema
 from sklink.database._columns import read_table
 from sklink.engine import Population, ResolvedPopulation, Visibility, get_backend
@@ -60,7 +61,11 @@ def _if_delegates[F: Callable[..., Any]](method: str) -> Callable[[F], F]:
     return cast("Callable[[F], F]", available_if(_delegates(method)))
 
 
-class TransformedTablesEstimator(MetaEstimatorMixin, BaseEstimator):  # type: ignore[misc]
+class TransformedTablesEstimator(
+    MetaEstimatorMixin,  # type: ignore[misc]
+    VersionedStateMixin,
+    BaseEstimator,  # type: ignore[misc]
+):
     """Fit scikit-learn transformers on tables of the database, then an estimator.
 
     Each transformer replaces the columns of one table of the ``database`` of

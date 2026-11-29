@@ -12,6 +12,7 @@ import warnings
 __all__ = [
     "BackendError",
     "DetachedDatabaseError",
+    "InconsistentVersionWarning",
     "IntegrityError",
     "LeakageWarning",
     "PerformanceWarning",
@@ -63,10 +64,49 @@ class PerformanceWarning(SklinkWarning):
     """An operation is likely to be slow or memory hungry."""
 
 
+class InconsistentVersionWarning(SklinkWarning):
+    """A model saved with another version of scikit-link was loaded.
+
+    Fitted estimators keep the version of scikit-link that saved them. Loading
+    one with another version may fail or give other results, as with
+    scikit-learn's own estimators: refit the model, or load it with the
+    version that saved it.
+
+    Parameters
+    ----------
+    estimator_name : str
+        Class name of the estimator.
+    current_version : str
+        Version of scikit-link that loads the estimator.
+    original_version : str
+        Version of scikit-link that saved it.
+    """
+
+    def __init__(
+        self, *, estimator_name: str, current_version: str, original_version: str
+    ) -> None:
+        self.estimator_name = estimator_name
+        self.current_version = current_version
+        self.original_version = original_version
+
+    def __str__(self) -> str:
+        """Return the message, the same for every estimator of a saved model.
+
+        A forest and its trees then warn with one text, which the default
+        warning filter shows once.
+        """
+        return (
+            f"Loading a model saved with scikit-link {self.original_version} "
+            f"with scikit-link {self.current_version}. It may fail or give "
+            "other results: refit the model, or load it with the version "
+            "that saved it."
+        )
+
+
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 
-def _warn(message: str, category: type[Warning]) -> None:
+def _warn(message: str | Warning, category: type[Warning]) -> None:
     """Emit a warning attributed to the first caller outside scikit-link.
 
     A fixed ``stacklevel`` points at the right frame only from one call depth;

@@ -16,6 +16,7 @@ A new estimator is added to ``RELATIONAL_ESTIMATORS``.
 """
 
 import importlib.util
+import pickle
 
 import numpy as np
 import pytest
@@ -23,6 +24,7 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
 
+import sklink
 from sklink import Database
 from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.compose import TransformedTablesEstimator
@@ -34,7 +36,7 @@ from sklink.ensemble import (
     RelationalRandomForestClassifier,
     RelationalRandomForestRegressor,
 )
-from sklink.exceptions import UnknownEntityError
+from sklink.exceptions import InconsistentVersionWarning, UnknownEntityError
 from sklink.expressions import Aggregate, enumerate_paths
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.tree import (
@@ -48,6 +50,7 @@ from sklink.utils._testing import (  # noqa: PLC2701
     public_estimators,
 )
 from sklink.utils.estimator_checks import (
+    _setup,  # noqa: PLC2701
     check_relational_estimator,
     parametrize_with_relational_checks,
     relational_checks,
@@ -158,6 +161,40 @@ def test_every_public_estimator_is_registered():
     registered = {type(e) for e in RELATIONAL_ESTIMATORS}
     missing = sorted(c.__name__ for c in set(public_estimators()) - registered)
     assert not missing, f"Add to RELATIONAL_ESTIMATORS: {missing}"
+
+
+@pytest.mark.parametrize(
+    "estimator",
+    list({type(e): e for e in RELATIONAL_ESTIMATORS}.values()),
+    ids=lambda e: type(e).__name__,
+)
+def test_saved_estimators_carry_the_version_that_saved_them(estimator, monkeypatch):
+    """A model loaded by another version of the package says so, once.
+
+    scikit-learn stamps its version on its own estimators only, so each
+    estimator of this package keeps the package version in its pickled state.
+    """
+    fitted = _setup(estimator).fitted()
+    state = fitted.__getstate__()
+    assert state["_sklink_version"] == sklink.__version__
+    saved = pickle.dumps(sklink.detach(fitted))
+    # Warnings are errors in this suite: the same version loads silently.
+    loaded = pickle.loads(saved)
+    assert "_sklink_version" not in vars(loaded)
+    # A state without the version, as before it was kept, loads silently too.
+    del state["_sklink_version"]
+    type(fitted).__new__(type(fitted)).__setstate__(state)
+
+    monkeypatch.setattr("sklink._base.__version__", "0.0.0")
+    with pytest.warns(InconsistentVersionWarning) as caught:
+        pickle.loads(saved)
+    # A forest and its trees warn with the same text, shown once by default.
+    assert len({str(w.message) for w in caught}) == 1
+    warning = caught[0].message
+    assert warning.original_version == sklink.__version__
+    assert warning.current_version == "0.0.0"
+    assert sklink.__version__ in str(warning)
+    assert caught[0].filename == __file__
 
 
 # --------------------------------------------------------- broken estimators

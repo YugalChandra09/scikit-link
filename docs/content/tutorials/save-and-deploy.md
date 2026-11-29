@@ -71,6 +71,23 @@ True
 Extra tables and columns are allowed. Rebinding the original database
 reproduces the original predictions, as the final `True` shows.
 
+A `Database` infers the type of each column from its values, so the same
+column can get another type from other rows: a column of labels read as
+`categorical` during training can be read as `text` from one day of rows in
+which every label is different. `rebind` then raises a `SchemaError` that
+names the declaration to add, such as
+`column_types={"orders": {"type": "categorical"}}`. Declaring the types of
+such columns in the training and in the prediction database avoids the
+difference.
+
+## Load with the same version
+
+A saved model keeps the version of scikit-link that saved it. Loading it with
+another version emits an `InconsistentVersionWarning`, as scikit-learn does
+for its own estimators: the model may fail or give other results. Record
+`sklink.__version__` with the artifact, install that version where the model
+is loaded, and refit the model when you upgrade.
+
 ## Score fresh data
 
 When new data arrives, build a database with the current tables and put the

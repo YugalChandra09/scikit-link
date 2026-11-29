@@ -9,6 +9,7 @@ from sklearn.base import BaseEstimator, OutlierMixin
 from sklearn.ensemble import IsolationForest
 from sklearn.utils.validation import check_is_fitted
 
+from sklink._base import VersionedStateMixin
 from sklink.cluster._common import (
     check_sample_weight,
     featurize,
@@ -38,7 +39,7 @@ _FEATURIZER_PARAMS = (
 )
 
 
-class RelationalIsolationForest(OutlierMixin, BaseEstimator):  # type: ignore[misc]
+class RelationalIsolationForest(OutlierMixin, VersionedStateMixin, BaseEstimator):  # type: ignore[misc]
     """Isolation forest that finds unusual entities from their related rows.
 
     Each sample (a row of ``X``) is described by the relational features of
