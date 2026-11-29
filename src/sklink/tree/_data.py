@@ -531,9 +531,7 @@ def _families(
         ]
         if not usable and not lookups:
             continue
-        block = session.child_block(
-            path, [c.name for c in usable], resolved, visibility
-        )
+        block = session.child_block(path, [], resolved, visibility)
         row_sample, block_rows = _expand_rows(block.offsets, resolved.sample_to_group)
         total_rows = np.bincount(row_sample, minlength=resolved.n_samples).astype(
             np.float64
@@ -541,11 +539,16 @@ def _families(
         cond: list[CondColumn] = []
         aggs: list[AggColumn] = []
         for lookup, columns in [(Path(), usable), *lookups]:
-            if lookup.hops:
-                block = session.child_block(
-                    path, [c.name for c in columns], resolved, visibility, lookup=lookup
-                )
             for column in columns:
+                # One column at a time: a block of every column of a large
+                # relationship would hold them all in float64 at once.
+                block = session.child_block(
+                    path,
+                    [column.name],
+                    resolved,
+                    visibility,
+                    **lookup_keywords(lookup),
+                )
                 values = block.columns[column.name]
                 missing = block.masks[column.name]
                 if column.semantic_type in {"categorical", "boolean"}:
