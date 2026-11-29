@@ -160,9 +160,15 @@ class NumpySession:
                 counts = offsets[rows + 1] - starts
                 total = int(counts.sum())
                 groups = np.repeat(groups, counts)
-                first = np.repeat(np.cumsum(counts) - counts, counts)
-                within = np.arange(total, dtype=np.int64) - first
-                rows = order[np.repeat(starts, counts) + within]
+                # Translate each output position to its position in the CSR
+                # order. Compute the displacement once per parent; repeating
+                # starts and within-parent offsets separately costs O(total)
+                # extra integers at each hop.
+                displacement = starts - (np.cumsum(counts) - counts)
+                positions = np.repeat(displacement, counts)
+                positions += np.arange(total, dtype=np.int64)
+                rows = order[positions]
+                del positions
             else:
                 parents = self.db._parent_index(hop.relationship)[rows]
                 parents = parents.astype(np.int64, copy=False)
