@@ -309,7 +309,7 @@ def build_training_data(
     base_expressions: list[Expression] = [
         SampleFeature(n) for n in validated.feature_names
     ]
-    columns = [sample_matrix[:, j] for j in range(sample_matrix.shape[1])]
+    related_columns: list[np.ndarray] = []
     categorical = list(sample_categorical)
     vocabularies = [
         estimator._sample_categories.get(n, np.empty(0, dtype=object))
@@ -359,7 +359,7 @@ def build_training_data(
                 vocabularies.append(np.empty(0))
                 categorical.append(False)
             base_expressions.append(expression)
-            columns.append(column)
+            related_columns.append(column)
         if max_conditions > 0:
             families = _families(
                 estimator,
@@ -378,7 +378,11 @@ def build_training_data(
             )
     n = validated.n_samples
     n_base = len(base_expressions)
-    value_matrix = np.column_stack(columns) if columns else np.empty((n, 0))
+    value_matrix = (
+        np.column_stack((sample_matrix, *related_columns))
+        if related_columns
+        else sample_matrix
+    )
     code_columns: list[np.ndarray] = []
     missing_codes = np.empty(n_base, dtype=np.int64)
     base: list[BaseFeature] = []
