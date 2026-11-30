@@ -80,7 +80,7 @@ def load(
             groups = days.get_indexer(hourly.dteday)
             X = pd.DataFrame(
                 {
-                    "weekday": days.dayofweek,
+                    "weekday": days.day_of_week,
                     "month": days.month,
                     "cutoff": days + pd.Timedelta(hours=12),
                 }

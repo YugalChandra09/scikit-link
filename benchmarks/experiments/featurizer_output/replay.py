@@ -14,8 +14,8 @@ def main() -> None:
     for name in ("baseline", "candidate", "cache", "out"):
         p.add_argument("--" + name, required=True, type=Path)
     args = p.parse_args()
-    runner = Path(__file__).with_name("observe.py").resolve()
     roots = (args.baseline.resolve(), args.candidate.resolve())
+    runner = roots[1] / "benchmarks/experiments/featurizer_output/observe.py"
     env = {
         **os.environ,
         "OPENBLAS_NUM_THREADS": "1",
