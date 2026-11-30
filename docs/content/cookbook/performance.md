@@ -145,6 +145,15 @@ print(predictions.shape)
 (300,)
 ```
 
+When you predict repeatedly on the same entities and cutoffs, the default
+expression cache can reuse both the rows reached by a relationship and
+the values aggregated from them. Each call still validates the current
+population table and traverses the fitted trees. Values are keyed by
+database fingerprint and visibility, so a model rebound to a different
+snapshot evaluates that snapshot's history. To measure the cost of the
+joins and aggregations on your own workload, compare the same batch with
+the default cache and with `cache_bytes=0` after warming the tree backend.
+
 For `RelationalRandomForestClassifier.predict_proba` and
 `RelationalRandomForestRegressor.predict`, each tree contributes to a running
 total in fitted order. The temporary storage for averaging depends on rows

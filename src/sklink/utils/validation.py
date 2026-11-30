@@ -133,12 +133,12 @@ def _read_columns(X: Any) -> tuple[list[str] | None, list[RawColumn], int]:
     if _is_frame(X):
         import narwhals as nw
 
-        from sklink.database._columns import _frame_column
+        from sklink.database._columns import _read_frame
 
         frame = nw.from_native(X, eager_only=True)
-        names = frame.columns
-        columns = [_frame_column(nw, c, frame.get_column(c)) for c in names]
-        return [str(c) for c in names], columns, int(frame.shape[0])
+        names = [str(c) for c in frame.columns]
+        columns = _read_frame(X, "X")
+        return names, list(columns.values()), int(frame.shape[0])
     array = np.asarray(X)
     if array.ndim == 0:
         raise ValueError(
