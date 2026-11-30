@@ -190,6 +190,36 @@ def test_featurizer_matches_oracle_with_composite_keys(oracle, expected):
     )
 
 
+def test_entropy_with_dense_and_sparse_occupancy():
+    """Adding empty groups preserves entropy, including ties and missing histories."""
+    labels = ["a", "b", "c", None] * 12 + ["b"] * 12 + [None] * 6
+    db = Database(
+        {
+            "owners": {"id": np.arange(80)},
+            "events": {
+                "id": np.arange(len(labels)),
+                "owner": np.repeat([0, 1, 2], [48, 12, 6]),
+                "label": np.asarray(labels, dtype=object),
+            },
+        },
+        primary_keys={"owners": "id", "events": "id"},
+        relationships=[("events.owner", "owners.id")],
+    )
+    model = RelationalFeaturizer(
+        db,
+        entity="owners",
+        key=0,
+        primitives=["entropy"],
+        include=["entropy(events.label)"],
+    ).fit(np.arange(4)[:, None])
+    expected = [np.log(3), 0, np.nan, np.nan]
+    dense = model.transform(np.arange(4)[:, None])[:, 0]
+    sparse = model.transform(np.arange(80)[:, None])[:, 0]
+    np.testing.assert_allclose(dense, expected, rtol=1e-15)
+    np.testing.assert_array_equal(dense, sparse[:4])
+    assert np.isnan(sparse[4:]).all()
+
+
 ENGINE_EXPRESSIONS = [
     "median(orders.amount)",
     "median(orders.order_items.quantity)",

@@ -339,12 +339,23 @@ def _entropy(
     missing = np.ones(n, dtype=bool)
     if group.size == 0:
         return out, missing
-    g, v = _sorted_by_group_value(group, values)
-    new = np.ones(g.size, dtype=bool)
-    new[1:] = (g[1:] != g[:-1]) | (v[1:] != v[:-1])
-    starts = np.flatnonzero(new)
-    run_g = g[starts]
-    run_n = np.diff(np.append(starts, g.size)).astype(np.float64)
+    width = int(values.max()) + 1
+    if n * width <= group.size:
+        # Only occupied slots contribute. Reading them in ascending order
+        # preserves the group/code summation order of the sorted runs.
+        slots = values.astype(np.intp)
+        slots += group * width
+        counts = np.bincount(slots, minlength=n * width)
+        occupied = np.flatnonzero(counts)
+        run_g = occupied // width
+        run_n = counts[occupied].astype(np.float64)
+    else:
+        g, v = _sorted_by_group_value(group, values)
+        new = np.ones(g.size, dtype=bool)
+        new[1:] = (g[1:] != g[:-1]) | (v[1:] != v[:-1])
+        starts = np.flatnonzero(new)
+        run_g = g[starts]
+        run_n = np.diff(np.append(starts, g.size)).astype(np.float64)
     total = np.bincount(run_g, weights=run_n, minlength=n)
     p = run_n / total[run_g]
     ent = np.bincount(run_g, weights=-p * np.log(p), minlength=n)
