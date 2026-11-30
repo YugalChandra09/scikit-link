@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 from sklearn.base import clone
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.tree import DecisionTreeRegressor
 
 from sklink import Database, config_context
@@ -16,7 +16,9 @@ from sklink.exceptions import SchemaError
 from sklink.feature_extraction import RelationalFeaturizer
 
 
-def fitted(*, large: bool, truncate: bool, polars: bool):
+def fitted(
+    *, large: bool, truncate: bool, polars: bool
+) -> tuple[Pipeline, pd.DataFrame | pl.DataFrame]:
     """Fit a pipeline with nullable composite foreign keys and simultaneous events."""
     base = 2**53 if large else 0
     parent = np.array([base + 1, base + 2, base + 3])
