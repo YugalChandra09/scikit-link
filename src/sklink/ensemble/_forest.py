@@ -26,7 +26,6 @@ from sklearn.utils.validation import check_is_fitted
 
 from sklink._base import RelationalMixin
 from sklink._compat import CallbackSupportMixin, with_callbacks
-from sklink._config import config_context, get_config
 from sklink.database import Database
 from sklink.exceptions import _warn
 from sklink.expressions import Expression
@@ -271,6 +270,7 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         unit_stats, labels, offset = make_stats(y_checked[rows])
         rng = check_random_state(self.random_state)
         seeds = rng.randint(_MAX_INT, size=self.n_estimators)
+        jobs = []
         # The rows drawn for each tree are a function of its seed: they are
         # drawn again when asked for (see estimators_samples_), so neither
         # the fit nor the fitted forest holds one index per row and tree.
@@ -281,37 +281,26 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
             draw_weight if self.bootstrap else None,
             bool(self.bootstrap),
         )
-        # Joblib may request later groups from its dispatch thread. Resolve
-        # growth parameters with the resource configuration of the fit caller.
-        config = get_config()
-
-        def group_jobs(
-            group_seeds: np.ndarray,
-        ) -> list[tuple[int, np.ndarray, np.ndarray, GrowParams]]:
-            jobs = []
-            with config_context(**config):
-                for seed in group_seeds:
-                    indices = draws.of(int(seed))
-                    counts = np.bincount(indices, minlength=n).astype(np.float64)
-                    if not draws.bootstrap:
-                        tree_weight = np.ones(n) if draw_weight is None else draw_weight
-                        # In units of the mean weight per distinct sample, as the
-                        # tree's; draw counts need none.
-                        sizes = weight / data.weight_unit
-                    elif bootstrap_subsample:
-                        tree_weight = counts * compute_sample_weight(
-                            "balanced", y_checked, indices=indices
-                        )
-                        sizes = counts
-                    else:
-                        tree_weight = sizes = counts
-                    tree_weight, sizes = tree_weight[rows], sizes[rows]
-                    params = template._grow_params(
-                        n, tree_weight, unit_stats.shape[1], data.n_groups
-                    )
-                    jobs.append((int(seed), tree_weight, sizes, params))
-            return jobs
-
+        for seed in seeds:
+            indices = draws.of(int(seed))
+            counts = np.bincount(indices, minlength=n).astype(np.float64)
+            if not self.bootstrap:
+                tree_weight = np.ones(n) if draw_weight is None else draw_weight
+                # In units of the mean weight per distinct sample, as the
+                # tree's; draw counts need none.
+                sizes = weight / data.weight_unit
+            elif bootstrap_subsample:
+                tree_weight = counts * compute_sample_weight(
+                    "balanced", y_checked, indices=indices
+                )
+                sizes = counts
+            else:
+                tree_weight = sizes = counts
+            tree_weight, sizes = tree_weight[rows], sizes[rows]
+            params = template._grow_params(
+                n, tree_weight, unit_stats.shape[1], data.n_groups
+            )
+            jobs.append((int(seed), tree_weight, sizes, params))
         # Trees are grown in worker processes by default: the growth loop runs
         # many small NumPy operations that hold the GIL, so threads do not
         # scale. Workers receive only the training data (large arrays are
@@ -321,16 +310,16 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # their nodes in batches (see grow_trees) and sends the training data
         # once per group. Trees come back in order, so that callbacks see each
         # one end here, in the main process, whatever the number of workers.
-        size = _group_size(len(seeds), self.n_jobs, len(rows), unit_stats.shape[1])
+        size = _group_size(len(jobs), self.n_jobs, len(rows), unit_stats.shape[1])
         # partial: scikit-learn's delayed copies the function's __annotate__
         # onto its wrapper, and Python 3.14.0 to 3.14.4 cannot pickle that by
         # reference, which breaks process backends such as "multiprocessing".
-        tasks = (
+        tasks = [
             delayed(partial(_grow_group))(
-                data, unit_stats, labels, group_jobs(seeds[lo : lo + size]), target
+                data, unit_stats, labels, jobs[lo : lo + size], target
             )
-            for lo in range(0, len(seeds), size)
-        )
+            for lo in range(0, len(jobs), size)
+        ]
         try:
             parallel = Parallel(
                 n_jobs=self.n_jobs, verbose=self.verbose, return_as="generator"
@@ -346,10 +335,10 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         grown = (tree for group in groups for tree in group)
         trees = []
         try:
-            for seed, (structure, expressions) in zip(seeds, grown, strict=True):
+            for (seed, *_), (structure, expressions) in zip(jobs, grown, strict=True):
                 task = context.subcontext(task_name="tree")
                 task.call_on_fit_task_begin(estimator=self)
-                tree = self._template(int(seed))
+                tree = self._template(seed)
                 _copy_state(self, tree)
                 structure.value += offset
                 if structure.candidates is not None:

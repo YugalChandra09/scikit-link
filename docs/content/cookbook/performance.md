@@ -108,6 +108,13 @@ print(np.array_equal(serial.predict_proba(X), parallel.predict_proba(X)))
 True
 ```
 
+When sizing a training job, include the forest's per-tree weights. At the
+start of fit, the forest prepares two float64 arrays per tree over the
+eligible training rows. At 500 trees and one million eligible rows those
+arrays alone occupy about 7.45 GiB, before workers and tree structures.
+The fitted forest keeps the seeds and regenerates the bootstrap indices
+when you read `estimators_samples_`.
+
 Gradient boosting grows its trees one after another, because each corrects
 the previous ones, so it has no `n_jobs`. To use several cores with it,
 parallelize the search around it instead, as in `GridSearchCV(..., n_jobs=-1)`.

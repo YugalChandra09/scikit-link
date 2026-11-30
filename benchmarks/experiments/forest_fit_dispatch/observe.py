@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import tracemalloc
+from functools import partial
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -69,6 +70,7 @@ def bike(path: Path) -> tuple:
 
 
 def main() -> None:
+    """Fit the specified estimator and fingerprint its public outputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=["stress", "digits", "bike", "parity"])
     parser.add_argument("seed", type=int)
@@ -154,9 +156,9 @@ def main() -> None:
                 row["traced_peak_mib"] = tracemalloc.get_traced_memory()[1] / 2**20
                 tracemalloc.stop()
             else:
-                measure(row, "fit", lambda: model.fit(Xtrain, y[train], **fit_params))
+                measure(row, "fit", partial(model.fit, Xtrain, y[train], **fit_params))
             predict = model.predict if args.case == "bike" else model.predict_proba
-            prediction = measure(row, "predict", lambda: predict(Xtest))
+            prediction = measure(row, "predict", partial(predict, Xtest))
         row["score"] = (
             root_mean_squared_error(y[test], prediction)
             if args.case == "bike"
