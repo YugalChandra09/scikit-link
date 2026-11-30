@@ -110,7 +110,8 @@ class TabularEncoder:
                 out[f"f{i}"] = days.to_numpy(dtype=np.float32, na_value=np.nan)
             else:
                 out[f"f{i}"] = series.to_numpy(dtype=np.float32, na_value=np.nan)
-        return pd.DataFrame(out, index=frame.index)
+        # copy=False: float32 columns are reused, not copied into one block.
+        return pd.DataFrame(out, index=frame.index, copy=False)
 
 
 class EntityOnlyFeatures:

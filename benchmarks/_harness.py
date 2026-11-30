@@ -326,10 +326,13 @@ def _flat(data: TaskData, builder: Any, rows: np.ndarray) -> pd.DataFrame:
                 else series.reset_index(drop=True)
             )
         del features
+    # Each column's blocks are freed as soon as it is joined, and the frame
+    # keeps the joined arrays without copying them into one block.
     wide = pd.DataFrame(
-        {column: _join(parts) for column, parts in columns.items()}, index=X.index
+        {column: _join(columns.pop(column)) for column in list(columns)},
+        index=X.index,
+        copy=False,
     )
-    del columns
     flat = pd.concat([sample_features(data, X), wide], axis=1)
     duplicated = flat.columns[flat.columns.duplicated()].tolist()
     if duplicated:
