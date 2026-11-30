@@ -92,6 +92,14 @@ columns. A small 30-column classification task showed less than 1 MiB of
 difference. Estimate the peak on your own sample and column counts before
 choosing how many fits to run concurrently.
 
+With `RelationalFeaturizer(passthrough=True)`, transform writes sample
+columns directly into the output alongside the relational aggregates.
+In a 16,384-row prediction batch with 561 sample columns, this reduced
+paired peak RSS by about 52 MiB on both pandas and Polars. A two-column
+calendar input saw less than 1 MiB of difference. See the
+[featurizer measurements](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/featurizer_output)
+for fit, first-call and steady prediction timings.
+
 ## Grow forest trees in parallel {#n-jobs}
 
 `n_jobs` fits the trees of a forest in worker processes. With a

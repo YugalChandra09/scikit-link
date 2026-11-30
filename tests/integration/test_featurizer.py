@@ -365,3 +365,17 @@ def test_window_strings_follow_the_duration_grammar(temporal_db):
     for far in ("110000D", "60000D60000D", np.timedelta64(110000, "D")):
         with pytest.raises(ValueError, match="about 292 years"):
             names([far])
+
+
+@pytest.mark.parametrize("passthrough", [True, False])
+def test_transform_checks_fitted_numeric_sample_type(shop_db, passthrough):
+    """A fitted numeric sample column must remain convertible in either output mode."""
+    model = RelationalFeaturizer(
+        shop_db,
+        entity="customers",
+        key=0,
+        include=["count(orders)"],
+        passthrough=passthrough,
+    ).fit(np.array([[1, 4], [2, 5]]))
+    with pytest.raises(ValueError, match="was numeric during fit"):
+        model.transform(np.array([[1, "invalid"]], dtype=object))

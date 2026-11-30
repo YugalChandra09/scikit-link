@@ -513,10 +513,9 @@ class RelationalFeaturizer(RelationalMixin, TransformerMixin, BaseEstimator):  #
         self, validated: ValidatedX, database: Database | None
     ) -> np.ndarray:
         out = np.empty((validated.n_samples, len(self.expressions_)))
-        sample_matrix, _ = self._sample_matrix(validated)
         n_sample = sum(isinstance(e, SampleFeature) for e in self.expressions_)
-        if n_sample:
-            out[:, :n_sample] = sample_matrix
+        # Encoding also checks fitted numeric types when passthrough is disabled.
+        self._sample_matrix(validated, out=out[:, :n_sample] if n_sample else None)
         relational = [e for e in self.expressions_ if not isinstance(e, SampleFeature)]
         if not relational:
             return out
