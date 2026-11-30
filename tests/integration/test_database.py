@@ -1055,6 +1055,12 @@ def test_imported_integer_keys_preserve_neighbors_and_reject_overflow(backend):
             handle_unknown_entity="empty",
             passthrough=False,
         )
+        # This lookup needs both exact object import and exact int/float
+        # matching: the representable neighbor must stay unknown.
+        np.testing.assert_array_equal(
+            feature.fit_transform(np.array([[float(big - 1)], [float(big + 1)]]))[:, 0],
+            [np.nan, 1],
+        )
         query = np.array([big + 1, big - 1, big], dtype=object)[:, None]
         np.testing.assert_array_equal(
             feature.fit_transform(query)[:, 0], [1, np.nan, 0]
