@@ -69,9 +69,9 @@
       "RelBench: official train/val/test tables; models are tuned and early stopped on val, refitted as the refit regime note says and scored on test.",
       "RelBench: rows are visible when their timestamp is strictly before the sample's cutoff (sklink's rule), for every method.",
       "RelBench: free-text columns left out for every method: comments.Text, postHistory.Text, posts.Body, posts.Title, users.AboutMe.",
-      "Run on Kaggle CPU-only notebooks (4 cores, 31 GB, no accelerator) at scikit-link 5a750cb; environment.sklink_version is the commit of the GBDT run.",
+      "Run on Kaggle CPU-only notebooks (4 cores, 31 GB, no accelerator) at scikit-link 5a750cb (GBDT pipelines) and 738cc753 (sklink_gb); environment.sklink_version is the commit of the GBDT run.",
       "Seeds: 3 fixed seeds (0, 1, 2) for every method, never chosen.",
-      "The native sklink models are pending.",
+      "RelBench: sklink_gb uses its default parameters (no search: one search does not fit the time budget), fitted on train and scored on test; the GBDT pipelines are tuned on the official val table (30 trials, 120 s). This favours the baselines.",
       "Reported results are copied from their references, not rerun; scores converted from percent."
     ],
     "seeds": 3,
@@ -204,6 +204,74 @@
         "budget_seconds": 120.0,
         "n_trials": 30,
         "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 3867.357,
+      "label": "sklink relational gradient boosting",
+      "method": "sklink_gb",
+      "n_features": 95,
+      "params": {
+        "fixed_params": {},
+        "model": "gb",
+        "n_jobs": -1,
+        "search_seconds": 0.0,
+        "splits_digest": "0dcb8dde04f8a8d320503d6568b9800c5bd7cece84285428049a53b64344ae27",
+        "tuned": [
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          },
+          {
+            "l2_regularization": 1e-08,
+            "learning_rate": 0.1,
+            "max_conditions": 2,
+            "max_depth": 3,
+            "max_features": 0.5,
+            "max_relationship_depth": 2,
+            "min_samples_leaf": 20,
+            "n_estimators": 300,
+            "n_iter_no_change": 20,
+            "subsample": 0.8
+          }
+        ]
+      },
+      "peak_memory_mb": 13915.6,
+      "predict_seconds": 6.867,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.900372,
+      "score_std": 0.000597,
+      "scores": [
+        0.900056,
+        0.899852,
+        0.901208
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": null,
+        "n_trials": 0,
+        "tool": null
       }
     },
     {
