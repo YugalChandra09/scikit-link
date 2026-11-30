@@ -356,6 +356,34 @@ def test_with_tables_keeps_the_timezone_of_unchanged_tables():
     assert replaced.fingerprint != db.fingerprint
 
 
+@pytest.mark.parametrize("repeat_parent_key", [False, True])
+def test_simple_keys_preserve_row_positions_with_relaxed_validation(repeat_parent_key):
+    """Shuffled, prefix-sharing keys and duplicates still find the first parent."""
+    parents = {"key": ["b", "aa", "a"], "value": [3.0, 2.0, 1.0]}
+    if repeat_parent_key:
+        parents["key"].append("aa")
+        parents["value"].append(22.0)
+    db = Database(
+        {"p": parents, "events": {"id": [3, 2, 1], "owner": ["a", "aa", "a"]}},
+        primary_keys={"p": "key", "events": "id"},
+        relationships=[("events.owner", "p.key")],
+        validate="schema",
+    )
+    query = np.array(["aa", "a", "aaa", "aa", "b"])[:, None]
+    feature = RelationalFeaturizer(
+        db,
+        entity="p",
+        key=0,
+        handle_unknown_entity="empty",
+        include=["value", "count(events)"],
+        passthrough=False,
+    )
+    result = feature.fit_transform(query)
+    by_name = dict(zip(feature.get_feature_names_out(), result.T, strict=True))
+    np.testing.assert_array_equal(by_name["value"], [2.0, 1.0, np.nan, 2.0, 3.0])
+    np.testing.assert_array_equal(by_name["count(events)"], [1, 2, 0, 1, 0])
+
+
 def test_wide_composite_keys_match_every_row():
     """DB-03: a composite key whose vocabularies multiply beyond 64 bits (600
     values in each of 7 columns) still links every child row to its parent."""

@@ -60,7 +60,9 @@ print(db.table_names, db.n_rows("orders"))
   orders. Both cases are valid.
 
 The database checks keys when it is built. Duplicate primary keys and foreign
-keys without a parent row are errors by default.
+keys without a parent row are errors by default. The database stores rows in
+canonical key order. For a unique single-column key, the sorted column also
+serves as the lookup index. You can supply rows in any order.
 
 ## Check what was inferred
 
