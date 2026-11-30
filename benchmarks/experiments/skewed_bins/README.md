@@ -97,6 +97,30 @@ paired prediction ratio on digits at four bins. They do not establish a
 speedup. Byte-identical predictions on a given split are stronger evidence
 of compatibility than a similar mean score.
 
+## Timing replay after local validation finished
+
+Because the primary timing ratios varied widely, repeat all 84 observations
+after the local test and site-build workloads finished. This supplementary
+run compares e2bbb07 with 946cefa, which adds docstrings and reporting to the
+same frozen algorithm. CPU affinity, thread counts, scripts, splits and
+settings match the primary run. Every score, prediction digest and reference
+score matched its original observation. Both runs are retained separately.
+
+| Case | Fit (ms) | Predict (ms) | Fit RSS (MiB) | Predict RSS (MiB) | Paired fit | Paired predict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rare | 86.36 → 104.67 | 1.85 → 3.18 | 217.37 → 217.72 | 198.52 → 199.93 | +21.2% [-41.4, +87.4] | +63.7% [-18.7, +127.9] |
+| permuted | 84.52 → 127.58 | 1.84 → 3.11 | 217.83 → 222.48 | 198.49 → 200.68 | +64.8% [-1.5, +165.1] | +65.3% [+57.8, +81.6] |
+| temporal | 9.76 → 11.79 | 1.08 → 1.93 | 192.33 → 192.42 | 192.33 → 192.42 | +22.7% [+4.5, +126.5] | +79.7% [+66.8, +103.6] |
+| digits255 | 64.58 → 68.75 | 8.07 → 8.01 | 200.73 → 200.85 | 200.11 → 200.32 | +1.4% [-41.4, +36.8] | -3.3% [-29.5, +6.2] |
+| digits4 | 64.05 → 60.71 | 7.95 → 8.26 | 200.91 → 200.20 | 198.72 → 198.85 | -10.4% [-22.1, +26.0] | +1.6% [-8.3, +38.5] |
+| diabetes255 | 26.41 → 25.48 | 2.05 → 1.97 | 193.01 → 193.33 | 193.07 → 193.39 | +0.8% [-57.3, +19.6] | -5.3% [-70.9, +9.1] |
+| diabetes4 | 25.29 → 22.89 | 2.13 → 1.95 | 192.73 → 192.65 | 192.73 → 192.68 | -8.7% [-59.1, +44.1] | -6.7% [-67.7, -2.1] |
+
+On rare activity the batch prediction time rose again, from 1.85 to 3.18 ms.
+The earlier 14-fold timing ratio on digits at four bins did not recur; the
+largest paired prediction increase in the replay was 38.5%. Millisecond-scale
+timings still varied substantially. See [every replay observation](./timing-replay.jsonl).
+
 ## Reproduce
 
 Use the locked benchmark environment, a checkout at e2bbb07 and one at

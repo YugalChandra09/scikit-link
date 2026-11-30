@@ -31,7 +31,9 @@ CASES = (
 )
 
 
-def temporal_data(rng: np.random.Generator) -> tuple:
+def temporal_data(
+    rng: np.random.Generator,
+) -> tuple[pd.DataFrame, np.ndarray, sklink.Database, sklink.Database]:
     """Every owner has one prior value and a conflicting value exactly at cutoff."""
     n = 3000
     owners = pd.DataFrame({"id": np.arange(n)})
@@ -114,8 +116,8 @@ def main() -> None:
 
     def predict(estimator: Any, query: pd.DataFrame) -> np.ndarray:
         if case in ("rare", "permuted"):
-            return estimator.predict_proba(query)[:, 1]
-        return estimator.predict(query)
+            return np.asarray(estimator.predict_proba(query))[:, 1]
+        return np.asarray(estimator.predict(query))
 
     def score(prediction: np.ndarray) -> float:
         if case in ("rare", "permuted"):
