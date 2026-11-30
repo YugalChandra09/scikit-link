@@ -289,24 +289,48 @@ def score(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 
 # ---------------------------------------------------------------- one method
+_BLOCK_ROWS = 20_000
+
+
+def _join(parts: list[Any]) -> Any:
+    """One column from its blocks, keeping a categorical dtype categorical."""
+    import pandas as pd
+
+    # Arrays, not Series: the frame is indexed by the samples, not 0..n-1.
+    if isinstance(parts[0], np.ndarray):
+        return np.concatenate(parts) if len(parts) > 1 else parts[0]
+    if len(parts) == 1:
+        return parts[0].array
+    if isinstance(parts[0].dtype, pd.CategoricalDtype):
+        return pd.api.types.union_categoricals(parts)
+    return pd.concat(parts, ignore_index=True).array
+
+
 def _flat(data: TaskData, builder: Any, rows: np.ndarray) -> pd.DataFrame:
     import pandas as pd
 
     X = data.X.iloc[rows]
-    features = builder.transform(X)
-    # TabularEncoder turns every number into float32 anyway: doing it here, one
-    # column at a time, gives the same values and halves the peak memory of
-    # wide feature tables (thousands of columns on Home Credit).
-    wide = {
-        column: features[column].to_numpy(dtype=np.float32)
-        if features[column].dtype == np.float64
-        else features[column]
-        for column in features.columns
-    }
-    del features
-    flat = pd.concat(
-        [sample_features(data, X), pd.DataFrame(wide, index=X.index)], axis=1
+    # Features are computed for a block of samples at a time, each sample on
+    # its own, so the values do not depend on the blocks. Each block's numbers
+    # become float32 at once, as TabularEncoder would make them anyway: wide
+    # tables (thousands of columns on Home Credit) never exist in float64 for
+    # every sample at once.
+    columns: dict[str, list[Any]] = {}
+    for start in range(0, len(X), _BLOCK_ROWS):
+        features = builder.transform(X.iloc[start : start + _BLOCK_ROWS])
+        for column in features.columns:
+            series = features[column]
+            columns.setdefault(column, []).append(
+                series.to_numpy(dtype=np.float32)
+                if series.dtype == np.float64
+                else series.reset_index(drop=True)
+            )
+        del features
+    wide = pd.DataFrame(
+        {column: _join(parts) for column, parts in columns.items()}, index=X.index
     )
+    del columns
+    flat = pd.concat([sample_features(data, X), wide], axis=1)
     duplicated = flat.columns[flat.columns.duplicated()].tolist()
     if duplicated:
         raise ValueError(f"Feature names {duplicated} appear twice in the flat table.")
