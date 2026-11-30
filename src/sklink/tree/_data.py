@@ -245,10 +245,13 @@ def _distinct_samples(
     every sample.
     """
     n = sample_matrix.shape[0]
-    columns = [np.asarray(sample_matrix, dtype=np.float64).reshape(n, -1)]
-    if groups is not None:
-        columns.append(np.asarray(groups, dtype=np.float64).reshape(n, 1))
-    key = np.ascontiguousarray(np.column_stack(columns))
+    if groups is None:
+        key = np.ascontiguousarray(sample_matrix, dtype=np.float64)
+    else:
+        key = np.ascontiguousarray(
+            np.column_stack((sample_matrix, np.asarray(groups, dtype=np.float64))),
+            dtype=np.float64,
+        )
     if n == 0 or key.shape[1] == 0:
         ids = np.zeros(n, dtype=np.int64)
     else:
