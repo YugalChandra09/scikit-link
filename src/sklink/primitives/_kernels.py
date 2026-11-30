@@ -8,6 +8,7 @@ mask of missing results.
 """
 
 from collections.abc import Mapping
+from statistics import mean
 from typing import Any
 
 import numpy as np
@@ -91,6 +92,13 @@ def _mean(
     missing = count == 0
     out = np.full(n, np.nan)
     out[~missing] = total[~missing] / count[~missing]
+    # A finite group's sum may overflow even though its mean is representable.
+    # Keep the fast result for ordinary groups and for actual infinite inputs.
+    for owner in np.flatnonzero(np.isinf(total)):
+        start = np.searchsorted(group, owner)
+        readings = values[start : start + int(count[owner])]
+        if np.isfinite(readings).all():
+            out[owner] = mean(map(float, readings))
     return out, missing
 
 
