@@ -23,6 +23,7 @@ const sources = {
 const classification: Row[] = [
   { dataset: 'rel-f1', task: 'driver-dnf', tables: 9, lightgbm: 68.56, rdl: 72.62, relgnn: 75.29 },
   { dataset: 'rel-f1', task: 'driver-top3', tables: 9, lightgbm: 73.92, rdl: 75.54, relgnn: 85.69 },
+  { dataset: 'rel-event', task: 'user-repeat', tables: 5, lightgbm: 68.04, rdl: 76.89, relgnn: 79.61 },
   { dataset: 'rel-amazon', task: 'user-churn', tables: 3, lightgbm: 52.22, rdl: 70.42, relgnn: 70.99 },
   { dataset: 'rel-hm', task: 'user-churn', tables: 3, lightgbm: 55.21, rdl: 69.88, relgnn: 70.93 },
   { dataset: 'rel-stack', task: 'user-engagement', tables: 7, lightgbm: 63.39, rdl: 90.59, relgnn: 90.75 },

@@ -53,14 +53,15 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 |---|---|---|---|---|
 | PKDD'99 Financial (Berka) | 8 | Loan default | ROC AUC | Published |
 | RelBench rel-f1 | 9 | Driver DNF, top 3 and position | Official task metric | Published |
+| RelBench rel-event | 5 | User repeat | ROC AUC | Published |
 | RelBench rel-avito, rel-stack, rel-hm, rel-trial | Varies by database | Supported classification and regression tasks | Official task metric | Pending |
 | Home Credit Default Risk | 7 | Loan default | ROC AUC | Pending |
 | Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE | Pending |
 
 The board above shows each dataset and task once its run is published.
-RelBench tasks use the official temporal splits. `rel-amazon` and
-`rel-event` are supported but need much more memory than the other RelBench
-databases, so they have no published run yet. PKDD'99, Home Credit and Elo
+RelBench tasks use the official temporal splits. `rel-amazon` is supported
+but needs much more memory than the other RelBench databases, so it has no
+published run yet. PKDD'99, Home Credit and Elo
 use cross-validation. For Home Credit and Elo it runs on the labeled Kaggle
 training data, because Kaggle's leaderboard scores hidden labels on a
 separate test set. Downloading them needs a Kaggle account. For data
