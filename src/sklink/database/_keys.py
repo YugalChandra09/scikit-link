@@ -13,21 +13,40 @@ def key_kind(values: np.ndarray) -> str:
     return "string" if values.dtype.kind in "UO" else "number"
 
 
+def _integral_keys(
+    values: np.ndarray,
+) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.bool_]]:
+    """Convert float64 keys exactly representable as int64 and mark valid entries."""
+    # float(int64.max) is 2**63, so the upper bound must be exclusive.
+    valid = (values >= -(2**63)) & (values < 2**63)
+    integers = np.zeros(values.shape, dtype=np.int64)
+    np.copyto(integers, values, where=valid, casting="unsafe")
+    valid &= integers == values
+    return integers, valid
+
+
 def _search(vocabulary: np.ndarray, values: np.ndarray) -> npt.NDArray[np.int64]:
     """Position of each value in a sorted vocabulary, ``-1`` when absent."""
     if vocabulary.size == 0:
         return np.full(len(values), -1, dtype=np.int64)
     vocab = vocabulary
-    if vocab.dtype != values.dtype and key_kind(vocab) == key_kind(values) == "number":
-        vocab = vocab.astype(np.float64)
-        values = values.astype(np.float64)
+    valid = None
+    if vocab.dtype.kind == "i" and values.dtype.kind == "f":
+        values, valid = _integral_keys(values)
     elif key_kind(values) == "string" and values.dtype.kind == "O":
         values = values.astype(str)
     # Strings of different widths compare as they are: casting the values to
     # the vocabulary's width would truncate them and match the wrong key.
     pos = np.searchsorted(vocab, values)
     pos = np.minimum(pos, vocab.size - 1)
-    found = vocab[pos] == values
+    matched = vocab[pos]
+    if vocab.dtype.kind == "f" and values.dtype.kind == "i":
+        # searchsorted can round the query to a neighboring float. Verify
+        # the candidate in the integer domain before accepting that row.
+        matched, valid = _integral_keys(matched)
+    found = matched == values
+    if valid is not None:
+        found &= valid
     return np.where(found, pos, -1).astype(np.int64)
 
 

@@ -23,7 +23,12 @@ from sklearn.tree import DecisionTreeClassifier
 import sklink.database._columns
 from sklink import Database, Relationship
 from sklink.engine import Population, Visibility, get_backend
-from sklink.exceptions import IntegrityError, SchemaError, SklinkWarning
+from sklink.exceptions import (
+    IntegrityError,
+    SchemaError,
+    SklinkWarning,
+    UnknownEntityError,
+)
 from sklink.expressions import parse
 from sklink.feature_extraction import RelationalFeaturizer
 from sklink.utils._testing import (  # noqa: PLC2701
@@ -738,6 +743,76 @@ def test_numeric_categoricals_keep_their_labels_in_every_output(output):
     values = getattr(column, to_list[output])()
     assert values == [10, None, 20]
     assert all(isinstance(v, int) for v in values if v is not None)
+
+
+@pytest.mark.parametrize("integer_parent", [True, False])
+@pytest.mark.parametrize("composite", [False, True])
+def test_mixed_numeric_keys_only_join_mathematically_equal_values(
+    integer_parent, composite
+):
+    """Queries and foreign keys must not resolve to a neighboring entity by rounding."""
+    integer = np.array([-(2**63), -(2**53) - 1, 7, 8, 2**53 + 1, 2**53 + 4, 2**63 - 1])
+    floating = np.array(
+        [
+            -float(2**63),
+            -float(2**53),
+            7.0,
+            8.75,
+            float(2**53),
+            float(2**53 + 4),
+            float(2**63),
+        ]
+    )
+    keys, probes = (integer, floating) if integer_parent else (floating, integer)
+    # An independent oracle uses Python scalars, whose mixed numeric equality
+    # does not promote both operands to float64.
+    owners = {key: i for i, key in enumerate(keys.tolist())}
+    positions = [owners.get(key) for key in probes.tolist()]
+    parents = {
+        "key": keys,
+        "site": np.ones(len(keys), dtype=int),
+        "value": np.arange(len(keys), dtype=float),
+    }
+    children = {
+        "id": np.arange(len(probes)),
+        "fk": probes,
+        "site": np.ones(len(probes), dtype=int),
+    }
+    pkey = ["site", "key"] if composite else ["key"]
+    foreign = ["site", "fk"] if composite else ["fk"]
+    options = dict(
+        primary_keys={"p": pkey, "c": "id"},
+        relationships=[([f"c.{k}" for k in foreign], [f"p.{k}" for k in pkey])],
+    )
+    tables = {"p": parents, "c": children}
+    with pytest.raises(IntegrityError, match="4 rows"):
+        Database(tables, **options)
+    db = Database(tables, **options, orphans="ignore")
+    pd = pytest.importorskip("pandas")
+    query = pd.DataFrame({"key": probes, "site": np.ones(len(probes), dtype=int)})[pkey]
+    feature = RelationalFeaturizer(
+        db, entity="p", key=pkey, include=["value", "count(c)"], passthrough=False
+    )
+    with pytest.raises(UnknownEntityError, match="4 rows"):
+        feature.fit(query)
+    feature.set_params(handle_unknown_entity="empty")
+    matrix = feature.fit_transform(query)
+    by_name = dict(zip(feature.get_feature_names_out(), matrix.T, strict=True))
+    np.testing.assert_array_equal(
+        by_name["value"], [np.nan if i is None else i for i in positions]
+    )
+    np.testing.assert_array_equal(
+        by_name["count(c)"], [0 if i is None else 1 for i in positions]
+    )
+    # Query the parent storage itself to catch a misplaced child even when
+    # looking up the mixed-type query above would return an empty entity.
+    native = query.assign(key=keys)
+    np.testing.assert_array_equal(
+        feature.transform(native)[
+            :, list(feature.get_feature_names_out()).index("count(c)")
+        ],
+        [positions.count(i) for i in range(len(keys))],
+    )
 
 
 def test_large_integers_need_a_declared_type():
