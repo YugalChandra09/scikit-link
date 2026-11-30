@@ -27,6 +27,7 @@ const classification: Row[] = [
   { dataset: 'rel-amazon', task: 'user-churn', tables: 3, lightgbm: 52.22, rdl: 70.42, relgnn: 70.99 },
   { dataset: 'rel-hm', task: 'user-churn', tables: 3, lightgbm: 55.21, rdl: 69.88, relgnn: 70.93 },
   { dataset: 'rel-stack', task: 'user-engagement', tables: 7, lightgbm: 63.39, rdl: 90.59, relgnn: 90.75 },
+  { dataset: 'rel-trial', task: 'study-outcome', tables: 15, lightgbm: 70.09, rdl: 68.6, relgnn: 71.24 },
   { dataset: 'rel-avito', task: 'user-clicks', tables: 8, lightgbm: 53.6, rdl: 65.9, relgnn: 68.23 },
   { dataset: 'rel-avito', task: 'user-visits', tables: 8, lightgbm: 53.05, rdl: 66.2, relgnn: 66.18 },
 ]
