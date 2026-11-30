@@ -58,6 +58,10 @@ def make_edges(
         )
         index = np.unique(np.searchsorted(distinct, quantiles))
         index = index[(index > 0) & (index < distinct.size)]
+        # When every quantile selects the minimum, the first gap still
+        # separates two nonempty bins. Leave every other quantile grid intact.
+        if index.size == 0:
+            index = np.array([1])
         lower, upper = distinct[index - 1], distinct[index]
     else:
         lower, upper = distinct[:-1], distinct[1:]
