@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from benchmarks._measure import MemoryMeter, memory_tool
-from benchmarks._tuning import search, tool_name
+from benchmarks._tuning import _plain, search, tool_name
 from benchmarks.datasets._base import table_shape
 from benchmarks.methods import Method, TabularEncoder, default_learners, sample_features
 from benchmarks.schema import METRICS, environment
@@ -522,15 +522,21 @@ def _model_split(
         return score(spec.metric, y[split.inner_valid], pred), params
 
     started = time.perf_counter()
-    best = search(
-        objective,
-        {k: v for k, v in method.space.items() if k not in fixed},
-        {**method.params, **fixed},
-        n_trials=config.n_trials,
-        budget_seconds=config.budget_seconds,
-        seed=split.seed,
-        maximize=METRICS[spec.metric],
-    )
+    if config.n_trials == 0:
+        # The defaults, as search() would return them: a relational model
+        # learns nothing from a trial (no rounds to early-stop), so its one
+        # fit on the inner split would only cost time.
+        best = _plain({**method.params, **fixed})
+    else:
+        best = search(
+            objective,
+            {k: v for k, v in method.space.items() if k not in fixed},
+            {**method.params, **fixed},
+            n_trials=config.n_trials,
+            budget_seconds=config.budget_seconds,
+            seed=split.seed,
+            maximize=METRICS[spec.metric],
+        )
     searched = time.perf_counter() - started
     clear_cache()
     estimator = _relational_model(method, spec, data, split.seed, config.n_jobs, best)
