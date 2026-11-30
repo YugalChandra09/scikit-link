@@ -293,7 +293,20 @@ def _flat(data: TaskData, builder: Any, rows: np.ndarray) -> pd.DataFrame:
     import pandas as pd
 
     X = data.X.iloc[rows]
-    flat = pd.concat([sample_features(data, X), builder.transform(X)], axis=1)
+    features = builder.transform(X)
+    # TabularEncoder turns every number into float32 anyway: doing it here, one
+    # column at a time, gives the same values and halves the peak memory of
+    # wide feature tables (thousands of columns on Home Credit).
+    wide = {
+        column: features[column].to_numpy(dtype=np.float32)
+        if features[column].dtype == np.float64
+        else features[column]
+        for column in features.columns
+    }
+    del features
+    flat = pd.concat(
+        [sample_features(data, X), pd.DataFrame(wide, index=X.index)], axis=1
+    )
     duplicated = flat.columns[flat.columns.duplicated()].tolist()
     if duplicated:
         raise ValueError(f"Feature names {duplicated} appear twice in the flat table.")
@@ -331,6 +344,7 @@ def _search(
     train = _flat(data, inner, split.inner_train)
     encoder = TabularEncoder().fit(train)
     X_train = encoder.transform(train)
+    del train
     X_valid = encoder.transform(_flat(data, inner, split.inner_valid))
     y_train, y_valid = y[split.inner_train], y[split.inner_valid]
 
@@ -388,6 +402,7 @@ def _gbdt_split(
         flat = _flat(data, builder, split.fit)
         encoder = TabularEncoder().fit(flat)
         encoded = encoder.transform(flat)
+        del flat
         model, _ = learner.fit(
             best,
             task_type=spec.task_type,
