@@ -107,7 +107,9 @@ def _tree_outputs(model: Any, X: Any) -> list[np.ndarray]:
 
     The expressions are evaluated a chunk of rows at a time, as in ``predict``.
     """
-    stacked = model._chunked(X, lambda v: np.stack(model._tree_outputs(v), axis=1))
+    stacked = model._chunked(
+        X, lambda v: np.stack(tuple(model._tree_outputs(v)), axis=1)
+    )
     return list(np.moveaxis(stacked, 1, 0))
 
 

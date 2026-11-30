@@ -8,7 +8,7 @@ the samples it draws.
 """
 
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal, Self
@@ -457,14 +457,11 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         check_is_fitted(self, "estimators_")
         return predict_in_chunks(self, X, compute)
 
-    def _tree_outputs(self, values: np.ndarray) -> list[np.ndarray]:
-        """Leaf values of every tree for every sample, shape (n, n_values)."""
-
-        def one(tree: BaseRelationalTree, columns: np.ndarray) -> np.ndarray:
+    def _tree_outputs(self, values: np.ndarray) -> Iterator[np.ndarray]:
+        """Yield an independent array of leaf values per tree, in fitted order."""
+        for tree, columns in zip(self.estimators_, self._columns, strict=True):
             leaves = tree.tree_.apply(values[:, columns])
-            return tree.tree_.value[leaves, 0, :]
-
-        return [one(t, c) for t, c in zip(self.estimators_, self._columns, strict=True)]
+            yield tree.tree_.value[leaves, 0, :]
 
     def apply(self, X: Any) -> npt.NDArray[np.int64]:
         """Leaf index of every sample in every tree.
@@ -496,10 +493,11 @@ class BaseRelationalForest(CallbackSupportMixin, RelationalMixin, BaseEstimator)
         # and would make a chunk of one row predict differently from the
         # same row in a larger chunk.
         outputs = self._tree_outputs(values)
-        total = outputs[0].astype(np.float64)
-        for out in outputs[1:]:
+        total = next(outputs).astype(np.float64, copy=False)
+        for out in outputs:
             total += out
-        return total / len(outputs)
+        total /= len(self.estimators_)
+        return total
 
     def _compute_oob(
         self,
