@@ -68,6 +68,11 @@ What to expect:
 - **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
+With the NumPy backend, scoring a dense batch of numeric splits writes each
+observation's histogram index directly into one integer buffer. This can
+reduce peak fit memory on wide numeric tables. Small compressed batches and
+the compiled Numba split search use different storage.
+
 Intel Macs and Python versions that Numba does not support yet install the
 package without Numba, because it has no wheels there, and use the NumPy
 loops.

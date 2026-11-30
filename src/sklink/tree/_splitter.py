@@ -506,18 +506,18 @@ def _score_batch(
     n_slots = int(first_slot[-1])
     missing_codes = np.concatenate([b.missing_codes for b in chosen])
     stride = int(missing_codes.max()) + 1
-    # Slot of every code, in the row-major order of each block.
-    slot = np.concatenate(
-        [
-            np.broadcast_to(
-                np.arange(first_slot[k], first_slot[k + 1]), b.codes.shape
-            ).ravel()
-            for k, b in enumerate(chosen)
-        ]
-    )
-    codes = np.concatenate([b.codes.ravel() for b in chosen]).astype(np.int64)
     uniq = start = None
     if compressed:
+        # Slot of every code, in the row-major order of each block.
+        slot = np.concatenate(
+            [
+                np.broadcast_to(
+                    np.arange(first_slot[k], first_slot[k + 1]), b.codes.shape
+                ).ravel()
+                for k, b in enumerate(chosen)
+            ]
+        )
+        codes = np.concatenate([b.codes.ravel() for b in chosen]).astype(np.int64)
         # Rank of every code among the distinct codes of its slot; the
         # missing code is the largest of its column, so it ranks last.
         keys = slot * stride + codes
@@ -532,11 +532,25 @@ def _score_batch(
         codes = inverse.reshape(-1) - start[slot]
         codes[missing] = n_bins - 1
         limits = present.astype(np.int64)
+        flat = slot * n_bins + codes
     else:
         n_bins = stride
-        codes[codes == missing_codes[slot]] = n_bins - 1
         limits = missing_codes
-    flat = slot * n_bins + codes
+        # Pack each block directly into its section of the bincount input.
+        # Broadcasting the column offsets keeps the sample order intact.
+        flat = np.empty(sum(b.codes.size for b in chosen), dtype=np.int64)
+        cursor = 0
+        for k, block in enumerate(chosen):
+            stop = cursor + block.codes.size
+            target = flat[cursor:stop].reshape(block.codes.shape)
+            offsets = np.arange(first_slot[k], first_slot[k + 1]) * n_bins
+            np.add(block.codes, offsets, out=target)
+            np.copyto(
+                target,
+                offsets + (n_bins - 1),
+                where=block.codes == block.missing_codes,
+            )
+            cursor = stop
     size = n_slots * n_bins
     counts = np.bincount(flat, minlength=size).astype(np.float64)
     k = chosen[0].node.n_channels
