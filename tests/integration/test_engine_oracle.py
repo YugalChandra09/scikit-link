@@ -613,3 +613,39 @@ def test_sample_std_with_mixed_float64_scales():
     actual = feature.fit_transform(query[:, None])[:, 0]
     expected = [stdev(map(float, h)) for h in histories[:-3]] + [np.inf, np.nan, np.nan]
     np.testing.assert_allclose(actual, np.asarray(expected)[query], rtol=1e-14, atol=0)
+
+
+def test_group_mean_when_finite_readings_overflow_the_sum():
+    from statistics import mean
+
+    maximum = float(np.finfo(np.float64).max)
+    histories = [
+        [maximum, maximum],
+        [-maximum, -maximum],
+        [maximum, maximum, -maximum, -maximum, 1e-300],
+        [1.0, np.nan, 3.0],
+        [np.inf, 10.0],
+        [-np.inf, 10.0],
+        [],
+    ]
+    readings = [v for h in histories for v in h]
+    owners = np.repeat(np.arange(len(histories)), [len(h) for h in histories])
+    db = Database(
+        {
+            "owners": {"id": np.arange(len(histories))},
+            "events": {
+                "id": np.arange(len(readings)),
+                "owner": owners,
+                "value": np.asarray(readings),
+            },
+        },
+        primary_keys={"owners": "id", "events": "id"},
+        relationships=[("events.owner", "owners.id")],
+    )
+    ids = np.array([2, 0, 1, 2, 3, 4, 5, 6])
+    expected = [
+        mean(v for v in histories[i] if not np.isnan(v)) if histories[i] else np.nan
+        for i in ids
+    ]
+    model = RelationalFeaturizer(db, entity="owners", key=0, primitives=["mean"])
+    np.testing.assert_array_equal(model.fit_transform(ids[:, None])[:, 0], expected)
