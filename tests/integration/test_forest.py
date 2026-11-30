@@ -50,26 +50,27 @@ from sklink.utils._testing import assert_no_table_copies  # noqa: PLC2701
 ENTITY = {"entity": "customers", "key": 0}
 
 
-def test_forest_is_the_mean_of_its_trees():
+@pytest.mark.parametrize("n_estimators", [1, 4])
+def test_forest_is_the_mean_of_its_trees(n_estimators):
     """ENS-12: probabilities and predictions are the mean over the trees."""
     database, X, y = make_relational_classification(
         150, signal="mixed", n_classes=2, random_state=0
     )
     labels = np.asarray(["no", "yes"])[y]
     forest = RelationalRandomForestClassifier(
-        database, n_estimators=4, max_conditions=2, random_state=0, **ENTITY
+        database, n_estimators=n_estimators, max_conditions=2, random_state=0, **ENTITY
     ).fit(X, labels)
     for tree in forest.estimators_:
         np.testing.assert_array_equal(tree.classes_, forest.classes_)
         assert set(tree.predict(X)) <= set(forest.classes_)
-    np.testing.assert_allclose(
-        forest.predict_proba(X),
-        np.mean([tree.predict_proba(X) for tree in forest.estimators_], axis=0),
-    )
-
+    expected = np.mean([tree.predict_proba(X) for tree in forest.estimators_], axis=0)
+    probabilities = forest.predict_proba(X)
+    np.testing.assert_allclose(probabilities, expected)
+    probabilities.fill(0)
+    np.testing.assert_allclose(forest.predict_proba(X), expected)
     target = y + np.linspace(0.0, 1.0, len(y))
     regressor = RelationalRandomForestRegressor(
-        database, n_estimators=4, max_depth=4, random_state=0, **ENTITY
+        database, n_estimators=n_estimators, max_depth=4, random_state=0, **ENTITY
     ).fit(X, target)
     np.testing.assert_allclose(
         regressor.predict(X),
