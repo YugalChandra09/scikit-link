@@ -40,7 +40,7 @@ scikit-learn pipelines and cross-validation.
   <a href="https://scikit-link.rodrigo-arenas.com/roadmap">Roadmap</a>
 </p>
 
-For changes on `main` since the published release, see the [development notes](https://scikit-link.rodrigo-arenas.com/dev/release-notes#development-since-0-1-0).
+For what changed in each version, see the [release notes](https://scikit-link.rodrigo-arenas.com/stable/release-notes).
 
 ## Why scikit-link
 
@@ -71,7 +71,7 @@ the import is `sklink`.
 
 ## Quickstart
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/c2bfafbf4c192bbdb47773c40e4cc690678f05b0/examples/quickstart.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/v0.2.0/examples/quickstart.ipynb)
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier

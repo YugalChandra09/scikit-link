@@ -63,7 +63,7 @@ the same cutoff.
 - `params` and `ctx` supply primitive parameters and context. In temporal
   mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
   epoch, and a primitive registered with `requires_time=True` also gets
-  `ctx.row_seconds`, the time of each row. In development builds after 0.1.0, the NumPy backend also supplies
+  `ctx.row_seconds`, the time of each row. Since 0.2.0, the NumPy backend also supplies
   `ctx.row_time_ns` as integer UTC nanoseconds for exact event ordering.
   Temporal primitives are offered on tables with a time column.
 

@@ -18,7 +18,7 @@ python -m pip install "scikit-link[pandas]"
 ```
 
 If you prefer to try the package in a browser, the
-[0.1.0 quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/c2bfafbf4c192bbdb47773c40e4cc690678f05b0/examples/quickstart.ipynb)
+[0.2.0 quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/v0.2.0/examples/quickstart.ipynb)
 includes its own setup.
 
 ### Other table formats {#optional-dependencies}
@@ -38,7 +38,7 @@ import sklink
 sklink.show_versions()
 ```
 
-The [stable documentation](https://scikit-link.rodrigo-arenas.com/stable/) follows the latest published release. The [development documentation](https://scikit-link.rodrigo-arenas.com/dev/) follows `main`. After 0.1.0, the development version of `show_versions()` also reports CPU count and thread settings for OpenMP, BLAS and Numba. Include that output when comparing training times between machines.
+The [stable documentation](https://scikit-link.rodrigo-arenas.com/stable/) follows the latest published release. The [development documentation](https://scikit-link.rodrigo-arenas.com/dev/) follows `main`. Since 0.2.0, `show_versions()` also reports CPU count and thread settings for OpenMP, BLAS and Numba. Include that output when comparing training times between machines.
 
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
