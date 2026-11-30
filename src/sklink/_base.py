@@ -281,10 +281,12 @@ class RelationalMixin(VersionedStateMixin):
         self._sample_kinds = kinds
         self._sample_categories = categories
 
-    def _sample_matrix(self, validated: ValidatedX) -> tuple[np.ndarray, list[bool]]:
-        """Sample features as ``float64`` (categoricals as codes)."""
-        n = validated.n_samples
-        out = np.empty((n, len(validated.features)))
+    def _sample_matrix(
+        self, validated: ValidatedX, *, out: np.ndarray | None = None
+    ) -> tuple[np.ndarray, list[bool]]:
+        """Encode sample features into a new matrix or a supplied output view."""
+        if out is None:
+            out = np.empty((validated.n_samples, len(validated.features)))
         is_categorical = []
         if len(validated.features) != len(self._sample_kinds):
             raise ValueError(
