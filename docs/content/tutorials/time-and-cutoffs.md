@@ -58,7 +58,7 @@ the cutoff is excluded, as are later orders.
 The estimator's `time` parameter controls which related rows each sample can
 see. `TemporalCutoffSplit` controls which samples are in each fold. It keeps
 all samples with the same cutoff together and tests on later cutoffs than it
-trains on.
+trains on. For boosting, [select the number of stages on chronological folds](../guides/tune-gradient-boosting#chronological-stages).
 
 ```python
 from sklink.model_selection import TemporalCutoffSplit
@@ -149,6 +149,8 @@ tell it from a date scheduled in advance. Leave such columns out with
 as its own event table with its own time column (a `returns` table), so the
 cutoff hides it until it happens. A validation score close to perfect on a
 temporal task is the usual sign of one of these columns.
+
+For an executable check on your own features, [compare a cutoff with a physically truncated snapshot](../cookbook/loading-data#audit-cutoff).
 
 ## Windows
 

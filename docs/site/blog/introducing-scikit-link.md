@@ -45,4 +45,4 @@ to run a small example. See the [roadmap](../roadmap) for release plans.
 The code is on [GitHub](https://github.com/rodrigo-arenas/scikit-link). If you
 work with multi-table data, or moved away from Featuretools, we would like to
 hear about your use case in
-[Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+[GitHub Issues](https://github.com/rodrigo-arenas/scikit-link/issues).

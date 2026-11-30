@@ -37,6 +37,11 @@ _ROLE = re.compile(r":(?:py:)?(?:class|func|meth|attr|mod|data|exc|obj):`(~?)([\
 
 SKLEARN = "https://scikit-learn.org/stable/modules/generated/{}.html"
 NUMPY = "https://numpy.org/doc/stable/reference/generated/{}.html"
+# These public objects are documented on a guide or their parent class page.
+EXTERNAL_PAGES = {
+    "numpy.timedelta64": "https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.timedelta64",
+    "sklearn.model_selection.BaseCrossValidator": "https://scikit-learn.org/stable/modules/cross_validation.html",
+}
 PYTHON_BUILTIN = "https://docs.python.org/3/library/functions.html#{}"
 PYTHON_EXCEPTION = "https://docs.python.org/3/library/exceptions.html#{}"
 # Built-in types documented with the standard types, not with the functions.
@@ -111,9 +116,13 @@ GUIDES: dict[str, list[tuple[str, str]]] = {
     "Database": [
         ("Describe your database", TUTORIALS + "describe-your-database"),
         ("Load relational data", "../cookbook/loading-data"),
+        ("Audit an entity join", "../cookbook/loading-data#audit-entity-joins"),
     ],
     "detach": [("Save, load and deploy", TUTORIALS + "save-and-deploy")],
-    "rebind": [("Save, load and deploy", TUTORIALS + "save-and-deploy")],
+    "rebind": [
+        ("Save, load and deploy", TUTORIALS + "save-and-deploy"),
+        ("Check a cutoff against a snapshot", "../cookbook/loading-data#audit-cutoff"),
+    ],
     "set_config": [("Fit faster", "../cookbook/performance")],
     "RelationalFeaturizer": [
         ("Relational features", TUTORIALS + "relational-features"),
@@ -254,9 +263,14 @@ def public_path(target: str) -> str:
 
 
 def external_url(target: str) -> str | None:
+    if target in EXTERNAL_PAGES:
+        return EXTERNAL_PAGES[target]
     head, _, name = target.partition(".")
     last = target.rsplit(".", 1)[-1]
     if head == "sklearn":
+        parent = target.rsplit(".", 1)[0]
+        if parent.rsplit(".", 1)[-1][:1].isupper():
+            return f"{SKLEARN.format(parent)}#{target}"
         # scikit-learn has pages for public objects, not for modules.
         return (
             SKLEARN.format(target)
