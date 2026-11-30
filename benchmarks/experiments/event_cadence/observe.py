@@ -179,12 +179,21 @@ def boundary_check() -> None:
         .drop_duplicates()
         .sort_values("time")
     )
+    # A one-minute gap after a long silence exposes cancellation in day units.
+    latest = at - pd.Timedelta(minutes=48112)
+    close = pd.DataFrame(
+        {"owner": [5, 5], "time": [latest - pd.Timedelta(minutes=1), latest]}
+    )
+    events = pd.concat([events, close], ignore_index=True).sort_values("time")
     q = cohort(events, at)
     raw = features(database(events)).fit_transform(q)
     result = columns(raw, "cadence")
-    np.testing.assert_array_equal(result[:, -4], [0, 1, 2, 2])
+    np.testing.assert_array_equal(result[:, -4], [0, 1, 2, 2, 2])
     np.testing.assert_allclose(
-        result[:, -1], [np.nan, np.nan, 7 / 49, 1 / 55], equal_nan=True
+        result[:, -1],
+        [np.nan, np.nan, 7 / 49, 1 / 55, 48112.0],
+        rtol=1e-12,
+        equal_nan=True,
     )
 
 
@@ -204,7 +213,7 @@ def main() -> None:
     q = cohort(events, at)
     ytest = target(events, q, at)
     x, y = training(events, at)
-    # The experiment supplies future records to the database to exercise its cutoff filter.
+    # Include the outcome week in the database to exercise the cutoff filter.
     events = events.loc[events.time < at + WEEK]
     db = database(events)
     row: dict[str, Any] = dict(

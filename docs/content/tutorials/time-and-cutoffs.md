@@ -243,6 +243,15 @@ print([name for name in latest.get_feature_names_out() if "amount" in name])
 ['last(orders.amount)', 'trend(orders.amount)']
 ```
 
+Pair event age with a count over the same history. Zero events give a
+missing age, while one event already gives a measurable age. A different
+question is whether the elapsed time is long *for this entity*. Dividing by
+its mean completed inter-event interval needs at least two distinct event
+times. In a [weekly return-forecast study](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/event_cadence),
+this ratio gained 0.0114 average precision on messages and 0.0042 on
+purchases over counts and raw ages. The purchase gain fell below the
+study's prespecified 0.005 threshold.
+
 ## Gaps and label horizons
 
 Suppose the target is whether a customer buys in the next 60 days. A
