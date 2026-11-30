@@ -153,6 +153,20 @@ The last column is the difference between each customer's largest and
 smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
 
+## Evaluate a candidate primitive
+
+Compare a model trained on the existing features with the same model trained
+on those features plus the candidate. Reserve complete entities or later
+prediction intervals before designing the kernel. A second feature of
+comparable cost can help identify which property of the candidate matters.
+
+For example, adding the mean absolute change between successive readings
+raised balanced accuracy from 0.570 to 0.706 on FordA engine traces. On
+ECG5000 heartbeats it fell from 0.463 to 0.454. An order-independent
+dispersion feature reached 0.469 on ECG5000. The successive-change
+implementation remains a benchmark example.
+[Evaluation protocol and results](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/successive_change)
+
 ## Share it as a plugin
 
 To make a primitive available to other projects, put your registration code
