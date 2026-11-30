@@ -33,6 +33,9 @@ class RawColumn:
     #: or ``Enum``, Arrow dictionaries, also in Parquet files) or a column
     #: stored as categorical that is read again.
     declared_categorical: bool = False
+    # A Python sequence can mix integer and floating scalars. NumPy promotes
+    # those to a common dtype before we know whether this column is a key.
+    key_input: list[Any] | tuple[Any, ...] | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -259,7 +262,12 @@ def _raw_from_array(name: str, array: Any) -> RawColumn:
     kind = values.dtype.kind
     if kind == "f":
         missing = missing | np.isnan(values)
-        return RawColumn(values, missing, "numeric")
+        return RawColumn(
+            values,
+            missing,
+            "numeric",
+            key_input=array if isinstance(array, list | tuple) else None,
+        )
     if kind in "iu":
         return RawColumn(values, missing, "numeric")
     if kind == "b":
@@ -476,6 +484,8 @@ def _object_key_numbers(name: str, present: np.ndarray) -> np.ndarray:
 def normalize_key_values(name: str, raw: RawColumn) -> np.ndarray:
     """Return key values as ``int64``, ``float64`` or ``str`` with nulls filled."""
     values, missing = raw.values, raw.missing
+    if raw.key_input is not None:
+        values = np.asarray(raw.key_input, dtype=object)
     hint = raw.hint if raw.hint != "object" else _object_kind(name, values, missing)
     if hint == "numeric":
         if values.dtype.kind == "O":

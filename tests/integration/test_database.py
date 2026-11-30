@@ -1075,6 +1075,20 @@ def test_imported_integer_keys_preserve_neighbors_and_reject_overflow(backend):
         assert str(keys[0]) not in str(info.value)
 
 
+def test_python_sequences_keep_key_scalars_before_numpy_promotes_them():
+    """A float in the table or a second input column cannot round a Python key."""
+    big = 2**53 + 1
+    db = Database(
+        {"p": {"id": [big - 1, big, 1.0], "value": [3, 7, 9]}}, primary_keys={"p": "id"}
+    )
+    feature = RelationalFeaturizer(
+        db, entity="p", key=0, include=["value"], passthrough=False
+    )
+    np.testing.assert_array_equal(
+        feature.fit_transform([[big, 0.5], [big - 1, 1.5]])[:, 0], [7, 3]
+    )
+
+
 def test_free_text_feeds_no_feature_unless_declared_categorical(tmp_path):
     """Long, nearly all distinct strings (reviews) are inferred as text and feed
     no feature, with missing values that conditions can read; repeated long

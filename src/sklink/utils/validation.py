@@ -311,6 +311,12 @@ def check_relational_X(
         key_missing = np.zeros(n_samples, dtype=bool)
         for position in key_positions:
             raw = columns[position]
+            if isinstance(X, list | tuple) and raw.values.dtype.kind == "f":
+                # A float in another position can promote the whole 2D input.
+                # Recover the key column from the original Python scalars.
+                raw = _raw_from_array(
+                    f"key column {position}", [row[position] for row in X]
+                )
             key_missing |= raw.missing
             keys.append(normalize_key_values(f"key column {position}", raw))
         if key_missing.any():
