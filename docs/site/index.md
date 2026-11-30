@@ -170,7 +170,7 @@ accuracy 0.959
   <h2 id="closing-title">Working with <em>multi-table data?</em></h2>
   <p>Share your table schema, the entity you predict for and the target you want to model.</p>
   <div class="atlas-actions">
-    <a class="atlas-primary" href="https://github.com/rodrigo-arenas/scikit-link/discussions">Share your use case <span aria-hidden="true">→</span></a>
+    <a class="atlas-primary" href="https://github.com/rodrigo-arenas/scikit-link/issues">Share your use case <span aria-hidden="true">→</span></a>
     <a class="atlas-secondary" href="https://github.com/rodrigo-arenas/scikit-link">Watch the repository</a>
   </div>
 </section>

@@ -1,6 +1,6 @@
 ---
 title: "Cookbook: loading relational data"
-description: Recipes to build a scikit-link Database from CSV files, a SQL database, NumPy arrays without pandas, Parquet folders and Polars, and to keep extra columns in X.
+description: Load CSV, SQL, NumPy, Parquet and Polars tables into scikit-link. Audit entity joins against source rows and verify temporal features at a cutoff.
 ---
 
 # Loading relational data
@@ -45,7 +45,8 @@ relationships = [("tickets.customer_id", "customers.customer_id")]
 
 If you have files already, start at `pd.read_csv`. Use the same type for
 keys on both sides of the relationship. For IDs with leading zeroes, use
-`dtype={"customer_id": "string"}` on both reads to keep the zeroes.
+`dtype={"customer_id": "string"}` on both reads to keep the zeroes. For adjacent large numeric IDs, see the
+[CSV join audit](#audit-entity-joins).
 
 ```python
 from pathlib import Path
@@ -214,3 +215,101 @@ print(featurizer.get_feature_names_out()[:3])
 ```text
 ['nps_score' 'plan' 'count(tickets)']
 ```
+
+## Find a join that passes validation but assigns the wrong history {#audit-entity-joins}
+
+These two account IDs differ by one. They sit at the precision limit of a float64. Read both the primary key and the foreign key as text from the CSV files, before either can pass through a floating-point column. The example deliberately assigns one order to the wrong existing account during import. The source system's order ID gives us a second way to identify that order.
+
+```python
+from io import StringIO
+
+import numpy as np
+import pandas as pd
+
+from sklink import Database, rebind
+from sklink.feature_extraction import RelationalFeaturizer
+
+a, b, empty = "9007199254740992", "9007199254740993", "9007199254740994"
+customers_csv = StringIO(f"id\n{a}\n{b}\n{empty}\n")
+orders_csv = StringIO(f"""order,buyer,placed
+12,{a},2024-01-01
+13,{b},2024-01-01
+14,{b},2024-01-02
+15,{b},2024-01-03
+""")
+customers = pd.read_csv(customers_csv, dtype={"id": "string"})
+source = pd.read_csv(orders_csv, dtype={"buyer": "string"}, parse_dates=["placed"])
+imported = source.copy()
+imported.loc[imported["order"] == 13, "buyer"] = a
+db = Database(
+    {"customers": customers, "orders": imported},
+    primary_keys={"customers": "id", "orders": "order"},
+    relationships=[("orders.buyer", "customers.id")],
+    time_columns={"orders": "placed"},
+)
+queries = pd.DataFrame({"id": [b, a, b, empty]})
+counts = RelationalFeaturizer(
+    db, entity="customers", key="id", include=["count(orders)"], passthrough=False
+).fit(queries)
+expected = queries["id"].map(source.groupby("buyer").size()).fillna(0)
+observed = counts.transform(queries)[:, 0]
+print(pd.DataFrame({"source": expected.astype(int), "observed": observed.astype(int)}))
+```
+
+<!-- output -->
+```text
+   source  observed
+0       3         2
+1       1         2
+2       3         2
+3       0         0
+```
+
+The repeated query for customer B exposes the same discrepancy twice. To trace it to the input, align the stored rows by the source order ID. A database can reorder rows by its primary key.
+
+```python
+stored = db.table("orders", output="pandas").set_index("order")
+owners = source.set_index("order")["buyer"]
+print(owners.index[owners.ne(stored["buyer"].reindex(owners.index))].tolist())
+clean = db.with_tables(orders=source)
+clean_counts = rebind(counts, clean).transform(queries)[:, 0]
+np.testing.assert_array_equal(clean_counts, expected)
+print(clean_counts.astype(int).tolist())
+```
+
+<!-- output -->
+```text
+[13]
+[3, 1, 3, 0]
+```
+
+Use an independent identifier for this reconciliation. If the import already rounded an ID, consult an exact source export before rebuilding features or refitting a model. For composite keys compare the full tuple. See [database keys and validation](../tutorials/describe-your-database) for missing and unknown key policies.
+
+## Check a prediction cutoff by deleting events {#audit-cutoff}
+
+Fit the feature transformer on two customers, then query the same customer at two cutoffs. For each cutoff, evaluate the fitted transformer against a second database containing only the rows strictly before that instant. This checks events exactly at the cutoff as well as later events.
+
+```python
+as_of = pd.DataFrame({"id": [b, b, empty], "at": pd.to_datetime(
+    ["2024-01-02", "2024-01-03", "2024-01-03"]
+)})
+training = pd.DataFrame({"id": [a, b], "at": pd.to_datetime(["2024-01-02"] * 2)})
+temporal = RelationalFeaturizer(
+    clean, entity="customers", key="id", time="at",
+    include=["count(orders)"], passthrough=False,
+).fit(training)
+full = temporal.transform(as_of)[:, 0]
+for cutoff, rows in as_of.groupby("at"):
+    visible = source.loc[source["placed"] < cutoff]
+    snapshot = clean.with_tables(orders=visible)
+    physical = rebind(temporal, snapshot).transform(rows)[:, 0]
+    np.testing.assert_array_equal(full[rows.index], physical)
+print(full.astype(int).tolist())
+```
+
+<!-- output -->
+```text
+[1, 2, 0]
+```
+
+At the first cutoff, B's January 2 order is still invisible. At the second, its January 3 order is still invisible. A column updated after prediction on an already visible row needs its own availability check. The [temporal validation tutorial](../tutorials/time-and-cutoffs) explains label horizons, windows and time-based splits. The [pipeline recipes](./pipelines) show how to train an estimator on the resulting features.

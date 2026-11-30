@@ -139,7 +139,7 @@ condition_penalty=6      train 1.000  test 0.892
 
 ## Thresholds {#bins}
 
-`max_bins` sets the candidate thresholds of a numeric expression, and
+`max_bins` allows up to `max_bins - 1` split points for a numeric expression, and
 `max_condition_bins` those of a numeric column inside a condition before the
 exact refinement. Fewer bins fit faster and, as here, often cost nothing;
 too few can miss the right cut. The example varies `max_condition_bins`;

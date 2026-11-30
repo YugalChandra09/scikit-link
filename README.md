@@ -40,6 +40,8 @@ scikit-learn pipelines and cross-validation.
   <a href="https://scikit-link.rodrigo-arenas.com/roadmap">Roadmap</a>
 </p>
 
+For changes on `main` since the published release, see the [development notes](https://scikit-link.rodrigo-arenas.com/dev/release-notes#development-since-0-1-0).
+
 ## Why scikit-link
 
 - **No hand-written joins and group-bys.** The estimators compute aggregates
@@ -69,7 +71,7 @@ the import is `sklink`.
 
 ## Quickstart
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/c2bfafbf4c192bbdb47773c40e4cc690678f05b0/examples/quickstart.ipynb)
 
 ```python
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -202,7 +204,7 @@ splits and tuning budget.
 scikit-link is young, and contributions of every size help:
 
 - **Share your schema.** Tell us about your tables and task in
-  [Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions);
+  [GitHub Issues](https://github.com/rodrigo-arenas/scikit-link/issues);
   real use cases decide what comes next.
 - **Report a bug or ask for a feature** in
   [Issues](https://github.com/rodrigo-arenas/scikit-link/issues).

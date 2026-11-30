@@ -42,8 +42,7 @@ boosting = RelationalGradientBoostingClassifier(
 
 To run in a few minutes, the examples use 400 samples, 30 trees and two or
 three values per parameter. On your own data, search wider ranges with more
-values, such as those [at the end of this page](#ranges), and let early
-stopping choose the number of trees: a wider search usually finds better
+values, such as those [at the end of this page](#ranges), and choose the number of trees with a validation split that matches deployment: a wider search usually finds better
 settings, at the cost of more fits.
 
 ## Learning rate and number of trees {#learning-rate}
@@ -72,9 +71,10 @@ training samples and stops when their loss has not improved by `tol` for
 `n_iter_no_change` iterations, so a large `n_estimators` costs only the
 trees it needs. `n_estimators_` says how many iterations it fitted. The
 held-out rows are a random split of the rows of `X`, stratified for the
-classifier: with cutoffs or several rows per entity, they share entities or
-periods with the training rows, so stop on a held-out split of your own
-instead.
+classifier: with cutoffs or several rows per entity, they can share entities or
+periods with the training rows. An outer `TemporalCutoffSplit` orders the folds,
+but each call to `fit` still makes this internal split at random. For dated
+samples, [select the stages on chronological folds](#chronological-stages).
 
 ```python
 early = RelationalGradientBoostingClassifier(
@@ -92,6 +92,59 @@ print(early.n_estimators_)
 <!-- output -->
 ```text
 55
+```
+
+## Select the number of stages on chronological folds {#chronological-stages}
+
+Set `n_iter_no_change=None` and reserve the latest cutoff for a single final
+evaluation. Here the same customers return each quarter. The model reads orders
+strictly before each cutoff. Treat each synthetic label as available at its cutoff.
+For labels observed later, set the splitter's
+[label horizon](../tutorials/time-and-cutoffs#gaps-and-label-horizons)
+and exclude training labels that would still be unknown at the final cutoff.
+
+Fit the largest candidate once per fold. Its staged probabilities let each
+candidate see the same validation rows. Select the lowest mean log loss,
+breaking ties in favor of fewer stages, then refit on all earlier cutoffs.
+
+```python
+import numpy as np
+from sklearn.metrics import log_loss
+from sklink.model_selection import TemporalCutoffSplit
+
+history, dated, labels = make_relational_classification(
+    40, signal="child_categorical", with_time=True, n_cutoffs=5, random_state=0
+)
+latest = dated["cutoff"].max()
+past = dated["cutoff"] < latest
+development, target = dated.loc[past], np.asarray(labels)[past]
+candidates = (2, 4, 8)
+losses = {n: [] for n in candidates}
+
+def model(stages):
+    return RelationalGradientBoostingClassifier(
+        history, entity="customers", key="customer_id", time="cutoff",
+        n_estimators=stages, n_iter_no_change=None, max_depth=2, random_state=0,
+    )
+
+splitter = TemporalCutoffSplit(time="cutoff", n_splits=2)
+for train, valid in splitter.split(development):
+    assert development.iloc[train]["cutoff"].max() < development.iloc[valid]["cutoff"].min()
+    fitted = model(max(candidates)).fit(development.iloc[train], target[train])
+    for n, proba in enumerate(fitted.staged_predict_proba(development.iloc[valid]), 1):
+        if n in losses:
+            losses[n].append(log_loss(target[valid], proba, labels=fitted.classes_))
+
+chosen = min(candidates, key=lambda n: (np.mean(losses[n]), n))
+final = model(chosen).fit(development, target)
+test_proba = final.predict_proba(dated.loc[~past])
+test_loss = log_loss(np.asarray(labels)[~past], test_proba, labels=final.classes_)
+print(f"{chosen} stages, final log loss {test_loss:.3f}")
+```
+
+<!-- output -->
+```text
+8 stages, final log loss 0.269
 ```
 
 ## Size of each tree {#size}
@@ -210,7 +263,7 @@ criterion=squared_error train 1.000  test 0.950
 | Parameter | Default | Range to search | Notes |
 | --- | --- | --- | --- |
 | `learning_rate` | `0.1` | 0.02 to 0.3, log scale | Smaller with more trees |
-| `n_estimators` | `100` | Large, with `n_iter_no_change` | Do not search it with early stopping |
+| `n_estimators` | `100` | Large with early stopping, or a fixed grid | For time-ordered data use chronological validation |
 | `max_depth` | `3` | 2 to 6 | |
 | `min_samples_leaf` | `1` | 1 to 50 | |
 | `subsample` | `1.0` | 0.5 to 1.0 | |

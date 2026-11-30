@@ -11,6 +11,17 @@ upcoming changes are collected in the repository's
 Use the documentation version selector to read the guides for your installed
 release.
 
+## Development since 0.1.0 {#development-since-0-1-0}
+
+The following changes were integrated into `main` after the 0.1.0 release. The [tag comparison](https://github.com/rodrigo-arenas/scikit-link/compare/v0.1.0...4386a2a5ae325d08c0e0a461155be991a0712910) identifies the revision covered here. Installations from the 0.1.0 wheel use the behavior described in the release entry below.
+
+| Area | What changed after the release |
+| --- | --- |
+| Data and identity | A canonical single-column primary key can serve directly as its lookup index. Comparisons between normalized signed integer and floating-point keys check exact equality, including components of composite keys. See [database keys](./tutorials/describe-your-database#how-do-integer-and-floating-point-keys-match). |
+| Aggregations | Grouped means and sample standard deviations handle extreme finite readings more accurately. The NumPy backend orders first and last events at nanosecond resolution and provides optional `KernelContext.row_time_ns` for custom temporal kernels. Categorical mode and entropy use bounded counters for suitable group layouts. See [custom primitives](./tutorials/custom-primitives). |
+| Tree and forest estimators | Numeric split search can separate a frequently repeated minimum from larger values. Histogram split search and wide training matrices use less temporary memory in the measured cases. Forest prediction accumulates tree outputs in order. See the [performance cookbook](./cookbook/performance). |
+| Diagnostics and evaluation | `show_versions()` reports CPU and thread settings. The evaluation cookbook covers comparison with historical means and controlled [feature ablations](./cookbook/evaluation). The IQR, residual-forecast and successive-change experiments are benchmark studies. |
+
 <!-- towncrier release notes start -->
 
 ## 0.1.0 (2026-11-29)

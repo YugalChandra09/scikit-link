@@ -115,9 +115,8 @@ list every change.
 ## What comes next
 
 The [roadmap](../roadmap) lists the plans after 0.1.0. If you work with
-multi-table data, tell us about your use case in
-[Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions), and
-report problems in [Issues](https://github.com/rodrigo-arenas/scikit-link/issues).
+multi-table data, tell us about your use case or report a problem in
+[GitHub Issues](https://github.com/rodrigo-arenas/scikit-link/issues).
 If scikit-link helps your research, the
 [README](https://github.com/rodrigo-arenas/scikit-link#citing) explains how
 to cite it.
