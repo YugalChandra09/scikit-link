@@ -151,6 +151,19 @@ amount and order type together. The catalog can also grow quickly.
 column get their own counts; a column with more categories gets no
 conditional means or sums. Pass `conditional=False` for the smallest catalog.
 
+## Measure category diversity
+
+Set `primitives=["entropy"]` to request category diversity. Use
+`include=["entropy(orders.type)"]` to keep only that feature when other
+per-category counts are also available.
+
+For a categorical event column, `entropy` measures how evenly the observed
+categories are distributed. It uses the natural logarithm. A single observed
+category gives zero entropy, and a group with no observed category gives a
+missing value. When the possible group/category pairs fit in one counter per
+visible, nonmissing input row, the NumPy kernel builds a histogram. For
+larger category spaces it sorts the observed pairs.
+
 ## Control the catalog
 
 Limit which paths and expressions the featurizer considers.
