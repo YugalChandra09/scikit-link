@@ -159,3 +159,27 @@ table, and prediction equivalence for a test row alone and batched. Preserve
 all observations and compare to the previously published tuned references
 on the same folds. These retrospective folds are public and have appeared
 in the benchmark; their results did not select the change or these settings.
+
+All eight runs matched on per-account probabilities within each fold, as well
+as on AP and ROC AUC. These two folds and fold 0 cover distinct held-out
+accounts. Timing and sampled peak RSS below are the medians of two runs per
+revision, baseline → candidate. Positive/test counts show class imbalance.
+
+| Fold | Positive/test | ROC AUC, both | AP, both | Fit (s) | Predict (ms) | Fit RSS (MiB) | Predict RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 16/137 | 0.79416 | 0.55802 | 0.20 → 0.19 | 12.28 → 12.80 | 506.94 → 510.54 | 506.95 → 510.55 |
+| 2 | 15/136 | 0.93774 | 0.71936 | 0.23 → 0.18 | 13.75 → 11.47 | 511.71 → 508.42 | 511.72 → 508.11 |
+
+The published tuned relational forest achieved 0.82748 and 0.88485 ROC AUC
+on these folds. Manual features with LightGBM reached 0.92200 and 0.97906,
+and the relational featurizer with LightGBM reached 0.93595 and 0.95647.
+Only baseline versus candidate uses the identical 16-tree budget. The older
+tuned scores supply context; the reference models were not retrained in
+this replay. The PKDD99 task's treatment of undated tables and its random
+account folds prevent an interpretation as a prospective deployment test.
+
+Run `python benchmarks/experiments/skewed_bins/pkdd.py CACHE_DIR INDEX`
+with INDEX 1 or 2. Set PYTHONPATH to each target checkout's src and the
+reporting checkout, as in the primary replay. Pin all runs to the same CPU
+and alternate the two variant orders across two repetitions per fold.
+[Raw timings, RSS and split/prediction digests](./pkdd.jsonl).

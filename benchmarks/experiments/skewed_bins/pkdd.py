@@ -40,7 +40,8 @@ def main() -> None:
     split = splits[args.split_index]
     train, test = data.X.iloc[split.fit], data.X.iloc[split.test]
     assert not np.intersect1d(train[data.key], test[data.key]).size
-    assert "loan" not in data.tables and "status" not in data.X
+    assert "loan" not in data.tables
+    assert "status" not in data.X
     model = RelationalRandomForestClassifier(
         data.get_database(),
         entity=data.entity,
