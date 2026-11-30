@@ -145,3 +145,17 @@ Python 3.12.14, NumPy 2.5.5, pandas 3.1.1, scikit-learn 1.9.1 and psutil
 7.2.2. The primary runs used NumPy tree kernels and one thread for BLAS and
 OpenMP. Other validation processes used separate CPU affinity on the same
 machine and shared its four-core quota.
+
+## Additional reserved PKDD99 folds
+
+Before measuring further real relational outcomes, freeze e2bbb07 and
+6b8b389. Use seed 0 from the published split manifest and take folds 1 and 2
+in sequence after the fold 0 replay. Fit both variants with 16 trees, depth
+four, seed 19, no learned conditions, 255 bins and one thread. Use the same
+train and test rows in each pair. Compare ROC AUC, average precision, fit and
+prediction time and peak RSS in two reversed-order fresh-process repetitions
+per fold on CPU 0. Check disjoint accounts, exclusion of the loan outcome
+table, and prediction equivalence for a test row alone and batched. Preserve
+all observations and compare to the previously published tuned references
+on the same folds. These retrospective folds are public and have appeared
+in the benchmark; their results did not select the change or these settings.
