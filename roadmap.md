@@ -20,4 +20,4 @@ shows how to install it from PyPI.
 ## Influence the roadmap
 
 Tell us about your data and your use case in
-[GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+[GitHub Issues](https://github.com/rodrigo-arenas/scikit-link/issues).

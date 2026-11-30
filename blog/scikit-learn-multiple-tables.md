@@ -192,4 +192,4 @@ or [gradient boosting](https://scikit-link.rodrigo-arenas.com/stable/tutorials/r
 For model selection and deployment, see the
 [tutorials](https://scikit-link.rodrigo-arenas.com/stable/tutorials/).
 Questions about your own schema are welcome in
-[GitHub Discussions](https://github.com/rodrigo-arenas/scikit-link/discussions).
+[GitHub Issues](https://github.com/rodrigo-arenas/scikit-link/issues).

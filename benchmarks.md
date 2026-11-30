@@ -9,8 +9,7 @@ description: >-
 
 **The benchmark harness compares scikit-link estimators with gradient-boosted
 decision trees (GBDTs) on the entity table alone or with hand-built relational
-features, and with scores published for the same RelBench tasks.** Methods run
-by the harness use the same splits and tuning budget.
+features, and with scores published for the same RelBench tasks.** The boards report each method’s split and tuning budget. Published reference scores retain the training protocol of their source.
 
 On rel-f1 driver-position, the test races are more recent than the training
 races, and their finishing position numbers are lower on average. A constant
@@ -36,7 +35,7 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 |---|---|
 | Entity table + GBDT | Uses the main table as a baseline for measuring the value of related tables |
 | Manual features + GBDT | Uses task-specific aggregations based on public solutions and published recipes, where available |
-| Deep Feature Synthesis + GBDT (planned) | Featuretools features at depth 2, with tuned gradient boosting |
+| Deep Feature Synthesis + GBDT | The harness implements depth-2 Featuretools features in the `dfs_*` methods. These require a separate pandas 2 environment. See the [DFS setup](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks#dfs-featuretools) |
 | AutoML (planned) | AutoGluon Tabular on the manual features, and TabPFN on small datasets |
 | Simple baseline | A constant prediction, such as the median of the training labels for a regression task |
 | Published results | Scores reported by papers and leaderboards on the same official RelBench splits, marked *reported* and not run by us |
