@@ -20,9 +20,10 @@ def main() -> None:
     p.add_argument("--output", required=True, type=Path)
     p.add_argument("--diagnostic", action="store_true")
     args = p.parse_args()
-    script = Path(__file__).with_name("observe.py").resolve()
-    repo = script.parents[3]
     roots = (args.baseline.resolve(), args.candidate.resolve())
+    # Use the measured harness for both revisions, including its timing boundaries.
+    repo = roots[1]
+    script = repo / "benchmarks/experiments/forest_fit_dispatch/observe.py"
     bike = args.bike.resolve()
     env = {
         **os.environ,
