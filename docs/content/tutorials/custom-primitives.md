@@ -32,6 +32,13 @@ what the featurizer chooses for a semantic type; `last` and `trend` apply only
 in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
+The built-in `mean` averages the visible, nonmissing readings in each group.
+A group containing two readings of `1e308` has a mean of `1e308`, even
+though their sum exceeds the range of float64. If a finite group's running
+sum overflows, the kernel recomputes that group's mean with exact
+accumulation before rounding to float64. Groups without readings have a
+missing mean.
+
 The built-in `std` returns the sample standard deviation of the visible,
 nonmissing values, in the original measurement units. With fewer than two
 values it returns a missing result. It measures spread relative to a local
