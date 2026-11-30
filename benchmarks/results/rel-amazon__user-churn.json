@@ -1,0 +1,238 @@
+{
+  "dataset": {
+    "display_name": "RelBench rel-amazon (Amazon reviews)",
+    "license": "See the RelBench dataset page (license of the original source)",
+    "n_entities": 1583843,
+    "n_samples": 5470060,
+    "name": "rel-amazon",
+    "source": "Robinson, J. et al. (2024). RelBench: A Benchmark for Deep Learning on Relational Databases. NeurIPS Datasets and Benchmarks. https://relbench.stanford.edu",
+    "tables": [
+      {
+        "columns": 5,
+        "name": "review",
+        "rows": 12644508
+      },
+      {
+        "columns": 4,
+        "name": "product",
+        "rows": 506012
+      },
+      {
+        "columns": 2,
+        "name": "customer",
+        "rows": 1850193
+      }
+    ],
+    "task": "user-churn",
+    "url": "https://relbench.stanford.edu/datasets/rel-amazon/"
+  },
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz (4 logical cores)",
+    "date": "2026-11-30T02:03:00+00:00",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "sklink_version": "0.1.0.dev0+g62c660a"
+  },
+  "format_version": 1,
+  "metric": {
+    "higher_is_better": true,
+    "name": "roc_auc"
+  },
+  "protocol": {
+    "n_splits": 1,
+    "notes": [
+      "Rule 2: every learned statistic (category vocabularies, DFS interesting values, sklink catalogs and thresholds, GBDT encoders) is fitted on the training rows of each split only.",
+      "GBDT tuning: optuna-tpe, 30 trials per split, budget 120.0s, first trial = defaults. The search is nested in each outer split on an inner validation split (20% of the training rows, or the official validation table), which also early-stops boosting; the best configuration is refitted on the whole training split with the number of rounds found.",
+      "Times are means per split of the whole pipeline (features + model), n_jobs=-1; fit_seconds excludes the search. peak_memory_mb: psutil-rss peak over fit and predict above the start of the split (a lower bound), the maximum over splits.",
+      "Every method uses the same splits; params.splits_digest fingerprints their rows and labels.",
+      "Refit regime: the final model is fitted on the official train table only, as in RelBench's own baselines.",
+      "RelBench: official train/val/test tables; models are tuned and early stopped on val, refitted as the refit regime note says and scored on test.",
+      "RelBench: rows are visible when their timestamp is strictly before the sample's cutoff (sklink's rule), for every method.",
+      "RelBench: free-text columns left out for every method: product.title, product.description, review.review_text, review.summary.",
+      "Run on a Kaggle CPU-only notebook (4 cores, 31 GB, no accelerator) at scikit-link main 62c660a; environment.sklink_version is that commit.",
+      "Seeds: 3 fixed seeds (0, 1, 2) for every method, never chosen.",
+      "The native sklink models are pending.",
+      "Reported results are copied from their references, not rerun; scores converted from percent."
+    ],
+    "seeds": 3,
+    "split": "official"
+  },
+  "results": [
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": 38.627,
+      "label": "Entity table only + LightGBM",
+      "method": "entity_only_lightgbm",
+      "n_features": 1,
+      "params": {
+        "feature_params": {},
+        "features": "entity_only",
+        "fixed_learner_params": {},
+        "learner": "lightgbm",
+        "n_jobs": -1,
+        "search_seconds": 183.844,
+        "splits_digest": "5294ea8339daf7d6fe3b2aaa088eeb4c4e180d80bcf67d08cd3113915e9ed11b",
+        "tuned": [
+          {
+            "colsample_bytree": 0.5389238394711238,
+            "learning_rate": 0.05176340429875833,
+            "min_child_samples": 57,
+            "n_estimators": 55,
+            "num_leaves": 94,
+            "reg_alpha": 0.006502000785097662,
+            "reg_lambda": 8.675307976899775e-05,
+            "subsample": 0.7724415914984484
+          },
+          {
+            "colsample_bytree": 0.31230955087618706,
+            "learning_rate": 0.010855056299622884,
+            "min_child_samples": 26,
+            "n_estimators": 239,
+            "num_leaves": 80,
+            "reg_alpha": 6.066153585423825e-07,
+            "reg_lambda": 0.16095375684846697,
+            "subsample": 0.7793449142228759
+          },
+          {
+            "colsample_bytree": 0.6233136754216313,
+            "learning_rate": 0.06392785059363248,
+            "min_child_samples": 14,
+            "n_estimators": 45,
+            "num_leaves": 22,
+            "reg_alpha": 1.6263705744269592e-07,
+            "reg_lambda": 0.0004189894535337335,
+            "subsample": 0.8105669163846474
+          }
+        ]
+      },
+      "peak_memory_mb": 304.8,
+      "predict_seconds": 2.37,
+      "reference": null,
+      "score_mean": 0.511828,
+      "score_std": 1e-05,
+      "scores": [
+        0.511842,
+        0.511826,
+        0.511817
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "sklink",
+      "fit_seconds": 343.656,
+      "label": "sklink RelationalFeaturizer + LightGBM",
+      "method": "sklink_featurizer_lightgbm",
+      "n_features": 44,
+      "params": {
+        "feature_params": {},
+        "features": "sklink_featurizer",
+        "fixed_learner_params": {},
+        "learner": "lightgbm",
+        "n_jobs": -1,
+        "search_seconds": 408.676,
+        "splits_digest": "5294ea8339daf7d6fe3b2aaa088eeb4c4e180d80bcf67d08cd3113915e9ed11b",
+        "tuned": [
+          {
+            "colsample_bytree": 1.0,
+            "learning_rate": 0.05,
+            "min_child_samples": 20,
+            "n_estimators": 500,
+            "num_leaves": 31,
+            "reg_alpha": 1e-08,
+            "reg_lambda": 1e-08,
+            "subsample": 1.0
+          },
+          {
+            "colsample_bytree": 1.0,
+            "learning_rate": 0.05,
+            "min_child_samples": 20,
+            "n_estimators": 312,
+            "num_leaves": 31,
+            "reg_alpha": 1e-08,
+            "reg_lambda": 1e-08,
+            "subsample": 1.0
+          },
+          {
+            "colsample_bytree": 1.0,
+            "learning_rate": 0.05,
+            "min_child_samples": 20,
+            "n_estimators": 280,
+            "num_leaves": 31,
+            "reg_alpha": 1e-08,
+            "reg_lambda": 1e-08,
+            "subsample": 1.0
+          }
+        ]
+      },
+      "peak_memory_mb": 6473.4,
+      "predict_seconds": 21.045,
+      "reference": "scikit-link (this repository)",
+      "score_mean": 0.67308,
+      "score_std": 0.00011,
+      "scores": [
+        0.673234,
+        0.672986,
+        0.673021
+      ],
+      "source": "run",
+      "tuning": {
+        "budget_seconds": 120.0,
+        "n_trials": 30,
+        "tool": "optuna-tpe"
+      }
+    },
+    {
+      "family": "flatten+gbdt",
+      "fit_seconds": null,
+      "label": "LightGBM, entity table (RelBench paper)",
+      "method": "relbench_lightgbm",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Robinson et al. (2024), RelBench: A Benchmark for Deep Learning on Relational Databases, NeurIPS Datasets and Benchmarks, arXiv:2407.20060, Table 3",
+      "score_mean": 0.5222,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    },
+    {
+      "family": "gnn",
+      "fit_seconds": null,
+      "label": "RDL GraphSAGE (RelBench paper)",
+      "method": "relbench_rdl",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Robinson et al. (2024), RelBench: A Benchmark for Deep Learning on Relational Databases, NeurIPS Datasets and Benchmarks, arXiv:2407.20060, Table 3",
+      "score_mean": 0.7042,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    },
+    {
+      "family": "gnn",
+      "fit_seconds": null,
+      "label": "RelGNN",
+      "method": "relgnn",
+      "n_features": null,
+      "params": {},
+      "peak_memory_mb": null,
+      "predict_seconds": null,
+      "reference": "Chen et al. (2025), RelGNN: Composite Message Passing for Relational Deep Learning, arXiv:2502.06784, Table 1",
+      "score_mean": 0.7099,
+      "score_std": null,
+      "scores": [],
+      "source": "reported",
+      "tuning": null
+    }
+  ]
+}
