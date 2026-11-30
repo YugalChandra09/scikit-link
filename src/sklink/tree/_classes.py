@@ -567,7 +567,9 @@ class RelationalDecisionTreeClassifier(ClassifierMixin, BaseRelationalTree):  # 
         ``record_candidates``, such a node records only those few among the
         questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
-        Thresholds per base feature, as quantiles of the training samples.
+        Number of bins per numeric base feature. When all requested training
+        quantiles equal the minimum, the tree can still split the minimum
+        from larger observed values.
     max_condition_bins : int, default=32
         Candidate cuts per numeric condition column before refinement; a
         quarter of it, at least 2, for a column of a looked-up table (see
@@ -927,7 +929,9 @@ class RelationalDecisionTreeRegressor(RegressorMixin, BaseRelationalTree):  # ty
         ``record_candidates``, such a node records only those few among the
         questions with learned conditions. ``None`` searches on all samples.
     max_bins : int, default=255
-        Thresholds per base feature.
+        Number of bins per numeric base feature. When all requested training
+        quantiles equal the minimum, the tree can still split the minimum
+        from larger observed values.
     max_condition_bins : int, default=32
         Candidate cuts per numeric condition column before refinement; a
         quarter of it, at least 2, for a column of a looked-up table (see

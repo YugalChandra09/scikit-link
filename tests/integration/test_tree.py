@@ -137,6 +137,19 @@ def test_max_features_search_goes_on_until_a_valid_split(max_features):
     assert tree.fit(X, y).score(X, y) == 1.0
 
 
+def test_quantiles_at_minimum_keep_a_split_for_a_varying_feature():
+    """A heavy minimum must stay separable from the other training values."""
+    X = np.arange(8, dtype=float)[:, None]
+    y = X[:, 0] > 0
+    weights = np.array([80, 1, 1, 1, 1, 1, 1, 1])
+    model = RelationalDecisionTreeClassifier(max_bins=4, max_depth=1, random_state=0)
+    weighted = clone(model).fit(X, y, sample_weight=weights)
+    repeated = clone(model).fit(np.repeat(X, weights, axis=0), np.repeat(y, weights))
+    for tree in (weighted, repeated):
+        np.testing.assert_array_equal(tree.predict(X), y)
+        assert tree.tree_.threshold[0] == 0.5
+
+
 def test_codes_wider_than_16_bits():
     """A categorical column with more than 65 536 labels and ``max_bins`` above
     65 536 give the exact one-node rule. The labels of the positive class, the
