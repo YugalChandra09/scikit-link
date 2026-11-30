@@ -55,12 +55,12 @@ def data(case: str, cache: Path) -> pd.DataFrame:
                 )
                 return pd.DataFrame(
                     {
-                        "series": start.dt.weekday * 24 + start.dt.hour,
+                        "series": start.dt.day_of_week * 24 + start.dt.hour,
                         "start": start,
                         "time": start + pd.Timedelta(hours=1),
                         "value": hours.cnt,
                         "hour": hours.hr,
-                        "weekday": start.dt.weekday,
+                        "weekday": start.dt.day_of_week,
                         "month": start.dt.month,
                         "holiday": hours.holiday,
                     }

@@ -102,6 +102,25 @@ print(f"{scores.mean():.3f}")
 0.999
 ```
 
+## Can the model beat a historical mean?
+
+For a forecast of a repeated measurement, first predict from the entity's
+past measurements alone. At **each training and test cutoff**, compute the
+mean of observations already available. For short histories you can shrink
+that mean toward the global mean available at the same cutoff. Score this
+simple forecast on the same future rows as the model.
+
+To test a learned correction, give both learners the same features and the
+same historical forecast. Train one on the target and the other on the
+target minus the forecast. Add the second learner's prediction back to the
+forecast. Fix any weight on that correction before scoring later periods.
+
+In a [comparison of movie ratings and hourly bike rentals](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/history_offset),
+adding half the learned correction improved on direct training for MovieLens
+1M but still trailed the historical mean. For bike rentals, it beat the
+historical mean but trailed direct training. Compare against **both** on
+each task before adopting a fixed correction.
+
 ## Does a new aggregation improve predictions?
 
 Fit two copies of the same pipeline. Give the second featurizer the additional
