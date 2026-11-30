@@ -42,7 +42,7 @@ Relational machine learning on multi-table data, compatible with scikit-learn.
 * [**get_config**](#sklink.get_config): Return a copy of the current configuration.
 * [**rebind**](#sklink.rebind): Return a copy of a model that uses `database` instead of its current one.
 * [**set_config**](#sklink.set_config): Set resource options for the current thread.
-* [**show_versions**](#sklink.show_versions): Print the versions of scikit-link, its dependencies and the platform.
+* [**show_versions**](#sklink.show_versions): Print package versions, the platform, CPU count and thread settings.
 
 ## `sklink.Database` {#sklink.Database}
 
@@ -61,7 +61,7 @@ copied: [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated
 Time is optional. Declare `time_columns` only when rows become available at
 a given time and the estimator receives a cutoff (`time=`).
 
-**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data)
+**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data), [Audit an entity join](../cookbook/loading-data#audit-entity-joins)
 
 **Parameters:**
 
@@ -718,7 +718,7 @@ Return a copy of a model that uses `database` instead of its current one.
 The fitted state is kept. The new database must contain every table,
 column and relationship that the fitted model uses; extra ones are allowed.
 
-**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy), [Check a cutoff against a snapshot](../cookbook/loading-data#audit-cutoff)
 
 **Parameters:**
 
@@ -803,11 +803,14 @@ values.
 show_versions() -> None
 ```
 
-Print the versions of scikit-link, its dependencies and the platform.
+Print package versions, the platform, CPU count and thread settings.
 
 Paste the output into bug reports. Optional dependencies that are not
-installed are listed as `not installed`. Nothing is imported to build the
-report: versions are read from the installed package metadata.
+installed are listed as `not installed`. No dependencies are imported to
+build the report: versions are read from the installed package metadata.
+CPU availability and the OpenMP, BLAS and Numba thread environment variables
+are included to help diagnose oversubscription. Unset variables are listed
+as `not set`.
 
 **Examples:**
 

@@ -19,14 +19,14 @@ python -m pip install "scikit-link[pandas]"
 ```
 
 If you prefer to try the package in a browser, the
-[quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb)
+[0.2.0 quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/v0.2.0/examples/quickstart.ipynb)
 includes its own setup.
 
 ### Other table formats {#optional-dependencies}
 
 For Polars or PyArrow, replace `[pandas]` in the command with `[polars]` or
 `[pyarrow]`. If you pass dictionaries of NumPy columns, you can omit the
-extra. NumPy, SciPy, scikit-learn and Numba install with the package.
+extra. NumPy, SciPy and scikit-learn install with the package. On supported platforms pip also installs Numba.
 
 ## Check the installation
 
@@ -39,13 +39,14 @@ import sklink
 sklink.show_versions()
 ```
 
+The [stable documentation](https://scikit-link.rodrigo-arenas.com/stable/) follows the latest published release. The [development documentation](https://scikit-link.rodrigo-arenas.com/dev/) follows `main`. Since 0.2.0, `show_versions()` also reports CPU count and thread settings for OpenMP, BLAS and Numba. Include that output when comparing training times between machines.
+
 Continue with the [shop quickstart](./quickstart). If the import fails in a
 notebook, check that its kernel uses the environment where you ran pip.
 
 ## Faster trees, forests and boosting {#numba}
 
-Nothing to install: [Numba](https://numba.pydata.org/) comes with the
-package and compiles the inner loops of relational trees, forests and
+On supported platforms, [Numba](https://numba.pydata.org/) compiles the inner loops of relational trees, forests and
 gradient boosting. The models and predictions are exactly the same as with
 the NumPy loops. The first fit in a new environment compiles the loops once
 and caches them on disk. Each worker process loads Numba once, which takes
@@ -53,12 +54,10 @@ about a second and 100 MB. For a small forest fitted with `n_jobs`, that cost
 can outweigh the speedup; `sklink.set_config(tree_kernels="numpy")` skips
 Numba.
 
-Intel Macs and Python versions that Numba does not support yet install the
-package without it and use the NumPy loops, as do free-threaded Python builds.
-On free-threaded Python 3.13, where Numba has no wheels, pip tries to build it
-from source; install Numba's build requirements first, or install with
-`pip install --no-deps scikit-link` and then its other dependencies. See
-[fit faster](../cookbook/performance) for the other ways to save time.
+The dependency markers omit Numba on Intel macOS and on Python 3.16 and
+later. Free-threaded Python builds use the NumPy loops even if Numba is
+installed. See [fit faster](../cookbook/performance) for how to compare
+runtime and memory on your own data.
 
 ---
 
@@ -81,7 +80,7 @@ customer with at least three orders has label `1`, and all others have label
 blocks in order after [installing scikit-link with pandas](./installation).
 
 To run a similar example in the browser without installing anything, open the
-[quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb).
+[0.2.0 quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/v0.2.0/examples/quickstart.ipynb).
 
 ## 1. Load a relational database
 
@@ -559,6 +558,8 @@ Relationships are written child first, as `"table.column"`. When the table
 name is misspelled in `entity=`, the error lists the available tables; in a
 relationship it does not, so check the spelling against `db.describe()`.
 
+If every key resolves but the counts look wrong, [compare an entity’s history with the original records](../cookbook/loading-data#audit-entity-joins). An orphan check only detects keys with no parent.
+
 ## Fitting and predicting
 
 ### Keys in X that are not in the entity table
@@ -826,7 +827,9 @@ print(db.table_names, db.n_rows("orders"))
   orders. Both cases are valid.
 
 The database checks keys when it is built. Duplicate primary keys and foreign
-keys without a parent row are errors by default.
+keys without a parent row are errors by default. The database stores rows in
+canonical key order. For a unique single-column key, the sorted column also
+serves as the lookup index. You can supply rows in any order.
 
 ## Check what was inferred
 
@@ -919,6 +922,35 @@ Declare such a column `categorical` in `column_types` to aggregate it anyway,
 and declare the type of any column near those limits, so that a model fitted on
 one snapshot of the data can be used on the next.
 
+### How do I preserve large identifiers during import?
+
+Use a signed 64-bit integer column for whole-number identifiers within
+`[-2**63, 2**63 - 1]`. pandas nullable integer columns and Polars integer
+columns can carry missing foreign keys. scikit-link also preserves in-range
+integers supplied in numeric object columns. A mixture of integers and
+fractional values must fit one exact numeric representation. Import raises
+`SchemaError` if a present integer exceeds the signed range, including in a
+`UInt64` column. To use larger identifiers, read their original digits as
+strings in the primary key, every foreign key and the population table `X`.
+
+**To audit an older database**, start from a source table that still has the
+original identifiers. Check numeric object columns containing integers beyond
+`2**53` in magnitude and unsigned columns containing values above
+`2**63 - 1`. Compare their exact values and null masks with
+`db.table(name, output="numpy")`, aligning rows by a separate, trustworthy
+row identifier. For each relationship, compare which parent each nonmissing
+foreign key reaches, including every component of a composite key. A valid
+row count or a successful integrity check can hide a match to the wrong
+parent. For example, an older import could turn `18446744073709551615` into
+`-1`, which could already be another entity's key.
+
+If any identities or matches differ, rebuild the database from the original
+tables using consistent key types. Regenerate affected feature matrices,
+refit estimators trained on those histories, and recompute affected
+predictions. Loading a saved estimator preserves the model that was fitted.
+If the source already contains rounded floats, recovering the intended IDs
+requires an earlier exact export or a trusted mapping.
+
 ## Orphan rows
 
 An order is an **orphan** if its foreign key names a customer missing from
@@ -959,6 +991,19 @@ Relationship 'orders.customer_id->customers' has 1 rows in 'orders' whose key ha
 Use `orphans="warn"` to keep those orders and see a warning, or
 `orphans="ignore"` to keep them without a warning. Kept orphan rows never feed
 a customer's features, because no customer leads to them.
+
+### How do integer and floating-point keys match?
+
+When a signed 64-bit integer key meets a float64 key, their represented
+values must be equal. For example, a foreign key of `7.0` matches integer
+`7`. A float64 key of `9007199254740992.0` leaves an integer primary key
+of `9007199254740993` unmatched. The same rule applies when an estimator
+looks up entity keys from `X`, including components of a composite key.
+
+Use a typed signed 64-bit column for large identifiers within its range,
+or use strings on both sides for larger identifiers. Converting them to float64 upstream can discard digits. If a
+previously built in-memory database linked the wrong rows, rebuild it from
+the original tables and refit estimators that used those histories.
 
 ## Validation cost
 
@@ -1463,7 +1508,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 ```text
-0.624
+0.636
 ```
 
 Mean cross-validation accuracy is modest without conditional aggregates. The
@@ -1492,7 +1537,7 @@ print(f"{cross_val_score(pipe, X, y, cv=5).mean():.3f}")
 ```
 
 ```text
-0.960
+0.959
 ```
 
 Mean accuracy rises sharply on this dataset. The extra columns give the model
@@ -1500,6 +1545,19 @@ amount and order type together. The catalog can also grow quickly.
 `max_categories` (default 10) caps how many frequent categories of each
 column get their own counts; a column with more categories gets no
 conditional means or sums. Pass `conditional=False` for the smallest catalog.
+
+## Measure category diversity
+
+Set `primitives=["entropy"]` to request category diversity. Use
+`include=["entropy(orders.type)"]` to keep only that feature when other
+per-category counts are also available.
+
+For a categorical event column, `entropy` measures how evenly the observed
+categories are distributed. It uses the natural logarithm. A single observed
+category gives zero entropy, and a group with no observed category gives a
+missing value. When the possible group/category pairs fit in one counter per
+visible, nonmissing input row, the NumPy kernel builds a histogram. For
+larger category spaces it sorts the observed pairs.
 
 ## Control the catalog
 
@@ -1934,7 +1992,7 @@ The relational search has its own parameters:
 | `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
 | `condition_penalty` | `0.0` | Gain each learned condition must pay, against conditions that only fit noise on small nodes |
 | `max_search_samples` | `None` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; `None` searches on all |
-| `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
+| `max_bins` | `255` | At most `max_bins - 1` split points per numeric expression. Since 0.2.0, if every selected quantile is the minimum, a split between the two smallest distinct values remains available. |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
 | `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories. Not the featurizer's `max_categories` (default 10) |
 | `record_candidates` | `5` | Top split candidates saved per node for inspection |
@@ -3013,7 +3071,7 @@ the cutoff is excluded, as are later orders.
 The estimator's `time` parameter controls which related rows each sample can
 see. `TemporalCutoffSplit` controls which samples are in each fold. It keeps
 all samples with the same cutoff together and tests on later cutoffs than it
-trains on.
+trains on. For boosting, [select the number of stages on chronological folds](../guides/tune-gradient-boosting#chronological-stages).
 
 ```python
 from sklink.model_selection import TemporalCutoffSplit
@@ -3102,6 +3160,8 @@ tell it from a date scheduled in advance. Leave such columns out with
 as its own event table with its own time column (a `returns` table), so the
 cutoff hides it until it happens. A validation score close to perfect on a
 temporal task is the usual sign of one of these columns.
+
+For an executable check on your own features, [compare a cutoff with a physically truncated snapshot](../cookbook/loading-data#audit-cutoff).
 
 ## Windows
 
@@ -3979,6 +4039,23 @@ what the featurizer chooses for a semantic type; `last` and `trend` apply only
 in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
+The built-in `mean` averages the visible, nonmissing readings in each group.
+A group containing two readings of `1e308` has a mean of `1e308`, even
+though their sum exceeds the range of float64. If a finite group's running
+sum overflows, the kernel recomputes that group's mean with exact
+accumulation before rounding to float64. Groups without readings have a
+missing mean.
+
+The built-in `std` returns the sample standard deviation of the visible,
+nonmissing values, in the original measurement units. With fewer than two
+values it returns a missing result. It measures spread relative to a local
+reading, so a large shared offset can coexist with small variations. The
+variations must still be representable in the input values. At extreme
+magnitudes, the calculation rescales the affected group before computing
+its spread. For example, readings of `-1e308` and `1e308` give a finite
+sample standard deviation of about `1.4142e308`. When the deviation itself
+exceeds the range of `float64`, the result is positive infinity.
+
 ## Write a kernel
 
 A kernel gets the rows that matched the expression's path, visibility rules
@@ -3993,9 +4070,9 @@ the same cutoff.
 * `params` and `ctx` supply primitive parameters and context. In temporal
   mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
   epoch, and a primitive registered with `requires_time=True` also gets
-  `ctx.row_seconds`, the time of each row, as `last` and `trend` do; such a
-  primitive is only offered on tables with a time column. `spread` needs
-  neither.
+  `ctx.row_seconds`, the time of each row. Since 0.2.0, the NumPy backend also supplies
+  `ctx.row_time_ns` as integer UTC nanoseconds for exact event ordering.
+  Temporal primitives are offered on tables with a time column.
 
 Return an array of values and a Boolean mask of missing results, both of
 length `n`. A group with one order has spread zero. A group with no order
@@ -4087,6 +4164,20 @@ print(features[:3, -1])
 The last column is the difference between each customer's largest and
 smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
+
+## Evaluate a candidate primitive
+
+Compare a model trained on the existing features with the same model trained
+on those features plus the candidate. Reserve complete entities or later
+prediction intervals before designing the kernel. A second feature of
+comparable cost can help identify which property of the candidate matters.
+
+For example, adding the mean absolute change between successive readings
+raised balanced accuracy from 0.570 to 0.706 on FordA engine traces. On
+ECG5000 heartbeats it fell from 0.463 to 0.454. An order-independent
+dispersion feature reached 0.469 on ECG5000. The successive-change
+implementation remains a benchmark example.
+[Evaluation protocol and results](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/successive_change)
 
 ## Share it as a plugin
 
@@ -5170,16 +5261,15 @@ description: >-
 **Find the recipe for the task you want to do, from loading your tables to
 explaining a prediction.** Start with the setup on each page before running
 a recipe. The [quickstart](../getting-started/quickstart) puts these pieces
-together in a first model.
+together in a first model. To investigate a suspicious feature, [check the entity joins](./loading-data#audit-entity-joins) or [recalculate a cutoff from a snapshot](./loading-data#audit-cutoff).
 
 ---
 
 ---
 url: /stable/cookbook/loading-data.md
 description: >-
-  Recipes to build a scikit-link Database from CSV files, a SQL database, NumPy
-  arrays without pandas, Parquet folders and Polars, and to keep extra columns
-  in X.
+  Load CSV, SQL, NumPy, Parquet and Polars tables into scikit-link. Audit entity
+  joins against source rows and verify temporal features at a cutoff.
 ---
 
 # Loading relational data
@@ -5224,7 +5314,8 @@ relationships = [("tickets.customer_id", "customers.customer_id")]
 
 If you have files already, start at `pd.read_csv`. Use the same type for
 keys on both sides of the relationship. For IDs with leading zeroes, use
-`dtype={"customer_id": "string"}` on both reads to keep the zeroes.
+`dtype={"customer_id": "string"}` on both reads to keep the zeroes. For adjacent large numeric IDs, see the
+[CSV join audit](#audit-entity-joins).
 
 ```python
 from pathlib import Path
@@ -5387,6 +5478,108 @@ print(featurizer.get_feature_names_out()[:3])
 ```text
 ['nps_score' 'plan' 'count(tickets)']
 ```
+
+## Find a join that passes validation but assigns the wrong history {#audit-entity-joins}
+
+These two account IDs differ by one. They sit at the precision limit of a float64. Read both the primary key and the foreign key as text from the CSV files, before either can pass through a floating-point column. The example deliberately assigns one order to the wrong existing account during import. The source system's order ID gives us a second way to identify that order.
+
+```python
+from io import StringIO
+
+import numpy as np
+import pandas as pd
+
+from sklink import Database, rebind
+from sklink.feature_extraction import RelationalFeaturizer
+
+a, b, empty = "9007199254740992", "9007199254740993", "9007199254740994"
+customers_csv = StringIO(f"id\n{a}\n{b}\n{empty}\n")
+orders_csv = StringIO(f"""order,buyer,placed
+12,{a},2024-01-01
+13,{b},2024-01-01
+14,{b},2024-01-02
+15,{b},2024-01-03
+""")
+customers = pd.read_csv(customers_csv, dtype={"id": "string"})
+source = pd.read_csv(orders_csv, dtype={"buyer": "string"}, parse_dates=["placed"])
+imported = source.copy()
+imported.loc[imported["order"] == 13, "buyer"] = a
+db = Database(
+    {"customers": customers, "orders": imported},
+    primary_keys={"customers": "id", "orders": "order"},
+    relationships=[("orders.buyer", "customers.id")],
+    time_columns={"orders": "placed"},
+)
+queries = pd.DataFrame({"id": [b, a, b, empty]})
+counts = RelationalFeaturizer(
+    db, entity="customers", key="id", include=["count(orders)"], passthrough=False
+).fit(queries)
+expected = queries["id"].map(source.groupby("buyer").size()).fillna(0)
+observed = counts.transform(queries)[:, 0]
+print(pd.DataFrame({"source": expected.astype(int), "observed": observed.astype(int)}))
+```
+
+```text
+   source  observed
+0       3         2
+1       1         2
+2       3         2
+3       0         0
+```
+
+The repeated query for customer B exposes the same discrepancy twice. To trace it to the input, align the stored rows by the source order ID. A database can reorder rows by its primary key.
+
+```python
+stored = db.table("orders", output="pandas").set_index("order")
+owners = source.set_index("order")["buyer"]
+print(owners.index[owners.ne(stored["buyer"].reindex(owners.index))].tolist())
+clean = db.with_tables(orders=source)
+clean_counts = rebind(counts, clean).transform(queries)[:, 0]
+np.testing.assert_array_equal(clean_counts, expected)
+print(clean_counts.astype(int).tolist())
+```
+
+```text
+[13]
+[3, 1, 3, 0]
+```
+
+Use an independent identifier for this reconciliation. If the import already rounded an ID, consult an exact source export before rebuilding features or refitting a model. For composite keys compare the full tuple. See [database keys and validation](../tutorials/describe-your-database) for missing and unknown key policies.
+
+## Check a prediction cutoff by deleting events {#audit-cutoff}
+
+Fit the feature transformer on two customers, then query the same customer at two cutoffs. For each cutoff, evaluate the fitted transformer against a second database containing only the rows strictly before that instant. This checks events exactly at the cutoff as well as later events.
+
+```python
+as_of = pd.DataFrame(
+    {
+        "id": [b, b, empty],
+        "at": pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-03"]),
+    }
+)
+training = pd.DataFrame({"id": [a, b], "at": pd.to_datetime(["2024-01-02"] * 2)})
+temporal = RelationalFeaturizer(
+    clean,
+    entity="customers",
+    key="id",
+    time="at",
+    include=["count(orders)"],
+    passthrough=False,
+).fit(training)
+full = temporal.transform(as_of)[:, 0]
+for cutoff, rows in as_of.groupby("at"):
+    visible = source.loc[source["placed"] < cutoff]
+    snapshot = clean.with_tables(orders=visible)
+    physical = rebind(temporal, snapshot).transform(rows)[:, 0]
+    np.testing.assert_array_equal(full[rows.index], physical)
+print(full.astype(int).tolist())
+```
+
+```text
+[1, 2, 0]
+```
+
+At the first cutoff, B's January 2 order is still invisible. At the second, its January 3 order is still invisible. A column updated after prediction on an already visible row needs its own availability check. The [temporal validation tutorial](../tutorials/time-and-cutoffs) explains label horizons, windows and time-based splits. The [pipeline recipes](./pipelines) show how to train an estimator on the resulting features.
 
 ---
 
@@ -5657,11 +5850,11 @@ customer_id
 ---
 url: /stable/cookbook/evaluation.md
 description: >-
-  Recipes to evaluate relational models: cross-validation, grouped and temporal
-  splits, hyperparameter search and fair comparisons with flattened features.
+  Choose grouped or temporal splits for relational data, prevent label leakage,
+  and compare feature aggregations on the same folds with scikit-learn.
 ---
 
-# Evaluation and tuning
+# How to evaluate and tune relational models
 
 **Compare a model trained on the entity table with one that also uses related
 rows. Score both on the same folds before tuning their parameters.** Use a
@@ -5757,6 +5950,63 @@ print(f"{scores.mean():.3f}")
 ```text
 0.999
 ```
+
+## Can the model beat a historical mean?
+
+For a forecast of a repeated measurement, first predict from the entity's
+past measurements alone. At **each training and test cutoff**, compute the
+mean of observations already available. For short histories you can shrink
+that mean toward the global mean available at the same cutoff. Score this
+simple forecast on the same future rows as the model.
+
+To test a learned correction, give both learners the same features and the
+same historical forecast. Train one on the target and the other on the
+target minus the forecast. Add the second learner's prediction back to the
+forecast. Fix any weight on that correction before scoring later periods.
+
+In a [comparison of movie ratings and hourly bike rentals](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/history_offset),
+adding half the learned correction improved on direct training for MovieLens
+1M but still trailed the historical mean. For bike rentals, it beat the
+historical mean but trailed direct training. Compare against **both** on
+each task before adopting a fixed correction.
+
+You can also estimate a blend weight from earlier forecast errors. Fit the
+base learner on the weeks preceding each calibration week, predict that
+week, then use those predictions to estimate one weight for the historical
+mean and the learner. Reserve later weeks for scoring. In a
+[rolling weekly comparison](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/causal_history_blend),
+a regularized blend reduced mean RMSE by 9.1% against native boosting on
+transformer temperature, but increased it by 12.9% on traffic volume.
+Include persistence and the last observation for the same calendar slot
+when checking whether the combination helps.
+
+## Does a new aggregation improve predictions?
+
+Fit two copies of the same pipeline. Give the second featurizer the additional
+aggregation and keep the learner, split indices, search budget and metric the
+same. Choose the metric and a meaningful improvement on development data.
+Reserve a final set of entities or dates before comparing alternatives. Record
+the score difference for each paired split so a large gain on one population
+does not hide a loss elsewhere.
+
+Choose the split from the prediction you intend to make:
+
+| Prediction | Evaluation split | Leakage check |
+| --- | --- | --- |
+| Activity of a person absent from training | Group by person, including all overlapping signal windows | Train and test have disjoint participant IDs |
+| Tomorrow’s consumption for a known household | Hold out later calendar dates | Every training target is observable by the first evaluation forecast, and every feature uses only events before its own cutoff |
+
+A next-day label takes a day to become available. Compare each training
+label’s **end time** with the evaluation forecast origin when building the
+split. Ordering samples by feature cutoff alone can leave training labels
+that extend into the evaluation period. As a feature-level check, physically
+remove events at or after one query’s cutoff and confirm its transformed row
+stays the same.
+
+Measure feature construction, learner fit and prediction separately. Include
+a simple reference that uses only information available at prediction time,
+such as forecasting tomorrow’s consumption with today’s observed mean.
+Report the benefit alongside the time and memory cost of the new aggregation.
 
 ## Randomized search over a relational forest
 
@@ -6232,9 +6482,29 @@ What to expect:
 * **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
+With the NumPy backend, scoring a dense batch of numeric splits writes each
+observation's histogram index directly into one integer buffer. This can
+reduce peak fit memory on wide numeric tables. Small compressed batches and
+the compiled Numba split search use different storage.
+
 Intel Macs and Python versions that Numba does not support yet install the
 package without Numba, because it has no wheels there, and use the NumPy
 loops.
+
+## How much memory does fitting a wide sample table use?
+
+Trees and forests build a numeric matrix from the sample columns in `X`.
+With `database=None`, fit reuses that matrix to identify repeated samples.
+When all the features come from `X`, fit also uses it as the training value
+matrix. A model with relational aggregates needs space for the combined
+sample and aggregate columns. Bins, split-search buffers and worker processes
+also contribute to peak memory.
+
+In single-worker NumPy forest benchmarks, reusing the sample matrix reduced
+median paired peak fit memory by 23 MiB on 384 columns and 28 MiB on 561
+columns. A small 30-column classification task showed less than 1 MiB of
+difference. Estimate the peak on your own sample and column counts before
+choosing how many fits to run concurrently.
 
 ## Grow forest trees in parallel {#n-jobs}
 
@@ -6250,6 +6520,13 @@ print(np.array_equal(serial.predict_proba(X), parallel.predict_proba(X)))
 ```text
 True
 ```
+
+When sizing a training job, include the forest's per-tree weights. At the
+start of fit, the forest prepares two float64 arrays per tree over the
+eligible training rows. At 500 trees and one million eligible rows those
+arrays alone occupy about 7.45 GiB, before workers and tree structures.
+The fitted forest keeps the seeds and regenerates the bootstrap indices
+when you read `estimators_samples_`.
 
 Gradient boosting grows its trees one after another, because each corrects
 the previous ones, so it has no `n_jobs`. To use several cores with it,
@@ -6270,6 +6547,12 @@ the model. Compare the scores before and after on the same folds, as in
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |
 | `max_features` (forests) | `"sqrt"` (classifier), `1.0` (regressor) | A smaller fraction | Candidates scored at each node |
 | `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
+
+A numeric feature can have many distinct values even when almost every
+training sample has the same minimum. For example, most customers may have
+zero spending in a category. If every requested quantile lands on that
+minimum, the tree still considers one cut between it and the next observed
+value. The training labels determine whether the tree uses that cut.
 
 `max_relationship_depth` and `max_conditions` usually matter most, because
 each extra hop or condition multiplies the number of candidates. On large
@@ -6295,6 +6578,28 @@ print(predictions.shape)
 ```text
 (300,)
 ```
+
+When you predict repeatedly on the same entities and cutoffs, the default
+expression cache can reuse both the rows reached by a relationship and
+the values aggregated from them. Each call still validates the current
+population table and traverses the fitted trees. Values are keyed by
+database fingerprint and visibility, so a model rebound to a different
+snapshot evaluates that snapshot's history. To measure the cost of the
+joins and aggregations on your own workload, compare the same batch with
+the default cache and with `cache_bytes=0` after warming the tree backend.
+
+For `RelationalRandomForestClassifier.predict_proba` and
+`RelationalRandomForestRegressor.predict`, each tree contributes to a running
+total in fitted order. The temporary storage for averaging depends on rows
+per chunk and output columns (one per class for classification), even as
+the forest grows. The fitted trees and the final output still need memory.
+`ForestDisplay` can retain per-tree outputs to draw its score curves.
+
+When a categorical mode query includes many entities with no matching history,
+the sparse calculation needs temporary counters only for groups and category
+runs that occur. It still returns a result and a missing-value mask for all
+query groups. The final feature matrix also contains one row per input sample.
+Measure peak process RSS around the full transformation when sizing a batch.
 
 Neither option changes the predictions. Before you pickle a model, detach the
 tables with `sklink.detach` so the file holds only the model: see
@@ -6333,17 +6638,17 @@ from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalGradientBoostingClassifier
 
 db, X, y = make_relational_classification(
-    600, signal="mixed", n_noise_tables=2, random_state=0
+    400, signal="mixed", n_noise_tables=2, random_state=0
 )
 cv = StratifiedKFold(3, shuffle=True, random_state=0)
 baseline = RelationalGradientBoostingClassifier(
     db, entity="customers", key="customer_id", random_state=0
 )
-print(f"{cross_val_score(baseline, X, y, cv=cv).mean():.3f}")
+print(f"{cross_val_score(baseline, X, y, cv=cv, n_jobs=-1).mean():.3f}")
 ```
 
 ```text
-0.967
+0.955
 ```
 
 ## Tune in this order {#order}
@@ -6402,8 +6707,9 @@ search = RandomizedSearchCV(
         "max_depth": [2, 3, 4],
         "min_samples_leaf": [1, 5, 20],
     },
-    n_iter=6,
+    n_iter=4,
     cv=cv,
+    n_jobs=-1,
     random_state=0,
 ).fit(X, y)
 best = {
@@ -6414,12 +6720,16 @@ print(f"{search.best_score_:.3f}", best)
 ```
 
 ```text
-0.965 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
+0.960 {'learning_rate': 0.088, 'max_depth': 3, 'min_samples_leaf': 1}
 ```
 
-Here the search does not beat the defaults, and the values it finds are close
-to them, so the defaults stay: a search pays only when it wins on held-out
-data.
+Here the values the search finds are close to the defaults, and its score is
+within the noise of the baseline (half a point, on 400 samples and three
+folds), so the defaults stay: a search pays only when it wins clearly on
+held-out data. Four iterations keep this example quick to run. On your own
+data, run a few dozen over the wider ranges of the model pages, such as
+those for [gradient boosting](./tune-gradient-boosting#ranges): a larger
+search usually finds better settings, at the cost of more fits.
 
 ## Recipes by situation {#recipes}
 
@@ -6502,7 +6812,7 @@ cv = StratifiedKFold(3, shuffle=True, random_state=0)
 
 def curve(model, name, values):
     train, test = validation_curve(
-        model, X, y, param_name=name, param_range=values, cv=cv
+        model, X, y, param_name=name, param_range=values, cv=cv, n_jobs=-1
     )
     for value, a, b in zip(values, train.mean(1), test.mean(1)):
         print(f"{name}={value!s:<6} train {a:.3f}  test {b:.3f}")
@@ -6512,6 +6822,11 @@ tree = RelationalDecisionTreeClassifier(
     db, entity="customers", key="customer_id", random_state=0
 )
 ```
+
+The examples try two to four values per parameter so that the page runs
+quickly. On your own data, search wider ranges with more values, such as
+those [at the end of this page](#ranges): a wider search usually finds
+better settings, at the cost of more fits.
 
 ## Size of the tree {#size}
 
@@ -6599,7 +6914,7 @@ condition_penalty=6      train 1.000  test 0.892
 
 ## Thresholds {#bins}
 
-`max_bins` sets the candidate thresholds of a numeric expression, and
+`max_bins` allows up to `max_bins - 1` split points for a numeric expression, and
 `max_condition_bins` those of a numeric column inside a condition before the
 exact refinement. Fewer bins fit faster and, as here, often cost nothing;
 too few can miss the right cut. The example varies `max_condition_bins`;
@@ -6694,30 +7009,36 @@ from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalGradientBoostingClassifier
 
 db, X, y = make_relational_classification(
-    600, signal="mixed", n_noise_tables=2, random_state=0
+    400, signal="mixed", n_noise_tables=2, random_state=0
 )
 cv = StratifiedKFold(3, shuffle=True, random_state=0)
 
 
 def curve(model, name, values):
     train, test = validation_curve(
-        model, X, y, param_name=name, param_range=values, cv=cv
+        model, X, y, param_name=name, param_range=values, cv=cv, n_jobs=-1
     )
     for value, a, b in zip(values, train.mean(1), test.mean(1)):
         print(f"{name}={value!s:<6} train {a:.3f}  test {b:.3f}")
 
 
+# 30 trees instead of the default 100 keep this guide quick to run.
 boosting = RelationalGradientBoostingClassifier(
-    db, entity="customers", key="customer_id", random_state=0
+    db, entity="customers", key="customer_id", n_estimators=30, random_state=0
 )
 ```
+
+To run in a few minutes, the examples use 400 samples, 30 trees and two or
+three values per parameter. On your own data, search wider ranges with more
+values, such as those [at the end of this page](#ranges), and choose the number of trees with a validation split that matches deployment: a wider search usually finds better
+settings, at the cost of more fits.
 
 ## Learning rate and number of trees {#learning-rate}
 
 Each tree's contribution is multiplied by `learning_rate`. A smaller rate
 needs more trees to reach the same training loss and usually generalizes
-better; halving the rate needs about twice the trees. With a fixed 100
-trees, a small rate may stop before it catches up, so compare rates with
+better; halving the rate needs about twice the trees. With a fixed 30
+trees, as here, a small rate may stop before it catches up, so compare rates with
 early stopping, as in the next section.
 
 ```python
@@ -6725,9 +7046,9 @@ curve(boosting, "learning_rate", [0.03, 0.1, 0.3])
 ```
 
 ```text
-learning_rate=0.03   train 0.998  test 0.960
-learning_rate=0.1    train 1.000  test 0.967
-learning_rate=0.3    train 1.000  test 0.960
+learning_rate=0.03   train 0.978  test 0.938
+learning_rate=0.1    train 1.000  test 0.950
+learning_rate=0.3    train 1.000  test 0.940
 ```
 
 ## Stop early instead of searching the number of trees {#early-stopping}
@@ -6737,16 +7058,17 @@ training samples and stops when their loss has not improved by `tol` for
 `n_iter_no_change` iterations, so a large `n_estimators` costs only the
 trees it needs. `n_estimators_` says how many iterations it fitted. The
 held-out rows are a random split of the rows of `X`, stratified for the
-classifier: with cutoffs or several rows per entity, they share entities or
-periods with the training rows, so stop on a held-out split of your own
-instead.
+classifier: with cutoffs or several rows per entity, they can share entities or
+periods with the training rows. An outer `TemporalCutoffSplit` orders the folds,
+but each call to `fit` still makes this internal split at random. For dated
+samples, [select the stages on chronological folds](#chronological-stages).
 
 ```python
 early = RelationalGradientBoostingClassifier(
     db,
     entity="customers",
     key="customer_id",
-    learning_rate=0.05,
+    learning_rate=0.1,
     n_estimators=1000,
     n_iter_no_change=10,
     random_state=0,
@@ -6755,7 +7077,70 @@ print(early.n_estimators_)
 ```
 
 ```text
-104
+55
+```
+
+## Select the number of stages on chronological folds {#chronological-stages}
+
+Set `n_iter_no_change=None` and reserve the latest cutoff for a single final
+evaluation. Here the same customers return each quarter. The model reads orders
+strictly before each cutoff. Treat each synthetic label as available at its cutoff.
+For labels observed later, set the splitter's
+[label horizon](../tutorials/time-and-cutoffs#gaps-and-label-horizons)
+and exclude training labels that would still be unknown at the final cutoff.
+
+Fit the largest candidate once per fold. Its staged probabilities let each
+candidate see the same validation rows. Select the lowest mean log loss,
+breaking ties in favor of fewer stages, then refit on all earlier cutoffs.
+
+```python
+import numpy as np
+from sklearn.metrics import log_loss
+from sklink.model_selection import TemporalCutoffSplit
+
+history, dated, labels = make_relational_classification(
+    40, signal="child_categorical", with_time=True, n_cutoffs=5, random_state=0
+)
+latest = dated["cutoff"].max()
+past = dated["cutoff"] < latest
+development, target = dated.loc[past], np.asarray(labels)[past]
+candidates = (2, 4, 8)
+losses = {n: [] for n in candidates}
+
+
+def model(stages):
+    return RelationalGradientBoostingClassifier(
+        history,
+        entity="customers",
+        key="customer_id",
+        time="cutoff",
+        n_estimators=stages,
+        n_iter_no_change=None,
+        max_depth=2,
+        random_state=0,
+    )
+
+
+splitter = TemporalCutoffSplit(time="cutoff", n_splits=2)
+for train, valid in splitter.split(development):
+    assert (
+        development.iloc[train]["cutoff"].max()
+        < development.iloc[valid]["cutoff"].min()
+    )
+    fitted = model(max(candidates)).fit(development.iloc[train], target[train])
+    for n, proba in enumerate(fitted.staged_predict_proba(development.iloc[valid]), 1):
+        if n in losses:
+            losses[n].append(log_loss(target[valid], proba, labels=fitted.classes_))
+
+chosen = min(candidates, key=lambda n: (np.mean(losses[n]), n))
+final = model(chosen).fit(development, target)
+test_proba = final.predict_proba(dated.loc[~past])
+test_loss = log_loss(np.asarray(labels)[~past], test_proba, labels=final.classes_)
+print(f"{chosen} stages, final log loss {test_loss:.3f}")
+```
+
+```text
+8 stages, final log loss 0.269
 ```
 
 ## Size of each tree {#size}
@@ -6774,12 +7159,12 @@ curve(boosting, "min_samples_leaf", [1, 10, 40])
 ```
 
 ```text
-max_depth=2      train 1.000  test 0.960
-max_depth=3      train 1.000  test 0.967
-max_depth=5      train 1.000  test 0.937
-min_samples_leaf=1      train 1.000  test 0.967
-min_samples_leaf=10     train 1.000  test 0.963
-min_samples_leaf=40     train 1.000  test 0.970
+max_depth=2      train 0.990  test 0.937
+max_depth=3      train 1.000  test 0.950
+max_depth=5      train 1.000  test 0.858
+min_samples_leaf=1      train 1.000  test 0.950
+min_samples_leaf=10     train 0.999  test 0.945
+min_samples_leaf=40     train 0.994  test 0.950
 ```
 
 ## Subsampling and L2 regularization {#regularization}
@@ -6796,12 +7181,12 @@ curve(boosting, "l2_regularization", [0.0, 1.0, 10.0])
 ```
 
 ```text
-subsample=0.5    train 1.000  test 0.947
-subsample=0.8    train 1.000  test 0.970
-subsample=1.0    train 1.000  test 0.967
-l2_regularization=0.0    train 1.000  test 0.967
-l2_regularization=1.0    train 1.000  test 0.967
-l2_regularization=10.0   train 0.999  test 0.968
+subsample=0.5    train 0.997  test 0.908
+subsample=0.8    train 1.000  test 0.940
+subsample=1.0    train 1.000  test 0.950
+l2_regularization=0.0    train 1.000  test 0.950
+l2_regularization=1.0    train 1.000  test 0.942
+l2_regularization=10.0   train 0.999  test 0.943
 ```
 
 The default stays at 0 because no penalty won consistently in our checks.
@@ -6825,11 +7210,11 @@ curve(boosting, "max_conditions", [0, 2])
 ```
 
 ```text
-condition_penalty=0      train 1.000  test 0.955
-condition_penalty=2      train 1.000  test 0.967
-condition_penalty=6      train 1.000  test 0.963
-max_conditions=0      train 0.999  test 0.718
-max_conditions=2      train 1.000  test 0.967
+condition_penalty=0      train 1.000  test 0.907
+condition_penalty=2      train 1.000  test 0.950
+condition_penalty=6      train 1.000  test 0.880
+max_conditions=0      train 0.961  test 0.748
+max_conditions=2      train 1.000  test 0.950
 ```
 
 ## Leaf weights of related rows {#leaf-weights}
@@ -6861,8 +7246,8 @@ curve(boosting, "criterion", ["newton", "squared_error"])
 ```
 
 ```text
-criterion=newton train 1.000  test 0.967
-criterion=squared_error train 1.000  test 0.965
+criterion=newton train 1.000  test 0.950
+criterion=squared_error train 1.000  test 0.950
 ```
 
 ## Where to start a search {#ranges}
@@ -6870,7 +7255,7 @@ criterion=squared_error train 1.000  test 0.965
 | Parameter | Default | Range to search | Notes |
 | --- | --- | --- | --- |
 | `learning_rate` | `0.1` | 0.02 to 0.3, log scale | Smaller with more trees |
-| `n_estimators` | `100` | Large, with `n_iter_no_change` | Do not search it with early stopping |
+| `n_estimators` | `100` | Large with early stopping, or a fixed grid | For time-ordered data use chronological validation |
 | `max_depth` | `3` | 2 to 6 | |
 | `min_samples_leaf` | `1` | 1 to 50 | |
 | `subsample` | `1.0` | 0.5 to 1.0 | |
@@ -7666,7 +8051,7 @@ Configuration, versions, errors, warnings and checks for estimator authors.
 | [`config_context()`](./sklink#sklink.config_context) | `sklink` | Temporarily change the configuration inside a `with` block. |
 | [`get_config()`](./sklink#sklink.get_config) | `sklink` | Return a copy of the current configuration. |
 | [`set_config()`](./sklink#sklink.set_config) | `sklink` | Set resource options for the current thread. |
-| [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print the versions of scikit-link, its dependencies and the platform. |
+| [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print package versions, the platform, CPU count and thread settings. |
 | [`BackendError`](./sklink.exceptions#sklink.exceptions.BackendError) | `sklink.exceptions` | The evaluation backend is unavailable or failed. |
 | [`DetachedDatabaseError`](./sklink.exceptions#sklink.exceptions.DetachedDatabaseError) | `sklink.exceptions` | An estimator was used after `detach` without a new database. |
 | [`InconsistentVersionWarning`](./sklink.exceptions#sklink.exceptions.InconsistentVersionWarning) | `sklink.exceptions` | A model saved with another version of scikit-link was loaded. |
@@ -9044,7 +9429,7 @@ copied: [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated
 Time is optional. Declare `time_columns` only when rows become available at
 a given time and the estimator receives a cutoff (`time=`).
 
-**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data)
+**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data), [Audit an entity join](../cookbook/loading-data#audit-entity-joins)
 
 **Parameters:**
 
@@ -9785,7 +10170,7 @@ Return a copy of a model that uses `database` instead of its current one.
 The fitted state is kept. The new database must contain every table,
 column and relationship that the fitted model uses; extra ones are allowed.
 
-**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy), [Check a cutoff against a snapshot](../cookbook/loading-data#audit-cutoff)
 
 **Parameters:**
 
@@ -11379,7 +11764,7 @@ Leaf index of every sample in every tree.
 **Returns:**
 
 * **X\_leaves** (ndarray of shape (n_samples, n_estimators\_)): Leaf of each sample in each tree, as
-  [`sklearn.ensemble.GradientBoostingRegressor.apply`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.apply.html) returns it.
+  [`sklearn.ensemble.GradientBoostingRegressor.apply`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.html#sklearn.ensemble.GradientBoostingRegressor.apply) returns it.
 
 ### `sklink.ensemble.RelationalGradientBoostingRegressor.condition_penalty` {#sklink.ensemble.RelationalGradientBoostingRegressor.condition_penalty}
 
@@ -14762,7 +15147,7 @@ Relational machine learning on multi-table data, compatible with scikit-learn.
 * [**get_config**](#sklink.get_config): Return a copy of the current configuration.
 * [**rebind**](#sklink.rebind): Return a copy of a model that uses `database` instead of its current one.
 * [**set_config**](#sklink.set_config): Set resource options for the current thread.
-* [**show_versions**](#sklink.show_versions): Print the versions of scikit-link, its dependencies and the platform.
+* [**show_versions**](#sklink.show_versions): Print package versions, the platform, CPU count and thread settings.
 
 ## `sklink.Database` {#sklink.Database}
 
@@ -14781,7 +15166,7 @@ copied: [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated
 Time is optional. Declare `time_columns` only when rows become available at
 a given time and the estimator receives a cutoff (`time=`).
 
-**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data)
+**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data), [Audit an entity join](../cookbook/loading-data#audit-entity-joins)
 
 **Parameters:**
 
@@ -15438,7 +15823,7 @@ Return a copy of a model that uses `database` instead of its current one.
 The fitted state is kept. The new database must contain every table,
 column and relationship that the fitted model uses; extra ones are allowed.
 
-**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy), [Check a cutoff against a snapshot](../cookbook/loading-data#audit-cutoff)
 
 **Parameters:**
 
@@ -15523,11 +15908,14 @@ values.
 show_versions() -> None
 ```
 
-Print the versions of scikit-link, its dependencies and the platform.
+Print package versions, the platform, CPU count and thread settings.
 
 Paste the output into bug reports. Optional dependencies that are not
-installed are listed as `not installed`. Nothing is imported to build the
-report: versions are read from the installed package metadata.
+installed are listed as `not installed`. No dependencies are imported to
+build the report: versions are read from the installed package metadata.
+CPU availability and the OpenMP, BLAS and Numba thread environment variables
+are included to help diagnose oversubscription. Unset variables are listed
+as `not set`.
 
 **Examples:**
 
@@ -15567,7 +15955,7 @@ is for models in temporal mode.
 TemporalCutoffSplit(time: str | int, *, n_splits: int = 5, gap: Duration | None = None, label_horizon: Duration | None = None, test_size: int | float | None = None, max_train_size: int | None = None) -> None
 ```
 
-Bases: [BaseCrossValidator](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.BaseCrossValidator.html)
+Bases: [BaseCrossValidator](https://scikit-learn.org/stable/modules/cross_validation.html)
 
 Time-ordered cross-validation over the cutoff column of `X`.
 
@@ -15598,12 +15986,12 @@ cover every sample, so it cannot be used with
   must hold dates or datetimes without missing values; timezone-aware
   values are compared in UTC.
 * **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)): Number of splits. Must be at least 2.
-* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): Extra separation between training and test cutoffs: every training
+* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.timedelta64) or None)): Extra separation between training and test cutoffs: every training
   cutoff `c` satisfies `c + label_horizon + gap <= min(test cutoffs)`.
   Strings are an integer and a unit, such as `"30D"` or `"12h"`
   (units `W`, `D`, `h`, `min`, `s`, `ms`, `us`, `ns`;
   parts can be combined, as in `"1D12h"`). `None` means no gap.
-* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): How far after its cutoff the label of a sample looks. A training
+* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.timedelta64) or None)): How far after its cutoff the label of a sample looks. A training
   sample is kept only if `cutoff + label_horizon + gap` does not pass
   the first test cutoff, so training labels never overlap the test
   period. Same formats as `gap`.
@@ -17694,7 +18082,7 @@ Aggregation primitives: what an expression computes over related rows.
 ## `sklink.primitives.KernelContext` {#sklink.primitives.KernelContext}
 
 ```python
-KernelContext(all_group: np.ndarray, cutoff_seconds: np.ndarray | None = None, row_seconds: np.ndarray | None = None) -> None
+KernelContext(all_group: np.ndarray, cutoff_seconds: np.ndarray | None = None, row_seconds: np.ndarray | None = None, row_time_ns: np.ndarray | None = None) -> None
 ```
 
 Extra information a kernel may need besides the rows it aggregates.
@@ -17704,6 +18092,7 @@ Extra information a kernel may need besides the rows it aggregates.
 * [**all_group**](#sklink.primitives.KernelContext.all_group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)): Group of every reached row before the `where` conditions.
 * [**cutoff_seconds**](#sklink.primitives.KernelContext.cutoff_seconds) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Cutoff of every group in seconds since the epoch, in temporal mode.
 * [**row_seconds**](#sklink.primitives.KernelContext.row_seconds) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Time of every aggregated row in seconds since the epoch, aligned with
+* [**row_time_ns**](#sklink.primitives.KernelContext.row_time_ns) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Exact UTC nanoseconds of the same rows when supplied by the backend.
 
 ### `sklink.primitives.KernelContext.all_group` {#sklink.primitives.KernelContext.all_group}
 
@@ -17730,6 +18119,15 @@ row_seconds: np.ndarray | None = None
 Time of every aggregated row in seconds since the epoch, aligned with
 `group` (and `values`); given in temporal mode to primitives with
 `requires_time` on a table with a time column, `None` otherwise.
+
+### `sklink.primitives.KernelContext.row_time_ns` {#sklink.primitives.KernelContext.row_time_ns}
+
+```python
+row_time_ns: np.ndarray | None = None
+```
+
+Exact UTC nanoseconds of the same rows when supplied by the backend.
+Use these for ordering events closer together than float seconds resolve.
 
 ## `sklink.primitives.Primitive` {#sklink.primitives.Primitive}
 
@@ -17979,7 +18377,9 @@ tree on the columns of `X`.
   search costs the same at any size of the data. With
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. `None` searches on all samples.
-* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature, as quantiles of the training samples.
+* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Number of bins per numeric base feature. When all requested training
+  quantiles equal the minimum, the tree can still split the minimum
+  from larger observed values.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
   `max_lookup_depth`).
@@ -18436,7 +18836,9 @@ without `class_weight`; the criterion is `"squared_error"`.
   search costs the same at any size of the data. With
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. `None` searches on all samples.
-* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
+* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Number of bins per numeric base feature. When all requested training
+  quantiles equal the minimum, the tree can still split the minimum
+  from larger observed values.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
   `max_lookup_depth`).
@@ -19652,6 +20054,41 @@ environment. Then run the checks that cover your change.** The project rules
 for every contribution are in
 [AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
 
+## Ways to contribute
+
+* **Report a bug** with a small example that reproduces it, preferably on a
+  synthetic database from `sklink.datasets`.
+* **Suggest a feature or an improvement to the documentation** with the
+  problem it solves.
+* **Pick an issue** labelled
+  [good first issue](https://github.com/rodrigo-arenas/scikit-link/labels/good%20first%20issue)
+  or [help wanted](https://github.com/rodrigo-arenas/scikit-link/labels/help%20wanted).
+  Comment on it before you start so that two people do not work on the same
+  thing.
+
+For a first pull request: fork the repository, create a branch, make one
+change, run the tests that cover it, add a changelog fragment and open the pull
+request with the template filled in. Small pull requests are reviewed faster.
+
+## AI-assisted contributions
+
+AI tools are welcome, as long as you say how you used them and you review what
+they produce. In every issue and pull request:
+
+* **Declare the use.** Say whether you used an AI tool and for which parts: code,
+  tests, documentation, or the text of the issue or pull request. "None" is a
+  valid answer. The issue and pull request templates ask for this.
+* **Say how you reviewed it.** Say what you read, ran or changed. You are
+  responsible for the whole contribution, so submit only changes that you
+  understand and can explain in review.
+* **Never paste invented results.** Outputs, test results and benchmark numbers
+  must come from running the code yourself.
+
+Maintainers may close a contribution that looks generated without review, for
+example a large change unrelated to its issue or a description that does not
+match the diff. AI agents that work in the repository follow
+[AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
+
 ## Development setup
 
 Install Git and [uv](https://docs.astral.sh/uv/). uv can install the Python
@@ -19684,12 +20121,21 @@ session you need.
 | `uv run nox -s tests-3.12` | Test suite on one Python version, with all optional dependencies |
 | `uv run nox -s tests_no_extras` | Test suite with only the required dependencies |
 | `uv run nox -s tests_min` | Test suite against the lowest dependency versions allowed, optional ones included |
-| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t, informative in CI (the first run builds duckdb from source, about 40 minutes) |
+| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t (run weekly in CI; the first run builds duckdb from source, about 40 minutes) |
 | `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s tests_ecosystem` | Interoperability tests with the latest skops, skrub and SHAP, which are not in the lock file (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
-| `uv run nox -s docs_examples` | Run the examples of the README and the docs and compare what they print with the page (`-- --update` rewrites the output blocks) |
+| `uv run nox -s docs_examples` | Run the examples of the README and the docs, one page per core, and compare what they print with the page (`-- --update` rewrites the output blocks; pass pages to check only those) |
+
+Every push and pull request runs lint and types, the tests on each supported
+Python on Linux and on one Python on Windows and macOS, `tests_min`,
+`tests_no_extras` and `build`, with the tests spread over all cores
+(`-- -n auto`). Changes to documentation only skip the tests; the browser tests
+run when `sklink.plotting` or the dependencies change; the documentation
+examples run for the pages that changed, or for all of them when the code
+changed. The other platforms, the free-threaded build, the tests marked `slow`
+and the development scikit-learn run weekly, or by hand from the Actions tab.
 
 While iterating, point pytest to the affected test file. For example, these
 commands check the package version and run Ruff:
@@ -20011,6 +20457,49 @@ upcoming changes are collected in the repository's
 [`changelog.d` folder](https://github.com/rodrigo-arenas/scikit-link/tree/main/changelog.d).
 Use the documentation version selector to read the guides for your installed
 release.
+
+## 0.2.0 (2026-11-30)
+
+A release of fixes and lighter computations, with the same API. Integer and
+float keys now match by their exact value, the `mean` and `std` primitives stay
+finite and precise on extreme readings, trees can split off a frequent minimum,
+and building databases, features and trees uses less time and memory.
+
+### Features
+
+* Added CPU availability and OpenMP, BLAS and Numba thread environment settings to
+  `show_versions()` to help diagnose thread oversubscription in bug reports. ([#5](https://github.com/rodrigo-arenas/scikit-link/issues/5))
+
+### Bug fixes
+
+* Integer and float keys are now matched by their exact value. Before, an integer key beyond 2\*\*53 compared with a float key could be rounded to a neighboring value and match the rows of another entity.
+* Integer keys keep their exact value when they arrive as Python objects, in lists or in a 2D input that mixes them with floats. An integer key that int64 cannot hold now raises an error instead of being rounded into another entity's key.
+* The NumPy backend orders events at nanosecond precision for the `first` and `last` primitives, so events that round to the same floating-point Unix time keep their true order. Custom temporal primitives receive the exact times in `KernelContext.row_time_ns`.
+* The `mean` primitive returns the mean of finite readings whose sum overflows float64, instead of an infinite value.
+* The `std` primitive keeps small differences between readings that share a large offset, and gives finite results for very large or very small finite readings.
+* Trees can now separate a frequent minimum from larger values of a numeric feature when every requested training quantile equals that minimum. Before, such a feature offered no split.
+
+### Documentation
+
+* Fixed the README links to the contributing guide, security policy, citation file and license, which were broken on PyPI.
+* The README, the landing page and the documentation home open with a short animation of a relational tree, a random forest and gradient boosting fitted on the quickstart data.
+* The documentation explains how to compare relational forecasts against causal historical averages and residual corrections on future periods.
+* The documentation has runnable recipes for checking joins of CSV files, auditing cutoff features against a snapshot and choosing the number of boosting stages on chronological folds. The quickstart notebook installs the release it documents.
+* The documentation reports a paired evaluation of a successive-change summary of event histories on engine traces and heartbeats: where it helps and where it does not.
+* The evaluation cookbook explains how to test new relational features on unseen entities and future periods, including when labels become available and which prediction-time baselines to compare against.
+* The performance cookbook describes the memory used to prepare the bootstrap weights of forests, with a paired experiment on preparing them by group.
+* The performance cookbook explains how the expression cache speeds up repeated temporal predictions, with a study of their latency and memory.
+
+### Maintenance
+
+* Building a database takes less time and peak memory when a table has a single-column primary key: the key column, already sorted, is searched directly instead of copied into a separate index.
+* Relational features need fewer intermediate row indices when following one-to-many relationships, and the categorical `mode` on dense groups and the `first` and `last` primitives no longer sort every row.
+* Relational random forests average the outputs of their trees incrementally when predicting, which lowers peak memory with the same predictions.
+* The NumPy split search of trees needs less temporary memory on dense batches of numeric features.
+* The `entropy` primitive is faster on categorical columns whose categories repeat within each entity: it counts the occupied (entity, category) pairs in a bounded histogram instead of sorting the rows, with the same values.
+* The `mode` primitive on categorical columns sizes its temporary counters by the observed runs of categories, which lowers memory when most queried entities have no related rows.
+* The `mode` primitive on high-cardinality categorical columns selects the most frequent value with grouped reductions instead of a second sort, keeping the smallest value on ties.
+* Trees and forests reuse the validated feature matrix during training instead of copying it, which lowers peak fit memory on wide sample tables.
 
 ## 0.1.0 (2026-11-29)
 

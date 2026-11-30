@@ -48,9 +48,9 @@ scikit-link (import sklink) is an open-source Python library, MIT licensed, for 
 ### Cookbook
 
 - [Cookbook: short recipes for related tables](/stable/cookbook.md): Short, runnable scikit-link recipes for loading relational data, building pipelines, evaluating and tuning models and interpreting what they learned.
-- [Cookbook: loading relational data](/stable/cookbook/loading-data.md): Recipes to build a scikit-link Database from CSV files, a SQL database, NumPy arrays without pandas, Parquet folders and Polars, and to keep extra columns in X.
+- [Cookbook: loading relational data](/stable/cookbook/loading-data.md): Load CSV, SQL, NumPy, Parquet and Polars tables into scikit-link. Audit entity joins against source rows and verify temporal features at a cutoff.
 - [Cookbook: pipelines and meta-estimators with related tables](/stable/cookbook/pipelines.md): Recipes for scikit-link in scikit-learn pipelines: categorical features, missing values, calibration, bagging, stacking, imbalance and lookalikes.
-- [Cookbook: evaluation and tuning](/stable/cookbook/evaluation.md): Recipes to evaluate relational models: cross-validation, grouped and temporal splits, hyperparameter search and fair comparisons with flattened features.
+- [How to evaluate and tune relational models with scikit-learn](/stable/cookbook/evaluation.md): Choose grouped or temporal splits for relational data, prevent label leakage, and compare feature aggregations on the same folds with scikit-learn.
 - [Cookbook: interpreting relational models](/stable/cookbook/interpretation.md): Recipes to read relational models: importances as a DataFrame, the tables a model needs, top featurizer columns, batch explanations and rules as JSON.
 - [Cookbook: use scikit-link with skrub, SHAP, skops and MLflow](/stable/cookbook/ecosystem.md): Recipes that combine scikit-link with skrub's TableVectorizer, SHAP explanations, skops and MLflow model files, and joblib worker processes.
 - [Cookbook: fit relational trees and forests faster](/stable/cookbook/performance.md): Speed up scikit-link: compile the tree loops with Numba, choose n_jobs, narrow the search of a tree, and limit memory when predicting on large tables.

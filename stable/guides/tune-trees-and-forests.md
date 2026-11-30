@@ -36,7 +36,7 @@ cv = StratifiedKFold(3, shuffle=True, random_state=0)
 
 def curve(model, name, values):
     train, test = validation_curve(
-        model, X, y, param_name=name, param_range=values, cv=cv
+        model, X, y, param_name=name, param_range=values, cv=cv, n_jobs=-1
     )
     for value, a, b in zip(values, train.mean(1), test.mean(1)):
         print(f"{name}={value!s:<6} train {a:.3f}  test {b:.3f}")
@@ -46,6 +46,11 @@ tree = RelationalDecisionTreeClassifier(
     db, entity="customers", key="customer_id", random_state=0
 )
 ```
+
+The examples try two to four values per parameter so that the page runs
+quickly. On your own data, search wider ranges with more values, such as
+those [at the end of this page](#ranges): a wider search usually finds
+better settings, at the cost of more fits.
 
 ## Size of the tree {#size}
 
@@ -133,7 +138,7 @@ condition_penalty=6      train 1.000  test 0.892
 
 ## Thresholds {#bins}
 
-`max_bins` sets the candidate thresholds of a numeric expression, and
+`max_bins` allows up to `max_bins - 1` split points for a numeric expression, and
 `max_condition_bins` those of a numeric column inside a condition before the
 exact refinement. Fewer bins fit faster and, as here, often cost nothing;
 too few can miss the right cut. The example varies `max_condition_bins`;

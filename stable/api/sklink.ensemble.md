@@ -792,7 +792,7 @@ Leaf index of every sample in every tree.
 **Returns:**
 
 * **X\_leaves** (ndarray of shape (n_samples, n_estimators\_)): Leaf of each sample in each tree, as
-  [`sklearn.ensemble.GradientBoostingRegressor.apply`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.apply.html) returns it.
+  [`sklearn.ensemble.GradientBoostingRegressor.apply`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.GradientBoostingRegressor.html#sklearn.ensemble.GradientBoostingRegressor.apply) returns it.
 
 ### `sklink.ensemble.RelationalGradientBoostingRegressor.condition_penalty` {#sklink.ensemble.RelationalGradientBoostingRegressor.condition_penalty}
 

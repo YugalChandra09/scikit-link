@@ -167,7 +167,7 @@ Configuration, versions, errors, warnings and checks for estimator authors.
 | [`config_context()`](./sklink#sklink.config_context) | `sklink` | Temporarily change the configuration inside a `with` block. |
 | [`get_config()`](./sklink#sklink.get_config) | `sklink` | Return a copy of the current configuration. |
 | [`set_config()`](./sklink#sklink.set_config) | `sklink` | Set resource options for the current thread. |
-| [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print the versions of scikit-link, its dependencies and the platform. |
+| [`show_versions()`](./sklink#sklink.show_versions) | `sklink` | Print package versions, the platform, CPU count and thread settings. |
 | [`BackendError`](./sklink.exceptions#sklink.exceptions.BackendError) | `sklink.exceptions` | The evaluation backend is unavailable or failed. |
 | [`DetachedDatabaseError`](./sklink.exceptions#sklink.exceptions.DetachedDatabaseError) | `sklink.exceptions` | An estimator was used after `detach` without a new database. |
 | [`InconsistentVersionWarning`](./sklink.exceptions#sklink.exceptions.InconsistentVersionWarning) | `sklink.exceptions` | A model saved with another version of scikit-link was loaded. |

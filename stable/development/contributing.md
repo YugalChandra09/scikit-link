@@ -12,6 +12,41 @@ environment. Then run the checks that cover your change.** The project rules
 for every contribution are in
 [AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
 
+## Ways to contribute
+
+* **Report a bug** with a small example that reproduces it, preferably on a
+  synthetic database from `sklink.datasets`.
+* **Suggest a feature or an improvement to the documentation** with the
+  problem it solves.
+* **Pick an issue** labelled
+  [good first issue](https://github.com/rodrigo-arenas/scikit-link/labels/good%20first%20issue)
+  or [help wanted](https://github.com/rodrigo-arenas/scikit-link/labels/help%20wanted).
+  Comment on it before you start so that two people do not work on the same
+  thing.
+
+For a first pull request: fork the repository, create a branch, make one
+change, run the tests that cover it, add a changelog fragment and open the pull
+request with the template filled in. Small pull requests are reviewed faster.
+
+## AI-assisted contributions
+
+AI tools are welcome, as long as you say how you used them and you review what
+they produce. In every issue and pull request:
+
+* **Declare the use.** Say whether you used an AI tool and for which parts: code,
+  tests, documentation, or the text of the issue or pull request. "None" is a
+  valid answer. The issue and pull request templates ask for this.
+* **Say how you reviewed it.** Say what you read, ran or changed. You are
+  responsible for the whole contribution, so submit only changes that you
+  understand and can explain in review.
+* **Never paste invented results.** Outputs, test results and benchmark numbers
+  must come from running the code yourself.
+
+Maintainers may close a contribution that looks generated without review, for
+example a large change unrelated to its issue or a description that does not
+match the diff. AI agents that work in the repository follow
+[AGENTS.md](https://github.com/rodrigo-arenas/scikit-link/blob/main/AGENTS.md).
+
 ## Development setup
 
 Install Git and [uv](https://docs.astral.sh/uv/). uv can install the Python
@@ -44,12 +79,21 @@ session you need.
 | `uv run nox -s tests-3.12` | Test suite on one Python version, with all optional dependencies |
 | `uv run nox -s tests_no_extras` | Test suite with only the required dependencies |
 | `uv run nox -s tests_min` | Test suite against the lowest dependency versions allowed, optional ones included |
-| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t, informative in CI (the first run builds duckdb from source, about 40 minutes) |
+| `uv run nox -s tests_free_threaded` | Test suite on free-threaded Python 3.14t (run weekly in CI; the first run builds duckdb from source, about 40 minutes) |
 | `uv run nox -s tests_nightly` | Contract suite against the development version of scikit-learn (run weekly in CI) |
 | `uv run nox -s tests_ecosystem` | Interoperability tests with the latest skops, skrub and SHAP, which are not in the lock file (run weekly in CI) |
 | `uv run nox -s build` | Build the sdist and wheel, validate them and smoke-test the wheel |
 | `uv run nox -s docs` | Generate the API reference and build the site |
-| `uv run nox -s docs_examples` | Run the examples of the README and the docs and compare what they print with the page (`-- --update` rewrites the output blocks) |
+| `uv run nox -s docs_examples` | Run the examples of the README and the docs, one page per core, and compare what they print with the page (`-- --update` rewrites the output blocks; pass pages to check only those) |
+
+Every push and pull request runs lint and types, the tests on each supported
+Python on Linux and on one Python on Windows and macOS, `tests_min`,
+`tests_no_extras` and `build`, with the tests spread over all cores
+(`-- -n auto`). Changes to documentation only skip the tests; the browser tests
+run when `sklink.plotting` or the dependencies change; the documentation
+examples run for the pages that changed, or for all of them when the code
+changed. The other platforms, the free-threaded build, the tests marked `slow`
+and the development scikit-learn run weekly, or by hand from the Actions tab.
 
 While iterating, point pytest to the affected test file. For example, these
 commands check the package version and run Ruff:

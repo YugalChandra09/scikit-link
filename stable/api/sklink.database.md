@@ -85,7 +85,7 @@ copied: [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated
 Time is optional. Declare `time_columns` only when rows become available at
 a given time and the estimator receives a cutoff (`time=`).
 
-**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data)
+**Guides:** [Describe your database](../tutorials/describe-your-database), [Load relational data](../cookbook/loading-data), [Audit an entity join](../cookbook/loading-data#audit-entity-joins)
 
 **Parameters:**
 
@@ -826,7 +826,7 @@ Return a copy of a model that uses `database` instead of its current one.
 The fitted state is kept. The new database must contain every table,
 column and relationship that the fitted model uses; extra ones are allowed.
 
-**Guides:** [Save, load and deploy](../tutorials/save-and-deploy)
+**Guides:** [Save, load and deploy](../tutorials/save-and-deploy), [Check a cutoff against a snapshot](../cookbook/loading-data#audit-cutoff)
 
 **Parameters:**
 

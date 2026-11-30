@@ -61,7 +61,9 @@ print(db.table_names, db.n_rows("orders"))
   orders. Both cases are valid.
 
 The database checks keys when it is built. Duplicate primary keys and foreign
-keys without a parent row are errors by default.
+keys without a parent row are errors by default. The database stores rows in
+canonical key order. For a unique single-column key, the sorted column also
+serves as the lookup index. You can supply rows in any order.
 
 ## Check what was inferred
 
@@ -154,6 +156,35 @@ Declare such a column `categorical` in `column_types` to aggregate it anyway,
 and declare the type of any column near those limits, so that a model fitted on
 one snapshot of the data can be used on the next.
 
+### How do I preserve large identifiers during import?
+
+Use a signed 64-bit integer column for whole-number identifiers within
+`[-2**63, 2**63 - 1]`. pandas nullable integer columns and Polars integer
+columns can carry missing foreign keys. scikit-link also preserves in-range
+integers supplied in numeric object columns. A mixture of integers and
+fractional values must fit one exact numeric representation. Import raises
+`SchemaError` if a present integer exceeds the signed range, including in a
+`UInt64` column. To use larger identifiers, read their original digits as
+strings in the primary key, every foreign key and the population table `X`.
+
+**To audit an older database**, start from a source table that still has the
+original identifiers. Check numeric object columns containing integers beyond
+`2**53` in magnitude and unsigned columns containing values above
+`2**63 - 1`. Compare their exact values and null masks with
+`db.table(name, output="numpy")`, aligning rows by a separate, trustworthy
+row identifier. For each relationship, compare which parent each nonmissing
+foreign key reaches, including every component of a composite key. A valid
+row count or a successful integrity check can hide a match to the wrong
+parent. For example, an older import could turn `18446744073709551615` into
+`-1`, which could already be another entity's key.
+
+If any identities or matches differ, rebuild the database from the original
+tables using consistent key types. Regenerate affected feature matrices,
+refit estimators trained on those histories, and recompute affected
+predictions. Loading a saved estimator preserves the model that was fitted.
+If the source already contains rounded floats, recovering the intended IDs
+requires an earlier exact export or a trusted mapping.
+
 ## Orphan rows
 
 An order is an **orphan** if its foreign key names a customer missing from
@@ -194,6 +225,19 @@ Relationship 'orders.customer_id->customers' has 1 rows in 'orders' whose key ha
 Use `orphans="warn"` to keep those orders and see a warning, or
 `orphans="ignore"` to keep them without a warning. Kept orphan rows never feed
 a customer's features, because no customer leads to them.
+
+### How do integer and floating-point keys match?
+
+When a signed 64-bit integer key meets a float64 key, their represented
+values must be equal. For example, a foreign key of `7.0` matches integer
+`7`. A float64 key of `9007199254740992.0` leaves an integer primary key
+of `9007199254740993` unmatched. The same rule applies when an estimator
+looks up entity keys from `X`, including components of a composite key.
+
+Use a typed signed 64-bit column for large identifiers within its range,
+or use strings on both sides for larger identifiers. Converting them to float64 upstream can discard digits. If a
+previously built in-memory database linked the wrong rows, rebuild it from
+the original tables and refit estimators that used those histories.
 
 ## Validation cost
 

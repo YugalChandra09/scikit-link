@@ -105,6 +105,8 @@ Relationships are written child first, as `"table.column"`. When the table
 name is misspelled in `entity=`, the error lists the available tables; in a
 relationship it does not, so check the spelling against `db.describe()`.
 
+If every key resolves but the counts look wrong, [compare an entity’s history with the original records](../cookbook/loading-data#audit-entity-joins). An orphan check only detects keys with no parent.
+
 ## Fitting and predicting
 
 ### Keys in X that are not in the entity table

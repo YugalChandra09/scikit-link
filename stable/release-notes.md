@@ -13,6 +13,49 @@ upcoming changes are collected in the repository's
 Use the documentation version selector to read the guides for your installed
 release.
 
+## 0.2.0 (2026-11-30)
+
+A release of fixes and lighter computations, with the same API. Integer and
+float keys now match by their exact value, the `mean` and `std` primitives stay
+finite and precise on extreme readings, trees can split off a frequent minimum,
+and building databases, features and trees uses less time and memory.
+
+### Features
+
+* Added CPU availability and OpenMP, BLAS and Numba thread environment settings to
+  `show_versions()` to help diagnose thread oversubscription in bug reports. ([#5](https://github.com/rodrigo-arenas/scikit-link/issues/5))
+
+### Bug fixes
+
+* Integer and float keys are now matched by their exact value. Before, an integer key beyond 2\*\*53 compared with a float key could be rounded to a neighboring value and match the rows of another entity.
+* Integer keys keep their exact value when they arrive as Python objects, in lists or in a 2D input that mixes them with floats. An integer key that int64 cannot hold now raises an error instead of being rounded into another entity's key.
+* The NumPy backend orders events at nanosecond precision for the `first` and `last` primitives, so events that round to the same floating-point Unix time keep their true order. Custom temporal primitives receive the exact times in `KernelContext.row_time_ns`.
+* The `mean` primitive returns the mean of finite readings whose sum overflows float64, instead of an infinite value.
+* The `std` primitive keeps small differences between readings that share a large offset, and gives finite results for very large or very small finite readings.
+* Trees can now separate a frequent minimum from larger values of a numeric feature when every requested training quantile equals that minimum. Before, such a feature offered no split.
+
+### Documentation
+
+* Fixed the README links to the contributing guide, security policy, citation file and license, which were broken on PyPI.
+* The README, the landing page and the documentation home open with a short animation of a relational tree, a random forest and gradient boosting fitted on the quickstart data.
+* The documentation explains how to compare relational forecasts against causal historical averages and residual corrections on future periods.
+* The documentation has runnable recipes for checking joins of CSV files, auditing cutoff features against a snapshot and choosing the number of boosting stages on chronological folds. The quickstart notebook installs the release it documents.
+* The documentation reports a paired evaluation of a successive-change summary of event histories on engine traces and heartbeats: where it helps and where it does not.
+* The evaluation cookbook explains how to test new relational features on unseen entities and future periods, including when labels become available and which prediction-time baselines to compare against.
+* The performance cookbook describes the memory used to prepare the bootstrap weights of forests, with a paired experiment on preparing them by group.
+* The performance cookbook explains how the expression cache speeds up repeated temporal predictions, with a study of their latency and memory.
+
+### Maintenance
+
+* Building a database takes less time and peak memory when a table has a single-column primary key: the key column, already sorted, is searched directly instead of copied into a separate index.
+* Relational features need fewer intermediate row indices when following one-to-many relationships, and the categorical `mode` on dense groups and the `first` and `last` primitives no longer sort every row.
+* Relational random forests average the outputs of their trees incrementally when predicting, which lowers peak memory with the same predictions.
+* The NumPy split search of trees needs less temporary memory on dense batches of numeric features.
+* The `entropy` primitive is faster on categorical columns whose categories repeat within each entity: it counts the occupied (entity, category) pairs in a bounded histogram instead of sorting the rows, with the same values.
+* The `mode` primitive on categorical columns sizes its temporary counters by the observed runs of categories, which lowers memory when most queried entities have no related rows.
+* The `mode` primitive on high-cardinality categorical columns selects the most frequent value with grouped reductions instead of a second sort, keeping the smallest value on ties.
+* Trees and forests reuse the validated feature matrix during training instead of copying it, which lowers peak fit memory on wide sample tables.
+
 ## 0.1.0 (2026-11-29)
 
 The first release. scikit-link trains scikit-learn models on data spread over

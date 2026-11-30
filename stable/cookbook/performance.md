@@ -69,9 +69,29 @@ What to expect:
 * **The environment variable** `SKLINK_TREE_KERNELS=numpy` sets the same
   option before Python starts, which is handy in a job scheduler.
 
+With the NumPy backend, scoring a dense batch of numeric splits writes each
+observation's histogram index directly into one integer buffer. This can
+reduce peak fit memory on wide numeric tables. Small compressed batches and
+the compiled Numba split search use different storage.
+
 Intel Macs and Python versions that Numba does not support yet install the
 package without Numba, because it has no wheels there, and use the NumPy
 loops.
+
+## How much memory does fitting a wide sample table use?
+
+Trees and forests build a numeric matrix from the sample columns in `X`.
+With `database=None`, fit reuses that matrix to identify repeated samples.
+When all the features come from `X`, fit also uses it as the training value
+matrix. A model with relational aggregates needs space for the combined
+sample and aggregate columns. Bins, split-search buffers and worker processes
+also contribute to peak memory.
+
+In single-worker NumPy forest benchmarks, reusing the sample matrix reduced
+median paired peak fit memory by 23 MiB on 384 columns and 28 MiB on 561
+columns. A small 30-column classification task showed less than 1 MiB of
+difference. Estimate the peak on your own sample and column counts before
+choosing how many fits to run concurrently.
 
 ## Grow forest trees in parallel {#n-jobs}
 
@@ -87,6 +107,13 @@ print(np.array_equal(serial.predict_proba(X), parallel.predict_proba(X)))
 ```text
 True
 ```
+
+When sizing a training job, include the forest's per-tree weights. At the
+start of fit, the forest prepares two float64 arrays per tree over the
+eligible training rows. At 500 trees and one million eligible rows those
+arrays alone occupy about 7.45 GiB, before workers and tree structures.
+The fitted forest keeps the seeds and regenerates the bootstrap indices
+when you read `estimators_samples_`.
 
 Gradient boosting grows its trees one after another, because each corrects
 the previous ones, so it has no `n_jobs`. To use several cores with it,
@@ -107,6 +134,12 @@ the model. Compare the scores before and after on the same folds, as in
 | `max_condition_bins` | `32` | `16` | Thresholds inside conditions |
 | `max_features` (forests) | `"sqrt"` (classifier), `1.0` (regressor) | A smaller fraction | Candidates scored at each node |
 | `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
+
+A numeric feature can have many distinct values even when almost every
+training sample has the same minimum. For example, most customers may have
+zero spending in a category. If every requested quantile lands on that
+minimum, the tree still considers one cut between it and the next observed
+value. The training labels determine whether the tree uses that cut.
 
 `max_relationship_depth` and `max_conditions` usually matter most, because
 each extra hop or condition multiplies the number of candidates. On large
@@ -132,6 +165,28 @@ print(predictions.shape)
 ```text
 (300,)
 ```
+
+When you predict repeatedly on the same entities and cutoffs, the default
+expression cache can reuse both the rows reached by a relationship and
+the values aggregated from them. Each call still validates the current
+population table and traverses the fitted trees. Values are keyed by
+database fingerprint and visibility, so a model rebound to a different
+snapshot evaluates that snapshot's history. To measure the cost of the
+joins and aggregations on your own workload, compare the same batch with
+the default cache and with `cache_bytes=0` after warming the tree backend.
+
+For `RelationalRandomForestClassifier.predict_proba` and
+`RelationalRandomForestRegressor.predict`, each tree contributes to a running
+total in fitted order. The temporary storage for averaging depends on rows
+per chunk and output columns (one per class for classification), even as
+the forest grows. The fitted trees and the final output still need memory.
+`ForestDisplay` can retain per-tree outputs to draw its score curves.
+
+When a categorical mode query includes many entities with no matching history,
+the sparse calculation needs temporary counters only for groups and category
+runs that occur. It still returns a result and a missing-value mask for all
+query groups. The final feature matrix also contains one row per input sample.
+Measure peak process RSS around the full transformation when sizing a batch.
 
 Neither option changes the predictions. Before you pickle a model, detach the
 tables with `sklink.detach` so the file holds only the model: see

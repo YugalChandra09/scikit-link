@@ -264,7 +264,7 @@ The relational search has its own parameters:
 | `max_conditions` | `2` | Conditions learned inside an aggregate: 0, 1 or 2 |
 | `condition_penalty` | `0.0` | Gain each learned condition must pay, against conditions that only fit noise on small nodes |
 | `max_search_samples` | `None` | Samples a larger node searches its learned conditions on, before scoring the best few on all its samples; `None` searches on all |
-| `max_bins` | `255` | Candidate thresholds per numeric expression, from quantiles |
+| `max_bins` | `255` | At most `max_bins - 1` split points per numeric expression. Since 0.2.0, if every selected quantile is the minimum, a split between the two smallest distinct values remains available. |
 | `max_condition_bins` | `32` | Candidate cuts per numeric condition column before refinement |
 | `max_categories` | `32` | Most frequent categories tried in `==` conditions; columns with more also get conditions on ranked sets of categories. Not the featurizer's `max_categories` (default 10) |
 | `record_candidates` | `5` | Top split candidates saved per node for inspection |

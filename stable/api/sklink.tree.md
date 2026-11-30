@@ -86,7 +86,9 @@ tree on the columns of `X`.
   search costs the same at any size of the data. With
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. `None` searches on all samples.
-* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature, as quantiles of the training samples.
+* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Number of bins per numeric base feature. When all requested training
+  quantiles equal the minimum, the tree can still split the minimum
+  from larger observed values.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
   `max_lookup_depth`).
@@ -543,7 +545,9 @@ without `class_weight`; the criterion is `"squared_error"`.
   search costs the same at any size of the data. With
   `record_candidates`, such a node records only those few among the
   questions with learned conditions. `None` searches on all samples.
-* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Thresholds per base feature.
+* **max_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Number of bins per numeric base feature. When all requested training
+  quantiles equal the minimum, the tree can still split the minimum
+  from larger observed values.
 * **max_condition_bins** ([int](https://docs.python.org/3/library/functions.html#int)): Candidate cuts per numeric condition column before refinement; a
   quarter of it, at least 2, for a column of a looked-up table (see
   `max_lookup_depth`).

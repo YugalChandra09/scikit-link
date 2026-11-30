@@ -27,7 +27,7 @@ Aggregation primitives: what an expression computes over related rows.
 ## `sklink.primitives.KernelContext` {#sklink.primitives.KernelContext}
 
 ```python
-KernelContext(all_group: np.ndarray, cutoff_seconds: np.ndarray | None = None, row_seconds: np.ndarray | None = None) -> None
+KernelContext(all_group: np.ndarray, cutoff_seconds: np.ndarray | None = None, row_seconds: np.ndarray | None = None, row_time_ns: np.ndarray | None = None) -> None
 ```
 
 Extra information a kernel may need besides the rows it aggregates.
@@ -37,6 +37,7 @@ Extra information a kernel may need besides the rows it aggregates.
 * [**all_group**](#sklink.primitives.KernelContext.all_group) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)): Group of every reached row before the `where` conditions.
 * [**cutoff_seconds**](#sklink.primitives.KernelContext.cutoff_seconds) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Cutoff of every group in seconds since the epoch, in temporal mode.
 * [**row_seconds**](#sklink.primitives.KernelContext.row_seconds) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Time of every aggregated row in seconds since the epoch, aligned with
+* [**row_time_ns**](#sklink.primitives.KernelContext.row_time_ns) ([ndarray](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html) | None): Exact UTC nanoseconds of the same rows when supplied by the backend.
 
 ### `sklink.primitives.KernelContext.all_group` {#sklink.primitives.KernelContext.all_group}
 
@@ -63,6 +64,15 @@ row_seconds: np.ndarray | None = None
 Time of every aggregated row in seconds since the epoch, aligned with
 `group` (and `values`); given in temporal mode to primitives with
 `requires_time` on a table with a time column, `None` otherwise.
+
+### `sklink.primitives.KernelContext.row_time_ns` {#sklink.primitives.KernelContext.row_time_ns}
+
+```python
+row_time_ns: np.ndarray | None = None
+```
+
+Exact UTC nanoseconds of the same rows when supplied by the backend.
+Use these for ordering events closer together than float seconds resolve.
 
 ## `sklink.primitives.Primitive` {#sklink.primitives.Primitive}
 

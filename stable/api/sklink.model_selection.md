@@ -23,7 +23,7 @@ is for models in temporal mode.
 TemporalCutoffSplit(time: str | int, *, n_splits: int = 5, gap: Duration | None = None, label_horizon: Duration | None = None, test_size: int | float | None = None, max_train_size: int | None = None) -> None
 ```
 
-Bases: [BaseCrossValidator](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.BaseCrossValidator.html)
+Bases: [BaseCrossValidator](https://scikit-learn.org/stable/modules/cross_validation.html)
 
 Time-ordered cross-validation over the cutoff column of `X`.
 
@@ -54,12 +54,12 @@ cover every sample, so it cannot be used with
   must hold dates or datetimes without missing values; timezone-aware
   values are compared in UTC.
 * **n\_splits** ([int](https://docs.python.org/3/library/functions.html#int)): Number of splits. Must be at least 2.
-* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): Extra separation between training and test cutoffs: every training
+* **gap** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.timedelta64) or None)): Extra separation between training and test cutoffs: every training
   cutoff `c` satisfies `c + label_horizon + gap <= min(test cutoffs)`.
   Strings are an integer and a unit, such as `"30D"` or `"12h"`
   (units `W`, `D`, `h`, `min`, `s`, `ms`, `us`, `ns`;
   parts can be combined, as in `"1D12h"`). `None` means no gap.
-* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/generated/numpy.timedelta64.html) or None)): How far after its cutoff the label of a sample looks. A training
+* **label_horizon** (([str](https://docs.python.org/3/library/stdtypes.html#str), [timedelta](https://docs.python.org/3/library/datetime.html#datetime.timedelta), [timedelta64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.timedelta64) or None)): How far after its cutoff the label of a sample looks. A training
   sample is kept only if `cutoff + label_horizon + gap` does not pass
   the first test cutoff, so training labels never overlap the test
   period. Same formats as `gap`.

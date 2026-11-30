@@ -17,7 +17,7 @@ customer with at least three orders has label `1`, and all others have label
 blocks in order after [installing scikit-link with pandas](./installation).
 
 To run a similar example in the browser without installing anything, open the
-[quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/main/examples/quickstart.ipynb).
+[0.2.0 quickstart notebook in Colab](https://colab.research.google.com/github/rodrigo-arenas/scikit-link/blob/v0.2.0/examples/quickstart.ipynb).
 
 ## 1. Load a relational database
 

@@ -33,6 +33,23 @@ what the featurizer chooses for a semantic type; `last` and `trend` apply only
 in temporal mode, on tables with a time column. To use an optional
 aggregation such as `median`, name it in the `primitives` list.
 
+The built-in `mean` averages the visible, nonmissing readings in each group.
+A group containing two readings of `1e308` has a mean of `1e308`, even
+though their sum exceeds the range of float64. If a finite group's running
+sum overflows, the kernel recomputes that group's mean with exact
+accumulation before rounding to float64. Groups without readings have a
+missing mean.
+
+The built-in `std` returns the sample standard deviation of the visible,
+nonmissing values, in the original measurement units. With fewer than two
+values it returns a missing result. It measures spread relative to a local
+reading, so a large shared offset can coexist with small variations. The
+variations must still be representable in the input values. At extreme
+magnitudes, the calculation rescales the affected group before computing
+its spread. For example, readings of `-1e308` and `1e308` give a finite
+sample standard deviation of about `1.4142e308`. When the deviation itself
+exceeds the range of `float64`, the result is positive infinity.
+
 ## Write a kernel
 
 A kernel gets the rows that matched the expression's path, visibility rules
@@ -47,9 +64,9 @@ the same cutoff.
 * `params` and `ctx` supply primitive parameters and context. In temporal
   mode, `ctx.cutoff_seconds` holds each group's cutoff in seconds since the
   epoch, and a primitive registered with `requires_time=True` also gets
-  `ctx.row_seconds`, the time of each row, as `last` and `trend` do; such a
-  primitive is only offered on tables with a time column. `spread` needs
-  neither.
+  `ctx.row_seconds`, the time of each row. Since 0.2.0, the NumPy backend also supplies
+  `ctx.row_time_ns` as integer UTC nanoseconds for exact event ordering.
+  Temporal primitives are offered on tables with a time column.
 
 Return an array of values and a Boolean mask of missing results, both of
 length `n`. A group with one order has spread zero. A group with no order
@@ -141,6 +158,20 @@ print(features[:3, -1])
 The last column is the difference between each customer's largest and
 smallest order amounts.
 Check `get_feature_names_out()` to see which expression produced each column.
+
+## Evaluate a candidate primitive
+
+Compare a model trained on the existing features with the same model trained
+on those features plus the candidate. Reserve complete entities or later
+prediction intervals before designing the kernel. A second feature of
+comparable cost can help identify which property of the candidate matters.
+
+For example, adding the mean absolute change between successive readings
+raised balanced accuracy from 0.570 to 0.706 on FordA engine traces. On
+ECG5000 heartbeats it fell from 0.463 to 0.454. An order-independent
+dispersion feature reached 0.469 on ECG5000. The successive-change
+implementation remains a benchmark example.
+[Evaluation protocol and results](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/successive_change)
 
 ## Share it as a plugin
 
