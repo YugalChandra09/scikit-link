@@ -121,15 +121,26 @@ development, target = dated.loc[past], np.asarray(labels)[past]
 candidates = (2, 4, 8)
 losses = {n: [] for n in candidates}
 
+
 def model(stages):
     return RelationalGradientBoostingClassifier(
-        history, entity="customers", key="customer_id", time="cutoff",
-        n_estimators=stages, n_iter_no_change=None, max_depth=2, random_state=0,
+        history,
+        entity="customers",
+        key="customer_id",
+        time="cutoff",
+        n_estimators=stages,
+        n_iter_no_change=None,
+        max_depth=2,
+        random_state=0,
     )
+
 
 splitter = TemporalCutoffSplit(time="cutoff", n_splits=2)
 for train, valid in splitter.split(development):
-    assert development.iloc[train]["cutoff"].max() < development.iloc[valid]["cutoff"].min()
+    assert (
+        development.iloc[train]["cutoff"].max()
+        < development.iloc[valid]["cutoff"].min()
+    )
     fitted = model(max(candidates)).fit(development.iloc[train], target[train])
     for n, proba in enumerate(fitted.staged_predict_proba(development.iloc[valid]), 1):
         if n in losses:

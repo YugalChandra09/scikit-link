@@ -290,13 +290,20 @@ Use an independent identifier for this reconciliation. If the import already rou
 Fit the feature transformer on two customers, then query the same customer at two cutoffs. For each cutoff, evaluate the fitted transformer against a second database containing only the rows strictly before that instant. This checks events exactly at the cutoff as well as later events.
 
 ```python
-as_of = pd.DataFrame({"id": [b, b, empty], "at": pd.to_datetime(
-    ["2024-01-02", "2024-01-03", "2024-01-03"]
-)})
+as_of = pd.DataFrame(
+    {
+        "id": [b, b, empty],
+        "at": pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-03"]),
+    }
+)
 training = pd.DataFrame({"id": [a, b], "at": pd.to_datetime(["2024-01-02"] * 2)})
 temporal = RelationalFeaturizer(
-    clean, entity="customers", key="id", time="at",
-    include=["count(orders)"], passthrough=False,
+    clean,
+    entity="customers",
+    key="id",
+    time="at",
+    include=["count(orders)"],
+    passthrough=False,
 ).fit(training)
 full = temporal.transform(as_of)[:, 0]
 for cutoff, rows in as_of.groupby("at"):
