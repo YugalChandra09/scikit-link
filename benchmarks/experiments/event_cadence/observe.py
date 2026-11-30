@@ -114,7 +114,7 @@ def pipeline(db: Database, learner: str, variant: str) -> Pipeline:
 
 
 def oracle(events: pd.DataFrame, at: pd.Timestamp, owners: np.ndarray) -> np.ndarray:
-    """Compute the ratio independently from ordered inter-arrival intervals in seconds."""
+    """Calculate the independent ratio from ordered inter-arrival intervals."""
     observed = events.loc[(events.time >= at - 8 * WEEK) & (events.time < at)]
     by_owner = {}
     for owner, group in observed.groupby("owner"):
@@ -125,7 +125,7 @@ def oracle(events: pd.DataFrame, at: pd.Timestamp, owners: np.ndarray) -> np.nda
 
 
 def audit(events: pd.DataFrame, at: pd.Timestamp) -> dict[str, int]:
-    """Compare against physical snapshots, independent intervals and fitted-model round trips."""
+    """Check snapshots, the independent ratio, cloning and serialization."""
     db = database(events)
     x, y = training(events, at)
     feat = features(db).fit(x, y)
@@ -166,7 +166,7 @@ def audit(events: pd.DataFrame, at: pd.Timestamp) -> dict[str, int]:
 
 
 def boundary_check() -> None:
-    """Distinguish an empty window, one reading, an old series and hidden boundary events."""
+    """Check empty and old histories, window boundaries, ties and future events."""
     at = pd.Timestamp("2020-10-01")
     pairs = [(1, 70), (2, 4), (3, 56), (3, 7), (3, 0), (3, -1), (4, 56), (4, 1), (4, 1)]
     events = (
