@@ -26,7 +26,9 @@ from sklink.ensemble import (
 from sklink.inspection import export_text
 
 
-def bike(path: Path) -> tuple:
+def bike(
+    path: Path,
+) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
     """Forecast the day's total at noon from completed hourly rentals on that day."""
     with ZipFile(path) as archive, archive.open("hour.csv") as source:
         hourly = pd.read_csv(
