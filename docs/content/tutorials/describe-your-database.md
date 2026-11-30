@@ -199,6 +199,19 @@ Use `orphans="warn"` to keep those orders and see a warning, or
 `orphans="ignore"` to keep them without a warning. Kept orphan rows never feed
 a customer's features, because no customer leads to them.
 
+### How do integer and floating-point keys match?
+
+When a signed 64-bit integer key meets a float64 key, their represented
+values must be equal. For example, a foreign key of `7.0` matches integer
+`7`. A float64 key of `9007199254740992.0` leaves an integer primary key
+of `9007199254740993` unmatched. The same rule applies when an estimator
+looks up entity keys from `X`, including components of a composite key.
+
+Use a typed signed 64-bit column for large identifiers within its range,
+or use strings on both sides for larger identifiers. Converting them to float64 upstream can discard digits. If a
+previously built in-memory database linked the wrong rows, rebuild it from
+the original tables and refit estimators that used those histories.
+
 ## Validation cost
 
 `validate="full"` (the default) scans the data for duplicate keys and orphans.
