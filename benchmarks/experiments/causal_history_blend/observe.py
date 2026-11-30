@@ -40,9 +40,8 @@ def source(case: str, cache: Path) -> pd.DataFrame:
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError(f"Unexpected {name} archive")
     if case == "ett":
-        df = pd.read_csv(path, usecols=["date", "OT"]).rename(
-            columns={"date": "start", "OT": "value"}
-        )
+        columns = {"date": "start", "OT": "value"}  # codespell:ignore
+        df = pd.read_csv(path, usecols=list(columns)).rename(columns=columns)
     else:
         with (
             ZipFile(path) as archive,
@@ -92,11 +91,12 @@ def query(events: pd.DataFrame, at: pd.Timestamp) -> pd.DataFrame:
 
 def labels(records: pd.DataFrame, at: pd.Timestamp) -> np.ndarray:
     """Align observed labels to all 168 forecasts, preserving gaps as missing."""
-    return (
+    target: np.ndarray = (
         records.set_index("start")
         .value.reindex(pd.date_range(at, periods=168, freq="h"))
         .to_numpy()
     )
+    return target
 
 
 def training(
@@ -139,7 +139,8 @@ class Fitted:
             )
         model = self.model if snapshot is None else rebind(self.model, snapshot)
         if len(stages) == 1:
-            return model.predict(x)[:, None]
+            prediction: np.ndarray = model.predict(x)
+            return prediction[:, None]
         return np.column_stack(
             [pred for n, pred in enumerate(model.staged_predict(x), 1) if n in stages]
         )
@@ -149,7 +150,7 @@ def fit(
     db: Database, x: pd.DataFrame, y: np.ndarray, method: str, stages: int
 ) -> Fitted:
     """Fit either direct learner under the prespecified single-thread budget."""
-    common = dict(
+    common: dict[str, Any] = dict(
         database=db,
         entity="slots",
         key="slot",

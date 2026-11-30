@@ -121,6 +121,16 @@ adding half the learned correction improved on direct training for MovieLens
 historical mean but trailed direct training. Compare against **both** on
 each task before adopting a fixed correction.
 
+You can also estimate a blend weight from earlier forecast errors. Fit the
+base learner on the weeks preceding each calibration week, predict that
+week, then use those predictions to estimate one weight for the historical
+mean and the learner. Reserve later weeks for scoring. In a
+[rolling weekly comparison](https://github.com/rodrigo-arenas/scikit-link/tree/main/benchmarks/experiments/causal_history_blend),
+a regularized blend reduced mean RMSE by 9.1% against native boosting on
+transformer temperature, but increased it by 12.9% on traffic volume.
+Include persistence and the last observation for the same calendar slot
+when checking whether the combination helps.
+
 ## Does a new aggregation improve predictions?
 
 Fit two copies of the same pipeline. Give the second featurizer the additional
