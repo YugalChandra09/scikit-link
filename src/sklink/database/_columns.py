@@ -284,10 +284,6 @@ def _is_null(value: Any) -> bool:
         return True
 
 
-def _read_frame(table: Any, name: str) -> dict[str, RawColumn]:
-    return dict(_frame_columns(table, name))
-
-
 def _frame_columns(table: Any, name: str) -> Mapping[str, RawColumn]:
     import narwhals as nw
 
