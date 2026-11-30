@@ -33,6 +33,9 @@ class RawColumn:
     #: or ``Enum``, Arrow dictionaries, also in Parquet files) or a column
     #: stored as categorical that is read again.
     declared_categorical: bool = False
+    # A Python sequence can mix integer and floating scalars. NumPy promotes
+    # those to a common dtype before we know whether this column is a key.
+    key_input: list[Any] | tuple[Any, ...] | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -259,7 +262,12 @@ def _raw_from_array(name: str, array: Any) -> RawColumn:
     kind = values.dtype.kind
     if kind == "f":
         missing = missing | np.isnan(values)
-        return RawColumn(values, missing, "numeric")
+        return RawColumn(
+            values,
+            missing,
+            "numeric",
+            key_input=array if isinstance(array, list | tuple) else None,
+        )
     if kind in "iu":
         return RawColumn(values, missing, "numeric")
     if kind == "b":
@@ -441,24 +449,62 @@ def _datetime_ns(name: str, values: np.ndarray) -> npt.NDArray[np.int64]:
         ) from None
 
 
+def _object_key_numbers(name: str, present: np.ndarray) -> np.ndarray:
+    """Choose an exact numeric representation for the nonmissing object scalars."""
+    range_error = f"Key column {name!r} has an integer outside int64. Use string keys."
+    if all(isinstance(v, int | np.integer) for v in present):
+        try:
+            return present.astype(np.int64)
+        except OverflowError:
+            raise SchemaError(range_error) from None
+
+    needs_integer = False
+    for value in present:
+        if isinstance(value, int | np.integer):
+            integer = int(value)
+            if not -(2**63) <= integer < 2**63:
+                raise SchemaError(range_error)
+            if integer != float(integer):
+                needs_integer = True
+        elif isinstance(value, np.longdouble) and float(value) != value:
+            needs_integer = True
+    if needs_integer:
+        for value in present:
+            if isinstance(value, float | np.floating) and not (
+                -(2**63) <= value < 2**63 and int(value) == value
+            ):
+                raise SchemaError(
+                    f"Key column {name!r} mixes integers and floats that cannot "
+                    "share an exact numeric representation. Use string keys."
+                )
+        return present.astype(np.int64)
+    return present.astype(np.float64)
+
+
 def normalize_key_values(name: str, raw: RawColumn) -> np.ndarray:
     """Return key values as ``int64``, ``float64`` or ``str`` with nulls filled."""
     values, missing = raw.values, raw.missing
+    if raw.key_input is not None:
+        values = np.asarray(raw.key_input, dtype=object)
     hint = raw.hint if raw.hint != "object" else _object_kind(name, values, missing)
     if hint == "numeric":
-        numbers = np.asarray(values[~missing] if values.dtype.kind == "O" else values)
-        numbers = numbers.astype(np.float64) if numbers.dtype.kind == "O" else numbers
-        full = np.zeros(
-            len(values), dtype=np.float64 if numbers.dtype.kind == "f" else np.int64
-        )
         if values.dtype.kind == "O":
+            numbers = _object_key_numbers(name, values[~missing])
+            full = np.zeros(len(values), dtype=numbers.dtype)
             full[~missing] = numbers
         else:
-            full = np.where(missing, 0, values).astype(full.dtype)
+            full = np.where(missing, 0, values)
+        if full.dtype.kind in "iu":
+            if full.dtype.kind == "u" and int(full.max(initial=0)) >= 2**63:
+                raise SchemaError(
+                    f"Key column {name!r} has an integer outside int64. "
+                    "Use string keys."
+                )
+            return full.astype(np.int64, copy=False)
+        full = full.astype(np.float64, copy=False)
         present = full[~missing]
-        integral = np.all(np.mod(present, 1) == 0) and np.all(np.abs(present) < 2**53)
-        if full.dtype.kind == "f" and integral:
-            full = full.astype(np.int64)
+        if np.all(np.abs(present) < 2**53) and np.all(np.mod(present, 1) == 0):
+            return full.astype(np.int64)
         return full
     if hint == "categorical":
         out = np.where(missing, "", values).astype(str)

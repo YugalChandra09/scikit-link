@@ -1022,6 +1022,79 @@ def test_stored_arrays_are_read_only_and_inputs_stay_writable():
     )
 
 
+@pytest.mark.parametrize("backend", ["numpy", "pandas", "polars"])
+def test_imported_integer_keys_preserve_neighbors_and_reject_overflow(backend):
+    """Check storage, mixed object scalars, relaxed validation and public queries."""
+    big = 2**53 + 1
+
+    def table(keys, kind):
+        values = list(range(len(keys)))
+        if backend == "pandas":
+            pd = pytest.importorskip("pandas")
+            return pd.DataFrame({"id": pd.Series(keys, dtype=kind), "value": values})
+        if backend == "polars":
+            pl = pytest.importorskip("polars")
+            return pl.DataFrame(
+                {
+                    "id": pl.Series(
+                        keys, dtype=pl.Object if kind == "object" else pl.UInt64
+                    ),
+                    "value": values,
+                }
+            )
+        return {"id": np.array(keys, dtype=kind), "value": values}
+
+    for keys in ([big, big + 1, 1], [big, big + 1, 1.0]):
+        db = Database({"p": table(keys, "object")}, primary_keys={"p": "id"})
+        assert db.table("p", output="numpy")["id"].tolist() == [1, big, big + 1]
+        feature = RelationalFeaturizer(
+            db,
+            entity="p",
+            key=0,
+            include=["value"],
+            handle_unknown_entity="empty",
+            passthrough=False,
+        )
+        # This lookup needs both exact object import and exact int/float
+        # matching: the representable neighbor must stay unknown.
+        np.testing.assert_array_equal(
+            feature.fit_transform(np.array([[float(big - 1)], [float(big + 1)]]))[:, 0],
+            [np.nan, 1],
+        )
+        query = np.array([big + 1, big - 1, big], dtype=object)[:, None]
+        np.testing.assert_array_equal(
+            feature.fit_transform(query)[:, 0], [1, np.nan, 0]
+        )
+        with pytest.raises(SchemaError, match="key column") as info:
+            feature.transform(np.array([[2**64 - 1]], dtype=np.uint64))
+        assert str(2**64 - 1) not in str(info.value)
+    for kind, keys in (
+        ("uint64", [2**64 - 1]),
+        ("object", [np.uint64(2**64 - 1)]),
+        ("object", [-(2**63) - 1]),
+        ("object", [big, 0.25]),
+    ):
+        with pytest.raises(SchemaError, match="id") as info:
+            Database(
+                {"p": table(keys, kind)}, primary_keys={"p": "id"}, validate="none"
+            )
+        assert str(keys[0]) not in str(info.value)
+
+
+def test_python_sequences_keep_key_scalars_before_numpy_promotes_them():
+    """A float in the table or a second input column cannot round a Python key."""
+    big = 2**53 + 1
+    db = Database(
+        {"p": {"id": [big - 1, big, 1.0], "value": [3, 7, 9]}}, primary_keys={"p": "id"}
+    )
+    feature = RelationalFeaturizer(
+        db, entity="p", key=0, include=["value"], passthrough=False
+    )
+    np.testing.assert_array_equal(
+        feature.fit_transform([[big, 0.5], [big - 1, 1.5]])[:, 0], [7, 3]
+    )
+
+
 def test_free_text_feeds_no_feature_unless_declared_categorical(tmp_path):
     """Long, nearly all distinct strings (reviews) are inferred as text and feed
     no feature, with missing values that conditions can read; repeated long

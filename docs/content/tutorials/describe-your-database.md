@@ -159,6 +159,35 @@ Declare such a column `categorical` in `column_types` to aggregate it anyway,
 and declare the type of any column near those limits, so that a model fitted on
 one snapshot of the data can be used on the next.
 
+### How do I preserve large identifiers during import?
+
+Use a signed 64-bit integer column for whole-number identifiers within
+`[-2**63, 2**63 - 1]`. pandas nullable integer columns and Polars integer
+columns can carry missing foreign keys. scikit-link also preserves in-range
+integers supplied in numeric object columns. A mixture of integers and
+fractional values must fit one exact numeric representation. Import raises
+`SchemaError` if a present integer exceeds the signed range, including in a
+`UInt64` column. To use larger identifiers, read their original digits as
+strings in the primary key, every foreign key and the population table `X`.
+
+**To audit an older database**, start from a source table that still has the
+original identifiers. Check numeric object columns containing integers beyond
+`2**53` in magnitude and unsigned columns containing values above
+`2**63 - 1`. Compare their exact values and null masks with
+`db.table(name, output="numpy")`, aligning rows by a separate, trustworthy
+row identifier. For each relationship, compare which parent each nonmissing
+foreign key reaches, including every component of a composite key. A valid
+row count or a successful integrity check can hide a match to the wrong
+parent. For example, an older import could turn `18446744073709551615` into
+`-1`, which could already be another entity's key.
+
+If any identities or matches differ, rebuild the database from the original
+tables using consistent key types. Regenerate affected feature matrices,
+refit estimators trained on those histories, and recompute affected
+predictions. Loading a saved estimator preserves the model that was fitted.
+If the source already contains rounded floats, recovering the intended IDs
+requires an earlier exact export or a trusted mapping.
+
 ## Orphan rows
 
 An order is an **orphan** if its foreign key names a customer missing from
