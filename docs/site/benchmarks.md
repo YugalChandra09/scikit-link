@@ -56,7 +56,7 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 | RelBench rel-event | 5 | User repeat | ROC AUC | Published |
 | RelBench rel-avito, rel-stack, rel-hm, rel-trial | Varies by database | Supported classification and regression tasks | Official task metric | Pending |
 | Home Credit Default Risk | 7 | Loan default | ROC AUC | Pending |
-| Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE | Pending |
+| Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE | Published |
 
 The board above shows each dataset and task once its run is published.
 RelBench tasks use the official temporal splits. `rel-amazon` is supported
