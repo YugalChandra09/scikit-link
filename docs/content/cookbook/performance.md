@@ -108,6 +108,12 @@ the model. Compare the scores before and after on the same folds, as in
 | `max_features` (forests) | `"sqrt"` (classifier), `1.0` (regressor) | A smaller fraction | Candidates scored at each node |
 | `max_search_samples` | `None`, `2000` for boosting | `1000`, or `2000` for trees and forests | Aggregates with learned conditions are searched on that many samples of a larger node, then the best few are scored on all of them |
 
+A numeric feature can have many distinct values even when almost every
+training sample has the same minimum. For example, most customers may have
+zero spending in a category. If every requested quantile lands on that
+minimum, the tree still considers one cut between it and the next observed
+value. The training labels determine whether the tree uses that cut.
+
 `max_relationship_depth` and `max_conditions` usually matter most, because
 each extra hop or condition multiplies the number of candidates. On large
 data, `max_search_samples` matters most: the condition search then costs the

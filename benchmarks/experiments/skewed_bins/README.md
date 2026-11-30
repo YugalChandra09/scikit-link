@@ -39,3 +39,85 @@ Reject the change if a public weighted-vs-repeated-rows regression or a
 pre-existing tree contract fails. Report timing dispersion, absolute peak
 memory, paired comparisons and all reference scores. Do not change the gates,
 feature representation or defaults after scoring.
+
+## Held-out results
+
+The frozen change (711c9e2) restores the split on every positive-signal
+stress case. On the permuted-label control, average precision stays near
+the 0.003 prevalence. Of the real datasets, digits with four bins changes
+on just one split, with macro F1 increasing from 0.618513 to 0.623375 on
+seed 78011. The default-bin results on both real tabular tasks are identical.
+The strong gains below are from deliberately constructed datasets.
+
+Scores are mean ± population SD over three reserved splits. The reference
+is an exact scikit-learn decision tree of depth four on the same inputs and
+split. The last column counts seeds with byte-identical baseline and
+candidate predictions.
+
+| Case | Baseline | Candidate | sklearn reference | Identical |
+| --- | ---: | ---: | ---: | ---: |
+| rare | 0.003 ± 0 | 1 ± 0 | 1 ± 0 | 0/3 |
+| permuted | 0.003 ± 0 | 0.00300599 ± 4.24e-06 | 0.00300913 ± 2.49e-07 | 0/3 |
+| temporal | 0.998352 ± 0.0245 | 0.29271 ± 0.00588 | — | 0/3 |
+| digits255 | 0.528239 ± 0.00932 | 0.528239 ± 0.00932 | 0.529258 ± 0.0107 | 3/3 |
+| digits4 | 0.617182 ± 0.0262 | 0.618803 ± 0.0263 | 0.529258 ± 0.0107 | 2/3 |
+| diabetes255 | 64.811 ± 2.38 | 64.811 ± 2.38 | 65.2218 ± 1.43 | 3/3 |
+| diabetes4 | 62.2771 ± 2.99 | 62.2771 ± 2.99 | 65.2218 ± 1.43 | 3/3 |
+
+The published PKDD99 loan-default forest on seed 0, fold 0 scored ROC AUC
+0.912568306 on both revisions (137 loans), with identical prediction digest
+`8fef4bec910695e23890583d5849edc88ab9d8adc7a3f3c25331c02424fee532`.
+On this same fold, the repository records 0.960656 for manual features with
+LightGBM and 0.989617 for the relational featurizer with LightGBM. Those
+reference models were not retrained here. The published protocol treats
+undated order and disposition rows as visible at every cutoff; the separate
+temporal experiment explicitly deletes cutoff-equal rows and refits.
+
+## Time and memory
+
+Baseline → candidate values are medians over six fresh processes per version.
+The last columns show median paired relative changes and their full ranges.
+Fit includes feature construction and tree building. Peak RSS uses the
+harness's 5 ms sampling plus entry and exit; short transients can be missed.
+
+| Case | Fit (ms) | Predict (ms) | Fit RSS (MiB) | Predict RSS (MiB) | Paired fit | Paired predict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rare | 68.33 → 84.48 | 1.78 → 2.93 | 215.75 → 217.81 | 198.29 → 200.14 | +38.0% [+3.0, +693.5] | +71.1% [+49.6, +621.9] |
+| permuted | 87.34 → 131.41 | 1.82 → 3.18 | 217.56 → 222.55 | 198.46 → 200.48 | +29.6% [-3.1, +121.3] | +75.7% [+48.6, +213.4] |
+| temporal | 9.77 → 11.16 | 1.01 → 1.94 | 192.38 → 192.27 | 192.41 → 192.30 | +13.1% [-3.2, +23.6] | +94.6% [+74.4, +115.8] |
+| digits255 | 59.40 → 56.73 | 8.16 → 8.12 | 200.36 → 200.44 | 199.81 → 200.03 | -3.5% [-34.9, +40.4] | -0.2% [-7.2, +13.5] |
+| digits4 | 68.82 → 71.87 | 7.91 → 8.50 | 200.58 → 200.13 | 199.05 → 198.67 | +9.2% [-2.4, +298.5] | +8.6% [-1.0, +1335.7] |
+| diabetes255 | 27.81 → 22.81 | 1.99 → 1.91 | 193.20 → 193.30 | 193.26 → 193.30 | -21.7% [-84.2, -0.1] | -3.9% [-83.8, +21.3] |
+| diabetes4 | 23.98 → 22.59 | 2.09 → 1.89 | 192.51 → 192.63 | 192.54 → 192.63 | -2.5% [-12.1, +39.3] | -9.3% [-15.9, +6.1] |
+
+Recovering a split costs time compared with predicting from a single leaf.
+On rare activity the median batch of 40,000 predictions costs 1.15 ms more.
+The timings on this shared machine have wide ranges, including a 14-fold
+paired prediction ratio on digits at four bins. They do not establish a
+speedup. Byte-identical predictions on a given split are stronger evidence
+of compatibility than a similar mean score.
+
+## Reproduce
+
+Use the locked benchmark environment, a checkout at e2bbb07 and one at
+711c9e2. Use the replay and observation scripts from this experiment's
+directory on the reporting revision. The worker selects the requested source
+tree through PYTHONPATH. Pin the launcher to one available CPU. For example,
+on Linux with CPU 0 available, run from the reporting checkout:
+
+```shell
+taskset -c 0 python -m benchmarks.experiments.skewed_bins.replay BASE_CHECKOUT CANDIDATE_CHECKOUT new-results.jsonl
+```
+
+For PKDD99 run the existing
+[forest reference replay](../forest_prediction/references.py) with
+`--pkdd-cache CACHE_DIR` once under each source revision. All 84 primary
+observations are in [observations.jsonl](./observations.jsonl). Repeated
+processes had identical predictions on the same split. The temporal
+counterfactual and solo-query checks passed on every run.
+
+Measurements used an Intel Xeon Platinum 8573C cloud host, x86-64 Linux,
+Python 3.12.14, NumPy 2.5.5, pandas 3.1.1, scikit-learn 1.9.1 and psutil
+7.2.2. The primary runs used NumPy tree kernels and one thread for BLAS and
+OpenMP. Other validation processes used separate CPU affinity on the same
+machine and shared its four-core quota.
