@@ -58,7 +58,7 @@ the KumoRFM-2 paper](https://arxiv.org/html/2604.12596).
 | RelBench rel-stack | 7 | User engagement | ROC AUC | Published |
 | RelBench rel-hm | 3 | User churn | ROC AUC | Published |
 | RelBench rel-avito | 8 | Supported classification and regression tasks | Official task metric | Pending |
-| Home Credit Default Risk | 7 | Loan default | ROC AUC | Pending |
+| Home Credit Default Risk | 7 | Loan default | ROC AUC | Published |
 | Elo Merchant Category Recommendation | 4 | Customer loyalty | RMSE | Published |
 
 The board above shows each dataset and task once its run is published.
