@@ -77,6 +77,21 @@ Intel Macs and Python versions that Numba does not support yet install the
 package without Numba, because it has no wheels there, and use the NumPy
 loops.
 
+## How much memory does fitting a wide sample table use?
+
+Trees and forests build a numeric matrix from the sample columns in `X`.
+With `database=None`, fit reuses that matrix to identify repeated samples.
+When all the features come from `X`, fit also uses it as the training value
+matrix. A model with relational aggregates needs space for the combined
+sample and aggregate columns. Bins, split-search buffers and worker processes
+also contribute to peak memory.
+
+In single-worker NumPy forest benchmarks, reusing the sample matrix reduced
+median paired peak fit memory by 23 MiB on 384 columns and 28 MiB on 561
+columns. A small 30-column classification task showed less than 1 MiB of
+difference. Estimate the peak on your own sample and column counts before
+choosing how many fits to run concurrently.
+
 ## Grow forest trees in parallel {#n-jobs}
 
 `n_jobs` fits the trees of a forest in worker processes. With a
