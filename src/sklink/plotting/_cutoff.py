@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from sklink.plotting._display import Display, Figure
-from sklink.plotting._svg import count, esc, tag, text_width
+from sklink.plotting._svg import count, esc, rows_text, tag, text_width
 from sklink.utils._dates import to_nanoseconds
 
 __all__ = ["CutoffSplitDisplay"]
@@ -571,8 +571,8 @@ class CutoffSplitDisplay(Display):
             train, test, leaking = self._rows(split)
             line = (
                 f"  split {k}: train {self._span(split['train'])} "
-                f"({_rows_text(train)}) · test {self._span(split['test'])} "
-                f"({_rows_text(test)})"
+                f"({rows_text(train)}) · test {self._span(split['test'])} "
+                f"({rows_text(test)})"
             )
             if leaking:
                 line += (
@@ -597,7 +597,7 @@ class CutoffSplitDisplay(Display):
             n_train, n_test, leaking = self._rows(split)
             lines = [f"train {count(n_train)} · test {count(n_test)}"]
             if leaking:
-                lines.append(f"{_rows_text(leaking)} from the future")
+                lines.append(f"{rows_text(leaking)} from the future")
             right_w = max(right_w, *(text_width(t, 12.0) + 12 for t in lines))
         axis = _Axis(times[0], end, _MARGIN + _LABEL_W, _WIDTH - _MARGIN - right_w)
         markers = len(self.cutoffs) <= _MAX_MARKERS
@@ -691,7 +691,7 @@ class CutoffSplitDisplay(Display):
             text += tag(
                 "tspan",
                 {"class_": "bad", "x": right, "dy": 14},
-                esc(f"{_rows_text(leaking)} from the future"),
+                esc(f"{rows_text(leaking)} from the future"),
             )
         row.append(
             tag(
@@ -761,7 +761,7 @@ class CutoffSplitDisplay(Display):
                     f"{_plural(test[i], 'test row')}"
                 )
             else:
-                rows = _rows_text(train.get(i, test.get(i, self.counts[i])))
+                rows = rows_text(train.get(i, test.get(i, self.counts[i])))
             note = f"{self.cutoffs[i]}: {rows}, {self._meaning(state)}"
             out.append(
                 tag(
@@ -905,10 +905,6 @@ def _duration_text(ns: int) -> str:
 
 def _plural(n: int, word: str) -> str:
     return f"{count(n)} {word}{'s' * (n != 1)}"
-
-
-def _rows_text(n: int) -> str:
-    return f"{count(n)} row{'s' * (n != 1)}"
 
 
 def _describe(splitter: Any) -> str:

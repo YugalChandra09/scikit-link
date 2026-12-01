@@ -7,8 +7,12 @@ Each figure is a display object, created with ``from_estimator`` (or
   the entity and the target, and the columns the model reads.
 - :class:`TreeDisplay`: a relational decision tree, with the detail of every
   node and, optionally, the path of one sample.
+- :class:`LeafSupportDisplay`: the shares of training rows and supplied rows
+  that reach each leaf of a fitted tree.
 - :class:`ExplanationDisplay`: why one sample got its prediction, question by
   question for a tree and expression by expression for a forest.
+- :class:`FeatureCoverageDisplay`: which expressions of a fitted featurizer
+  produce missing values for a population.
 - :class:`ImportanceDisplay`: how the importance of a tree or forest flows from
   tables to columns to primitives.
 - :class:`ForestDisplay`: how a forest fitted: its score as trees are added,
@@ -30,10 +34,12 @@ The figures use the colors of the scikit-link visual identity and follow the
 light or dark theme of the notebook.
 """
 
+from sklink.plotting._coverage import FeatureCoverageDisplay
 from sklink.plotting._cutoff import CutoffSplitDisplay
 from sklink.plotting._explanation import ExplanationDisplay
 from sklink.plotting._forest import ForestDisplay
 from sklink.plotting._importance import ImportanceDisplay
+from sklink.plotting._leaf_support import LeafSupportDisplay
 from sklink.plotting._live import LiveFit
 from sklink.plotting._schema import SchemaDisplay
 from sklink.plotting._search import SearchDisplay
@@ -42,8 +48,10 @@ from sklink.plotting._tree import TreeDisplay
 __all__ = [
     "CutoffSplitDisplay",
     "ExplanationDisplay",
+    "FeatureCoverageDisplay",
     "ForestDisplay",
     "ImportanceDisplay",
+    "LeafSupportDisplay",
     "LiveFit",
     "SchemaDisplay",
     "SearchDisplay",

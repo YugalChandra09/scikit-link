@@ -19,12 +19,15 @@ from sklearn.model_selection import KFold
 from sklink import Database
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.feature_extraction import RelationalFeaturizer
 from sklink.model_selection import TemporalCutoffSplit
 from sklink.plotting import (
     CutoffSplitDisplay,
     ExplanationDisplay,
+    FeatureCoverageDisplay,
     ForestDisplay,
     ImportanceDisplay,
+    LeafSupportDisplay,
     LiveFit,
     SchemaDisplay,
     SearchDisplay,
@@ -52,6 +55,8 @@ LONG_LABELS = [
 HAS_CALLBACKS = importlib.util.find_spec("sklearn.callback") is not None
 #: Figures without cards, whose texts must not run into each other.
 FLAT = [
+    "feature-coverage",
+    "leaf-support",
     "explanation-forest",
     "forest",
     "forest-bare",
@@ -187,6 +192,10 @@ def pages(tmp_path_factory):
         "forest": ForestDisplay.from_estimator(forest, X, y, X_test=X, y_test=y),
         "forest-bare": ForestDisplay.from_estimator(forest),
         "search": SearchDisplay.from_estimator(tree),
+        "feature-coverage": FeatureCoverageDisplay.from_estimator(
+            RelationalFeaturizer(db, **RELATIONAL).fit(X), X
+        ),
+        "leaf-support": LeafSupportDisplay.from_estimator(tree, X[:30]),
         "cutoff": CutoffSplitDisplay.from_splitter(
             TemporalCutoffSplit(time=0, n_splits=4, label_horizon="45D", gap="10D"),
             cutoffs(24, "M"),
@@ -279,6 +288,8 @@ def fill(page, selector):
         "importance",
         "forest",
         "search",
+        "feature-coverage",
+        "leaf-support",
         "cutoff",
         *(["live"] if HAS_CALLBACKS else []),
     ],

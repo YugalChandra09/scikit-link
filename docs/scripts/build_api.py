@@ -207,6 +207,8 @@ for _display in [
     "ImportanceDisplay",
     "ExplanationDisplay",
     "SearchDisplay",
+    "FeatureCoverageDisplay",
+    "LeafSupportDisplay",
     "CutoffSplitDisplay",
     "LiveFit",
 ]:

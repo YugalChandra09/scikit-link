@@ -7,14 +7,13 @@ from typing import Any
 
 from sklink.plotting._common import split_text, words
 from sklink.plotting._display import Display, Figure
-from sklink.plotting._svg import count, esc, fmt, tag, text_width, ticks, truncate
+from sklink.plotting._svg import count, esc, tag, text_width, ticks, wrap
 
 __all__ = ["SearchDisplay"]
 
 _WIDTH = 880.0
 _MARGIN = 20.0
-_ROW = 30.0
-_LABEL_CELLS = 52
+_LABEL_CELLS = 56
 _SIZE = 12.0
 _AXIS_W = 300.0
 _RIGHT_W = 64.0
@@ -24,13 +23,15 @@ _SVG_CSS = (
     "{s} .cond{{font-size:11px;fill:var(--muted);font-family:var(--mono)}}"
     "{s} .band{{fill:var(--pattern-tint)}}"
     "{s} .grid{{stroke:var(--line)}}"
-    "{s} .stem{{stroke:var(--pattern-soft);stroke-width:2;stroke-linecap:round}}"
+    "{s} .stem{{stroke:var(--pattern-soft);stroke-width:6;stroke-linecap:round}}"
+    "{s} .chosen .stem{{stroke:var(--pattern)}}"
+    "{s} .heading{{font-size:12px;font-weight:600;fill:var(--ink)}}"
     "{s} .conditioned{{fill:var(--pattern);stroke:var(--pattern);stroke-width:1.5}}"
     "{s} .aggregate{{fill:var(--paper);stroke:var(--pattern);stroke-width:1.75}}"
     "{s} .column{{fill:var(--paper);stroke:var(--muted);stroke-width:1.75}}"
     "{s} .ring{{fill:none;stroke:var(--ink);stroke-width:1.5}}"
-    "{s} .share{{font-size:12px;fill:var(--muted);font-family:var(--mono)}}"
-    "{s} .share.top{{fill:var(--ink);font-weight:600}}"
+    "{s} .score{{font-size:13px;fill:var(--ink);font-family:var(--mono)}}"
+    "{s} .chosen .score{{font-weight:700}}"
     "{s} .note{{font-size:12px;fill:var(--text)}}"
     "{s} .note .k{{fill:var(--ink);font-weight:600}}"
 )
@@ -87,11 +88,14 @@ class SearchDisplay(Display):
     """The questions a relational tree scored at one node, the chosen one first.
 
     Every recorded candidate is a row with its expression, the condition that
-    sends samples left and, on one axis, its weighted impurity decrease. Dots
+    sends samples left and its weighted impurity decrease, printed beside
+    the shared scale. Gains are shown before the condition penalty. A tree
+    can choose a split with a smaller raw gain when its conditions cost less.
+    Long expressions wrap onto further lines. Dots
     are filled for aggregates whose rows are filtered (``[type == 'x']``),
     open for aggregates without a filter and gray for columns of ``X``. The
-    question the node asks is ringed, and the figure says by how much it beat
-    the runner-up and the best question without a filter.
+    question the node asks is ringed. The figure compares its raw gain with
+    the alternatives recorded at the node.
 
     The tree keeps the ``record_candidates`` best questions of each node
     (five by default for a tree, none for a forest). Grow it with a larger
@@ -253,8 +257,10 @@ class SearchDisplay(Display):
         out: list[tuple[str, str]] = []
         if len(candidates) > 1:
             runner = float(candidates[1]["improvement"])
-            if math.isclose(best, runner, rel_tol=1e-9, abs_tol=1e-12):
-                out.append(("A tie", " with the runner-up, broken by search order"))
+            if math.isclose(best, runner, rel_tol=1e-9):
+                out.append(("A tie", " in raw impurity decrease with the runner-up"))
+            elif runner > best:
+                out.append(("Another split", " has a larger raw impurity decrease"))
             elif runner > 0 and best > runner:
                 more = (best / runner - 1) * 100
                 amount = (
@@ -291,7 +297,7 @@ class SearchDisplay(Display):
             mark = "*" if i == 0 else " "
             condition = split_text(_question(c), "left", 4, plain=True)
             lines.append(
-                f" {mark} {fmt(c['improvement'])}  {c['expression']} {condition}"
+                f" {mark} {c['improvement']:.4g}  {c['expression']} {condition}"
             )
         lines.extend(f"{lead}{rest}" for lead, rest in self._findings())
         return "\n".join(lines)
@@ -299,14 +305,20 @@ class SearchDisplay(Display):
     # -- drawing ----------------------------------------------------------------
     def _figure(self, uid: str) -> Figure:
         candidates = self._entry["candidates"]
-        top = 28.0
-        labels = []
-        for c in candidates:
-            name = truncate(c["expression"], _LABEL_CELLS)
-            condition = truncate(split_text(_question(c), "left", 3), _LABEL_CELLS - 2)
-            labels.append((name, condition))
-        label_w = max(max(text_width(n, _SIZE), text_width(c, 11.0)) for n, c in labels)
-        ax = _MARGIN + label_w + 24
+        top = 32.0
+        labels = [
+            (
+                wrap(c["expression"], _LABEL_CELLS),
+                wrap(split_text(_question(c), "left", 3), _LABEL_CELLS),
+            )
+            for c in candidates
+        ]
+        label_w = max(
+            text_width(line, _SIZE)
+            for names, conditions in labels
+            for line in (*names, *conditions)
+        )
+        ax = _MARGIN + max(label_w, 130.0) + 24
         aw = max(_AXIS_W, _WIDTH - ax - _RIGHT_W - _MARGIN)
         width = max(_WIDTH, ax + aw + _RIGHT_W + _MARGIN)
         high = max(float(c["improvement"]) for c in candidates)
@@ -317,15 +329,22 @@ class SearchDisplay(Display):
         def sx(v: float) -> float:
             return ax + max(0.0, v) / scale_max * aw
 
-        rows_h = len(candidates) * _ROW
-        parts: list[str] = []
-        # The last tick label must leave room for the column header.
-        header_x = width - _MARGIN - text_width("of chosen", 11.0) - 6
+        heights = [14.0 * (len(n) + len(c)) + 16 for n, c in labels]
+        rows_h = sum(heights)
+        parts = [
+            tag(
+                "text",
+                {"class_": "heading", "x": x, "y": 19, "text_anchor": anchor},
+                title,
+            )
+            for x, anchor, title in (
+                (_MARGIN, "start", "Candidate split"),
+                (ax, "start", "Weighted impurity decrease (before penalty)"),
+                (width - _MARGIN, "end", "Score"),
+            )
+        ]
         for t in grid:
             x = round(sx(t), 1)
-            label = fmt(t)
-            if x + text_width(label, 11.0) / 2 > header_x:
-                label = ""
             parts.append(
                 tag(
                     "line",
@@ -341,29 +360,20 @@ class SearchDisplay(Display):
             parts.append(
                 tag(
                     "text",
-                    {"class_": "lbl", "x": x, "y": top - 12, "text_anchor": "middle"},
-                    label,
+                    {
+                        "class_": "lbl",
+                        "x": x,
+                        "y": top + rows_h + 16,
+                        "text_anchor": "middle",
+                    },
+                    f"{t:.4g}",
                 )
             )
-            if not label:
-                parts.pop()
-        parts.append(
-            tag(
-                "text",
-                {
-                    "class_": "lbl",
-                    "x": round(ax + aw, 1),
-                    "y": round(top + rows_h + 16, 1),
-                    "text_anchor": "end",
-                },
-                "weighted impurity decrease",
-            )
-        )
-        for i, (c, (name, condition)) in enumerate(
-            zip(candidates, labels, strict=True)
+        y = top
+        for i, (c, (names, conditions), height) in enumerate(
+            zip(candidates, labels, heights, strict=True)
         ):
-            y = top + i * _ROW
-            cy = y + _ROW / 2
+            cy = y + height / 2
             improvement = float(c["improvement"])
             kind = self._kinds[c["expression"]]
             row = []
@@ -376,26 +386,24 @@ class SearchDisplay(Display):
                             "x": _MARGIN - 8,
                             "y": y + 1,
                             "width": round(width - 2 * _MARGIN + 16, 1),
-                            "height": _ROW - 2,
+                            "height": height - 2,
                             "rx": 6,
                         },
                     )
                 )
-            row.append(
-                tag(
-                    "text",
-                    {"class_": "expr", "x": _MARGIN, "y": round(cy - 2, 1)},
-                    tag("title", None, esc(c["expression"])),
-                    esc(name),
+            for j, line in enumerate([*names, *conditions]):
+                row.append(
+                    tag(
+                        "text",
+                        {
+                            "class_": "expr" if j < len(names) else "cond",
+                            "x": _MARGIN,
+                            "y": y + 19 + 14 * j,
+                        },
+                        esc(line),
+                        tag("title", None, esc(c["expression"])) if j == 0 else "",
+                    )
                 )
-            )
-            row.append(
-                tag(
-                    "text",
-                    {"class_": "cond", "x": _MARGIN, "y": round(cy + 11, 1)},
-                    esc(condition),
-                )
-            )
             x = sx(improvement)
             row.append(
                 tag(
@@ -411,7 +419,7 @@ class SearchDisplay(Display):
             )
             tip = (
                 f"{c['expression']} {split_text(_question(c), 'left', 6)}: "
-                f"impurity decrease {fmt(improvement)}, {_KIND_TEXT[kind]}"
+                f"impurity decrease {improvement:.4g}, {_KIND_TEXT[kind]}"
                 + (", refined to its exact best cut" if c.get("refined") else "")
                 + (", the question the node asks" if i == 0 else "")
             )
@@ -434,34 +442,22 @@ class SearchDisplay(Display):
                         },
                     )
                 )
-            share = improvement / high if high > 0 else 0.0
             row.append(
                 tag(
                     "text",
                     {
-                        "class_": "share top" if i == 0 else "share",
+                        "class_": "score",
                         "x": round(width - _MARGIN, 1),
                         "y": round(cy + 4, 1),
                         "text_anchor": "end",
                     },
-                    f"{share * 100:.0f}%",
+                    f"{improvement:.4g}",
                 )
             )
             parts.append(
                 tag("g", {"class_": "cand" + (" chosen" if i == 0 else "")}, *row)
             )
-        parts.append(
-            tag(
-                "text",
-                {
-                    "class_": "lbl",
-                    "x": round(width - _MARGIN, 1),
-                    "y": top - 12,
-                    "text_anchor": "end",
-                },
-                "of chosen",
-            )
-        )
+            y += height
         y = top + rows_h + 40
         for lead, rest in self._findings():
             parts.append(
