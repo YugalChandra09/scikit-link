@@ -21,8 +21,9 @@ import numpy as np
 import pytest
 from sklearn.model_selection import KFold, train_test_split
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer
 
-from sklink.datasets import make_relational_classification
+from sklink.datasets import load_shop, make_relational_classification
 from sklink.ensemble import (
     RelationalGradientBoostingClassifier,
     RelationalRandomForestClassifier,
@@ -33,10 +34,14 @@ from sklink.model_selection import TemporalCutoffSplit
 from sklink.plotting import (
     CutoffSplitDisplay,
     ForestDisplay,
+    LeafSupportDisplay,
     LiveFit,
     SearchDisplay,
 )
-from sklink.tree import RelationalDecisionTreeClassifier
+from sklink.tree import (
+    RelationalDecisionTreeClassifier,
+    RelationalDecisionTreeRegressor,
+)
 
 RELATIONAL = {"entity": "customers", "key": 0}
 SVG = "{http://www.w3.org/2000/svg}"
@@ -116,6 +121,7 @@ def figures(data, forest, tree, panel):
         ),
         "forest-bare": ForestDisplay.from_estimator(forest),
         "search": SearchDisplay.from_estimator(tree),
+        "leaf-support": LeafSupportDisplay.from_estimator(tree, X_test),
         "cutoff": CutoffSplitDisplay.from_splitter(
             TemporalCutoffSplit(time=1, n_splits=3, label_horizon="40D"), panel
         ),
@@ -124,7 +130,8 @@ def figures(data, forest, tree, panel):
 
 
 @pytest.mark.parametrize(
-    "name", ["forest", "forest-bare", "search", "cutoff", "cutoff-kfold"]
+    "name",
+    ["forest", "forest-bare", "search", "leaf-support", "cutoff", "cutoff-kfold"],
 )
 def test_figures_render_and_rebuild_from_their_json(figures, name):
     """Each figure is valid SVG, self-contained HTML and text, and ``to_dict``
@@ -143,6 +150,89 @@ def test_figures_render_and_rebuild_from_their_json(figures, name):
     rebuilt = type(display)(args.pop(first), **args)
     assert rebuilt.to_text() == display.to_text()
     assert rebuilt.to_dict() == data
+
+
+# -- LeafSupportDisplay -----------------------------------------------------------
+def test_leaf_support_matches_fitted_leaf_routes():
+    shop = load_shop(output="numpy")
+    bands = np.repeat(np.arange(3), 8)
+    X = np.column_stack((bands, shop.X[:, 0]))
+    y = np.array([f"{i} <{'信頼' * 20}>" for i in bands])
+    weights = np.arange(24, dtype=float)
+    flip = FunctionTransformer(lambda X: X[:, ::-1])
+    model = RelationalDecisionTreeClassifier(
+        shop.database,
+        **RELATIONAL,
+        max_depth=2,
+        max_relationship_depth=0,
+        random_state=0,
+    )
+    pipeline = Pipeline([("flip", flip), ("tree", model)]).fit(
+        X, y, tree__sample_weight=weights
+    )
+    fitted_leaves = model.apply(X[weights > 0, ::-1])
+    leaf_ids = np.unique(fitted_leaves).tolist()
+    assert len(leaf_ids) == 3
+    selected = leaf_ids[-1]
+    row = X[1:][fitted_leaves == selected][:1]
+    X_supplied = np.repeat(row, 5, axis=0)
+    display = LeafSupportDisplay.from_estimator(pipeline, X_supplied, top=1)
+    rows = display.to_dict()["data"]["leaves"]
+    assert [r["id"] for r in rows] == leaf_ids
+    assert [r["train_count"] for r in rows] == [
+        np.count_nonzero(fitted_leaves == leaf) for leaf in leaf_ids
+    ]
+    assert [r["sample_count"] for r in rows] == [0, 0, 5]
+
+    root = parse(display)
+    shown = texts(root)
+    assert "Training (23 rows)" in shown
+    assert "Supplied X (5 rows)" in shown
+    assert f"Leaf {selected}" in shown
+    assert f"Leaf {leaf_ids[0]}" not in shown
+    assert "Other leaves (2)" in shown
+    assert "100.0%" in shown
+    assert any(t.endswith("…") and "class" in t for t in shown)
+    summary = display.to_text()
+    assert model.predict(row[:, ::-1])[0] in summary
+    assert "5/5 (100.0%)" in summary
+    assert "0/5 (0.0%)" in summary
+    share = np.count_nonzero(fitted_leaves == selected) / np.count_nonzero(weights)
+    assert f"{(1 - share) * 100:+.1f} pp" in summary
+    assert root.findtext(f"{SVG}desc") == summary
+    first_group = next(
+        g for g in root.iter(f"{SVG}g") if f"Leaf {selected}" in texts(g)
+    )
+    training, supplied = first_group.findall(f"{SVG}rect")
+    assert training.get("x") == supplied.get("x")
+    assert float(training.get("width")) / float(supplied.get("width")) == pytest.approx(
+        share, abs=1e-4
+    )
+    # Excluding all rows of one leaf makes the largest change a decrease.
+    without = X[1:][fitted_leaves != selected]
+    shifted = LeafSupportDisplay.from_estimator(pipeline, without, top=1)
+    assert f"Leaf {selected}" in texts(parse(shifted))
+
+
+@pytest.mark.parametrize("class_id", [0, 1234567.0])
+def test_leaf_support_of_a_stump_counts_each_population_row(class_id):
+    shop = load_shop(output="numpy")
+    model = RelationalDecisionTreeClassifier(
+        shop.database, **RELATIONAL, random_state=0
+    ).fit(shop.X, np.full(len(shop.X), class_id))
+    X_supplied = shop.X[[0, 0, 1]]
+    display = LeafSupportDisplay.from_estimator(model, X_supplied, top=None)
+    assert display.to_dict()["data"]["leaves"] == [
+        {
+            "id": 0,
+            "label": f"class {class_id}",
+            "train_count": len(shop.X),
+            "sample_count": 3,
+        }
+    ]
+    assert f"{len(shop.X)}/{len(shop.X)} (100.0%)" in display.to_text()
+    assert "3/3 (100.0%)" in display.to_text()
+    assert "Other leaves" not in texts(parse(display))
 
 
 # -- ForestDisplay ----------------------------------------------------------------
@@ -345,6 +435,53 @@ def test_search_without_any_decrease_draws_a_plain_axis():
     assert "A tie" in display.to_text()
     rounded = SearchDisplay(_one_node(("x", 0.1 + 0.2), ("y", 0.3)))
     assert "A tie" in rounded.to_text()
+
+
+@pytest.mark.parametrize(
+    ("second_gain", "finding"),
+    [(10.0, "A tie in raw impurity decrease"), (12.0, "larger raw impurity decrease")],
+)
+def test_search_compares_recorded_gains_before_the_condition_penalty(
+    second_gain, finding
+):
+    tree = _one_node(("x", 10.0), ("mean(orders.amount[type == 'a'])", second_gain))
+    tree["params"] = {"condition_penalty": 0.2}
+    display = SearchDisplay(tree)
+    assert finding in display.to_text()
+    assert finding in " ".join(texts(parse(display)))
+
+
+def test_search_prints_distinguishing_filters_and_scores_in_the_figure():
+    prefix = "mean(orders.amount[delivery_method == 'express' & destination == "
+    display = SearchDisplay(
+        _one_node((prefix + "'north'])", 3.125), (prefix + "'south'])", 3.12))
+    )
+    rows = [g for g in parse(display).iter(f"{SVG}g") if "cand" in classes(g)]
+    for row, region, score in zip(
+        rows, ["north", "south"], ["3.125", "3.12"], strict=True
+    ):
+        # A reader looking at a static export cannot rely on hover text.
+        for title in row.iter(f"{SVG}title"):
+            title.text = ""
+        visible = "".join(row.itertext())
+        assert region in visible
+        assert score in visible
+
+
+def test_search_keeps_the_gain_scale_for_small_regression_targets():
+    X = np.array([[0, 0], [0, 0], [0, 1], [1, 0], [1, 1], [1, 1]])
+    model = RelationalDecisionTreeRegressor(max_depth=1, random_state=0).fit(
+        X, 1e-7 * X[:, 0]
+    )
+    display = SearchDisplay.from_estimator(model)
+    gains = [c["improvement"] for c in export_dict(model)["nodes"][0]["candidates"]]
+    root = parse(display)
+    scores = [float(e.text) for e in root.iter(f"{SVG}text") if "score" in classes(e)]
+    assert scores == pytest.approx(gains, rel=0.001, abs=0)
+    assert "A tie" not in display.to_text()
+    assert "1.5e-14" in display.to_text()
+    ticks = [e.text for e in root.iter(f"{SVG}text") if "lbl" in classes(e)]
+    assert any(t and "e-" in t for t in ticks)
 
 
 def test_search_of_another_node_and_its_errors(tree, forest, data):

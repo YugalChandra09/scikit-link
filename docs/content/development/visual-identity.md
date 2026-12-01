@@ -188,6 +188,8 @@ run, as in an untrusted notebook or a page exported to PDF.
 | `ImportanceDisplay` | Tables | Columns and the flows between stages | Not used |
 | `ForestDisplay` | Test score, median | Out-of-bag score, tree sizes, where trees ask each expression | Not used |
 | `SearchDisplay` | The question the node asks, ringed | Scores of the candidates; filled when the aggregate filters its rows | Not used |
+| `LeafSupportDisplay` | Outlined bars for the supplied population | Filled bars for the training population | Not used |
+| `FeatureCoverageDisplay` | Canonical expression names and row counts | Share of the supplied rows missing each feature | Not used |
 | `CutoffSplitDisplay` | Test cutoffs | Training cutoffs | Training cutoffs that see the test period |
 | `LiveFit` | The final summary | Trees grown, pace and out-of-bag score | The fit in progress: its count, the tree being grown, the latest point; a failure |
 

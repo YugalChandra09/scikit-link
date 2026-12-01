@@ -16,7 +16,7 @@ from sklink import Database
 from sklink.cluster import RelationalClusteringTree, RelationalKMeans
 from sklink.expressions import Aggregate
 from sklink.inspection import explain, export_text
-from sklink.plotting import ExplanationDisplay, TreeDisplay
+from sklink.plotting import ExplanationDisplay, LeafSupportDisplay, TreeDisplay
 
 ENTITY = {"entity": "customers", "key": 0}
 
@@ -116,6 +116,11 @@ def test_clustering_tree_defines_clusters_with_questions_about_orders():
     ] == ["0", "1", "2"]
     figure = ExplanationDisplay.from_estimator(tree, X, sample=0)
     assert figure.to_text().startswith(f"sample 0: cluster {tree.labels_[0]}")
+    leaves = LeafSupportDisplay.from_estimator(tree, X[:5]).to_dict()["data"]["leaves"]
+    for leaf in leaves:
+        cluster = tree.leaf_to_cluster_[leaf["id"]]
+        assert leaf["label"] == f"cluster {cluster}"
+        assert leaf["sample_count"] == np.count_nonzero(tree.labels_[:5] == cluster)
     # The inertia is the k-means objective of the clusters in the embedding.
     assert tree.cluster_centers_.shape[0] == 3
     assert (

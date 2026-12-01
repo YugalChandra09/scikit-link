@@ -28,6 +28,7 @@ from sklearn.pipeline import Pipeline
 from sklink import Database, detach
 from sklink.datasets import make_relational_classification
 from sklink.ensemble import RelationalRandomForestClassifier
+from sklink.feature_extraction import RelationalFeaturizer
 from sklink.inspection import (
     aggregate_importances,
     describe_expressions,
@@ -37,6 +38,7 @@ from sklink.inspection import (
 )
 from sklink.plotting import (
     ExplanationDisplay,
+    FeatureCoverageDisplay,
     ImportanceDisplay,
     SchemaDisplay,
     TreeDisplay,
@@ -236,6 +238,86 @@ def test_to_dict_is_json_and_rebuilds_the_same_figure(figures, name):
     rebuilt = type(display)(args.pop(first), **args)
     assert rebuilt.to_text() == display.to_text()
     assert rebuilt.to_dict() == data
+
+
+@pytest.mark.parametrize("output", ["default", "pandas", "polars"])
+def test_feature_coverage_counts_missing_values(shop_db, output):
+    """A repeated row, unseen category and empty aggregate all count in coverage."""
+    if output != "default":
+        pytest.importorskip(output)
+    featurizer = RelationalFeaturizer(
+        shop_db,
+        **RELATIONAL,
+        handle_unknown_entity="empty",
+        feature_names="safe",
+        include=["age", "count(orders)", "mean(orders.amount)", "segment", "vip"],
+    ).set_output(transform=output)
+    featurizer.fit([[1], [2], [3]])
+    X = [[99], [1], [7], [3], [99], [4]]
+    display = FeatureCoverageDisplay.from_estimator(featurizer, X, top=3)
+    data = json.loads(json.dumps(display.to_dict()))
+    assert data["kind"] == "feature_coverage"
+    assert data["data"] == {
+        "missing_counts": {
+            "age": 3,
+            "count(orders)": 0,
+            "mean(orders.amount)": 4,
+            "segment": 4,
+            "vip": 2,
+        },
+        "n_samples": 6,
+        "top": 3,
+    }
+    rebuilt = FeatureCoverageDisplay(**data["data"])
+    assert rebuilt.to_text() == display.to_text()
+    assert "4 of 5 expressions with missing values" in display.to_text()
+    root = parse_svg(rebuilt)
+    assert root.findtext(f"{SVG}desc") == rebuilt.to_text()
+    labels = [n.text for n in root.iter(f"{SVG}text")]
+    assert labels.index("mean(orders.amount)") < labels.index("segment")
+    assert labels.index("segment") < labels.index("age")
+    assert "vip" not in labels
+    assert "4 / 6 (66.7%)" in labels
+    tracks = boxes(root, "track")
+    bars = boxes(root, "missing")
+    assert [bar[2] / track[2] for bar, track in zip(bars, tracks, strict=True)] == (
+        pytest.approx([4 / 6, 4 / 6, 3 / 6], abs=0.0001)
+    )
+
+
+def test_feature_coverage_describes_a_complete_population(shop_db):
+    X = [[1], [2]]
+    featurizer = RelationalFeaturizer(
+        shop_db, **RELATIONAL, include=["mean(orders.amount)"]
+    ).fit(X)
+    display = FeatureCoverageDisplay.from_estimator(featurizer, X)
+    message = "No expression has missing values in 2 samples."
+    assert message in display.to_text()
+    assert message in "".join(parse_svg(display).itertext())
+
+
+@pytest.mark.parametrize(
+    ("counts", "n_samples", "message"),
+    [
+        ({"mean(orders.amount)": 0}, 0, "No samples to evaluate."),
+        ({}, 5, "No expressions to evaluate."),
+    ],
+)
+def test_feature_coverage_describes_an_empty_summary(counts, n_samples, message):
+    display = FeatureCoverageDisplay(counts, n_samples)
+    assert display.to_text() == message
+    assert message in "".join(parse_svg(display).itertext())
+
+
+def test_feature_coverage_renders_long_expression_names():
+    name = "mean(orders.amount[" + "地域名" * 20 + " == 'a & b'])"
+    display = FeatureCoverageDisplay({name: 2}, n_samples=3)
+    root = parse_svg(display)
+    labels = [n.text for n in root.iter(f"{SVG}text")]
+    titles = [n.text for n in root.iter(f"{SVG}title")]
+    assert f"{name} · 2 / 3 (66.7%) missing" in titles
+    assert name not in labels
+    assert "a & b'])" in "".join(labels)
 
 
 @pytest.mark.parametrize("name", ["tree", "tree-full", "tree-multiclass", "regressor"])

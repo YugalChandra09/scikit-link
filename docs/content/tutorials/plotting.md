@@ -7,6 +7,8 @@ description: "Draw what a relational model reads, learns and predicts with sklin
 import plotSchema from './figures/plot-schema.svg?url'
 import plotTree from './figures/plot-tree.svg?url'
 import plotSearch from './figures/plot-search.svg?url'
+import plotLeafSupport from './figures/plot-leaf-support.svg?url'
+import plotCoverage from './figures/plot-feature-coverage.svg?url'
 import plotExplanation from './figures/plot-explanation.svg?url'
 import plotImportance from './figures/plot-importance.svg?url'
 import plotForest from './figures/plot-forest.svg?url'
@@ -19,7 +21,7 @@ import plotCutoffs from './figures/plot-cutoffs.svg?url'
 one call: `SchemaDisplay.from_estimator(model)`, `TreeDisplay.from_estimator(model)`
 and so on. In a notebook each figure is interactive HTML; anywhere else you can
 print it as text or save it as SVG, HTML or JSON.** This tutorial draws every
-figure for one fitted tree and one forest.
+figure using a fitted tree, forest and featurizer.
 
 The figures need no plotting library and load nothing from the network.
 They are drawn in Python as SVG and follow the light or dark theme of
@@ -120,9 +122,10 @@ print(view.to_text())
 ## Why the tree chose a question
 
 While it grows, the tree scores many questions at each node and keeps the
-best. With `record_candidates` (5 by default), it remembers the runners-up,
-and `SearchDisplay` compares them. A clear winner is a stable split; close
-runners-up mean that a small change in the data could swap the question.
+best. With `record_candidates` (5 by default), it remembers the runners-up.
+`SearchDisplay` prints each expression and its score beside a common scale.
+At this root, three different expressions achieve the same decrease in impurity.
+The ring marks the one the tree uses.
 Forests and gradient boosting models keep none by default; set
 `record_candidates` on them and pass one of their trees, such as
 `forest.estimators_[0]` or `boosting.estimators_[0, 0]`.
@@ -143,11 +146,54 @@ node 0 (depth 0, 300 samples): 5 best questions recorded
    51.57  sum(orders.amount[amount > 100.0 & type == 'express']) <= 0
    41.3  proportion(orders[amount <= 94.195 & type == 'pickup']) <= 0.1094
    33.17  mean(orders.noise_child_0[amount > 91.08500000000001 & type == 'express']) <= 1.165
-A tie with the runner-up, broken by search order
+A tie in raw impurity decrease with the runner-up
 Every recorded question filters the rows it aggregates
 ```
 
 <a :href="plotSearch"><img :src="plotSearch" alt="The five best questions scored at the root, the chosen one first, with the impurity decrease of each."></a>
+
+## Where do new samples land in the tree?
+
+`LeafSupportDisplay` compares the share of training rows and the share of a
+second population that reach each leaf. Read across a row to compare the two
+shares. For example, leaf 12 receives 10.3% of the training customers and
+16% of the held-out customers, a difference of 5.7 percentage points. The
+comparison only needs their features.
+
+```python
+from sklink.plotting import LeafSupportDisplay
+
+support = LeafSupportDisplay.from_estimator(tree, X_test)
+support.save("plot-leaf-support.svg")
+```
+
+<a :href="plotLeafSupport"><img :src="plotLeafSupport" alt="The share of training and held-out customers reaching each leaf of the same fitted tree."></a>
+
+## Which features have missing values?
+
+A conditional mean can be missing for a customer with no matching orders,
+even when the count of those orders is a valid zero. Use
+`FeatureCoverageDisplay` to see which fitted features produce missing values
+most often on the population you plan to score. Each row of that population
+counts once, including repeated customers. This example focuses on order
+counts and mean amounts by order type.
+
+```python
+from sklink.feature_extraction import RelationalFeaturizer
+from sklink.plotting import FeatureCoverageDisplay
+
+features = RelationalFeaturizer(
+    db,
+    entity="customers",
+    key="customer_id",
+    passthrough=False,
+    include=["count(orders)", "mean(orders.amount)", "mean(orders.amount*type ==*)"],
+).fit(X_train)
+coverage = FeatureCoverageDisplay.from_estimator(features, X_test)
+coverage.save("plot-feature-coverage.svg")
+```
+
+<a :href="plotCoverage"><img :src="plotCoverage" alt="Missing mean order amounts by order type among the 100 held-out customers."></a>
 
 ## Why one sample got its prediction
 
@@ -301,6 +347,8 @@ with open("tree.json") as f:
 | `SchemaDisplay` | `from_database(db)`, `from_estimator(model, y)` | Tables, keys, relationships, the columns a model reads |
 | `TreeDisplay` | `from_estimator(tree, X=None)` | The fitted tree, with the path of some samples |
 | `SearchDisplay` | `from_estimator(tree, node=0)` | The questions scored at one node |
+| `LeafSupportDisplay` | `from_estimator(tree, X)` | Training and supplied population shares at each leaf |
+| `FeatureCoverageDisplay` | `from_estimator(featurizer, X)` | Which output features are missing most often |
 | `ExplanationDisplay` | `from_estimator(model, X, sample=0)` | Why one sample got its prediction |
 | `ImportanceDisplay` | `from_estimator(model)` | Importance by table, column and primitive |
 | `ForestDisplay` | `from_estimator(forest, X, y, X_test=, y_test=)` | Score by number of trees (or boosting iterations), tree sizes, expressions per tree |

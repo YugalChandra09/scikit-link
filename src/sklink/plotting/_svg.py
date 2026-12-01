@@ -20,6 +20,7 @@ __all__ = [
     "esc",
     "fmt",
     "percent",
+    "rows_text",
     "tag",
     "text_width",
     "ticks",
@@ -117,6 +118,11 @@ def count(value: float) -> str:
     if math.isclose(value, rounded):
         return f"{rounded:,}"
     return f"{value:,.1f}"
+
+
+def rows_text(n: int) -> str:
+    """Format a row count, including its unit."""
+    return f"{count(n)} {'row' if n == 1 else 'rows'}"
 
 
 def percent(share: float) -> str:
