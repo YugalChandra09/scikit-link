@@ -198,6 +198,7 @@ def _std(
         out[scaled_groups] = np.ldexp(out[scaled_groups], exponents)
     return out, missing
 
+
 def _skew(
     group: np.ndarray,
     values: np.ndarray,
@@ -205,7 +206,7 @@ def _skew(
     params: Mapping[str, Any],
     ctx: KernelContext,
 ) -> Result:
-    """Adjusted sample skewness, as ``scipy.stats.skew(..., bias=False)``."""
+    """Return the adjusted sample skewness, as ``scipy.stats.skew(..., bias=False)``."""
     count = _counts(group, n)
     out = np.full(n, np.nan)
     if group.size == 0:
